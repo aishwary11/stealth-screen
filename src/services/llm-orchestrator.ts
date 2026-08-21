@@ -86,6 +86,7 @@ interface WindowManager {
   hideLLMResponse(): void;
   showLLMResponse(response: string, metadata: Record<string, unknown>): void;
   broadcastToAllWindows(channel: string, data: unknown): void;
+  sendToWindow(type: string, channel: string, data: unknown): void;
 }
 
 interface OrchestratorDeps {
@@ -140,7 +141,7 @@ export async function processScreenshotOCR(
     sessionHistory.recent,
     useLang ? state.codingLanguage : null,
     (delta) => {
-      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
+      windowManager.sendToWindow("llmResponse", IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
         messageId, delta,
       });
     }
@@ -194,7 +195,7 @@ export async function processTextWithLLM(
     text, state.activeSkill, sessionHistory.recent,
     useLang ? state.codingLanguage : null,
     (delta) => {
-      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
+      windowManager.sendToWindow("llmResponse", IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
         messageId, delta,
       });
     }

@@ -1346,7 +1346,16 @@ class WindowManager {
     
   }
 
-  getWindow(type) {
+  sendToWindow(type: string, channel: string, data: unknown): void {
+    const win = this.windows.get(type);
+    try {
+      if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+        win.webContents.send(channel, data);
+      }
+    } catch (_) { /* disposed frame */ }
+  }
+
+    getWindow(type) {
     return this.windows.get(type);
   }
 
