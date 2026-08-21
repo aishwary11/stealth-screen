@@ -167,6 +167,9 @@
     "rebuild": "npm run build",
     "release": "npm run build:all",
     "start": "electron .",
+    "test": "node --test \"test/**/*.test.js\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
     "test-speech": "node scripts/test-speech.js"
   },
   "version": "1.0.0"

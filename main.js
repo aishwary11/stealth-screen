@@ -78,6 +78,7 @@ app.commandLine.appendSwitch("no-pings");
 const logger = require("./src/core/logger").createServiceLogger("MAIN");
 const config = require("./src/core/config");
 const FirstRunManager = require("./src/core/first-run");
+const { decideCertificateVerdict, BYPASS_HOSTS } = require("./src/core/cert-policy");
 
 // ── Global crash guard ──
 // The speech path spawns external processes (Whisper CLI, and on macOS/Linux
@@ -320,16 +321,26 @@ class ApplicationController {
       callback({ requestHeaders: details.requestHeaders });
     });
 
-    // Handle certificate errors for Google APIs
+    // Certificate verification. The policy lives in src/core/cert-policy.js so
+    // it can be tested without booting Electron — see test/cert-policy.test.js.
     ses.setCertificateVerifyProc((request, callback) => {
-      if (request.hostname === 'generativelanguage.googleapis.com') {
-        callback(0); // Trust Google's certificates
-      } else {
-        callback(-2); // Use default verification
+      const verdict = decideCertificateVerdict(request);
+      if (verdict.bypassed) {
+        logger.warn("TLS verification bypassed for allow-listed host", {
+          hostname: verdict.hostname,
+          chromiumErrorCode: request?.errorCode,
+        });
       }
+      callback(verdict.code);
     });
 
-    logger.debug('Network configuration applied for Gemini API');
+    // The bypass is a deliberate, user-requested exception. Announce it every
+    // launch so it is never a silent property of the build.
+    logger.warn("TLS bypass allow-list active (certificate errors ignored)", {
+      hosts: BYPASS_HOSTS,
+    });
+
+    logger.debug("Network configuration applied for Gemini API");
   }
 
   setupPermissions() {
