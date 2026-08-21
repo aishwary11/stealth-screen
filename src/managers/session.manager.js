@@ -394,8 +394,7 @@ class SessionManager {
     
     this.sessionMemory = this.sessionMemory.filter(event => {
       const eventTime = new Date(event.timestamp).getTime();
-      const shouldKeep = event.category !== 'system' || eventTime > cutoffTime;
-      return shouldKeep;
+      return event.category !== 'system' || eventTime > cutoffTime;
     });
   }
 

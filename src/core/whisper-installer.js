@@ -17,7 +17,7 @@
  * install output instead of a frozen spinner.
  */
 
-const { execFile, spawn } = require('child_process');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 

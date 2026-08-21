@@ -3,13 +3,13 @@ const fs = require("fs");
 const { fileURLToPath } = require("url");
 const { app, BrowserWindow, globalShortcut, session, ipcMain } = require("electron");
 
-// ── Resolve a stable .env location ──
-// In packaged builds process.cwd() is unstable and frequently read-only
-// (NSIS install dir, AppImage mount, .app bundle), so the canonical config
-// lives in Electron's userData directory. We still prefer an existing
-// project-local .env in development (npm start) so the dev workflow is
-// unchanged. Both onboarding (FirstRunManager) and persistEnvUpdates() write
-// to this same path so settings survive restarts on every platform.
+// IPC channel name constants — eliminates sonarjs/no-duplicate-string
+const IPC_SPEECH_AVAILABILITY          = "speech-availability";
+const IPC_TRANSCRIPTION_RECEIVED       = "transcription-received";
+const IPC_SKILL_UPDATED                = "skill-updated";
+const IPC_TRANSCRIPTION_RESPONSE_START = "transcription-llm-response-start";
+const IPC_TRANSCRIPTION_RESPONSE_CHUNK = "transcription-llm-response-chunk";
+
 function resolveEnvPath() {
   try {
     const userDataEnv = path.join(app.getPath("userData"), ".env");
@@ -25,7 +25,7 @@ function resolveEnvPath() {
     // bundle. Fall back to userData so .env writes never fail.
     try {
       return path.join(app.getPath("userData"), ".env");
-    } catch (e2) {
+    } catch (_e2) {
       return path.join(process.cwd(), ".env");
     }
   }
@@ -43,7 +43,7 @@ function formatEnvValue(raw) {
   if (!/[\s"#]/.test(v)) return v;
   if (!v.includes("'")) return `'${v}'`;
   // Rare: value already contains a single quote — fall back to double quotes.
-  return `"${v.replace(/"/g, '\\"')}"`;
+  return `"${v.replaceAll('"', '\\"')}"`;
 }
 
 // ── Linux GPU process crash workaround ──
@@ -88,13 +88,13 @@ const FirstRunManager = require("./src/core/first-run");
 // speech service surfaces a friendly status to the UI instead.
 process.on("uncaughtException", (err) => {
   logger.error("Uncaught exception (kept alive)", {
-    error: err && err.message,
-    stack: err && err.stack,
+    error: err?.message,
+    stack: err?.stack,
   });
 });
 process.on("unhandledRejection", (reason) => {
   logger.error("Unhandled rejection (kept alive)", {
-    reason: String((reason && reason.message) || reason),
+    reason: String((reason?.message) || reason),
   });
 });
 
@@ -109,12 +109,12 @@ const windowManager = require("./src/managers/window.manager");
 const sessionManager = require("./src/managers/session.manager");
 
 class ApplicationController {
-  constructor() {
+  constructor () {
     this.isReady = false;
     this.starting = false;
     this.activeSkill = "dsa";
-  // Default to C++ so language is enforced from first run
-  this.codingLanguage = "cpp";
+    // Default to JavaScript so the app opens with the expected language
+    this.codingLanguage = "javascript";
     this.speechAvailable = false;
 
     // Utterance coalescing: VAD emits a transcript per natural pause, but a
@@ -192,7 +192,7 @@ class ApplicationController {
       try {
         const mainWindow = windowManager.getWindow("main");
         if (mainWindow) {
-          if (mainWindow.isMinimized && mainWindow.isMinimized()) {
+          if (mainWindow.isMinimized?.()) {
             mainWindow.restore();
           }
           windowManager.showAllWindows();
@@ -308,7 +308,7 @@ class ApplicationController {
   setupNetworkConfiguration() {
     // Configure session to handle network requests better
     const ses = session.defaultSession;
-    
+
     // Allow HTTPS requests to Google APIs
     ses.webRequest.onBeforeSendHeaders((details, callback) => {
       if (details.url.includes('generativelanguage.googleapis.com')) {
@@ -319,7 +319,7 @@ class ApplicationController {
       }
       callback({ requestHeaders: details.requestHeaders });
     });
-    
+
     // Handle certificate errors for Google APIs
     ses.setCertificateVerifyProc((request, callback) => {
       if (request.hostname === 'generativelanguage.googleapis.com') {
@@ -328,7 +328,7 @@ class ApplicationController {
         callback(-2); // Use default verification
       }
     });
-    
+
     logger.debug('Network configuration applied for Gemini API');
   }
 
@@ -442,7 +442,7 @@ class ApplicationController {
       });
       // Also broadcast availability specifically
       BrowserWindow.getAllWindows().forEach((window) => {
-        window.webContents.send("speech-availability", { available: this.speechAvailable });
+        window.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
       });
     });
 
@@ -456,12 +456,12 @@ class ApplicationController {
   }
 
   setupIPCHandlers() {
-  ipcMain.handle("take-screenshot", () => this.triggerScreenshotOCR());
-  ipcMain.handle("list-displays", () => captureService.listDisplays());
-  ipcMain.handle("capture-area", (event, options) => captureService.captureAndProcess(options));
-    
+    ipcMain.handle("take-screenshot", () => this.triggerScreenshotOCR());
+    ipcMain.handle("list-displays", () => captureService.listDisplays());
+    ipcMain.handle("capture-area", (_event, options) => captureService.captureAndProcess(options));
+
     // Provide reliable clipboard write via main process
-    ipcMain.handle("copy-to-clipboard", (event, text) => {
+    ipcMain.handle("copy-to-clipboard", (_event, text) => {
       try {
         const { clipboard } = require("electron");
         clipboard.writeText(String(text ?? ""));
@@ -471,7 +471,7 @@ class ApplicationController {
         return false;
       }
     });
-    
+
     ipcMain.handle("get-speech-availability", () => {
       return speechService.isAvailable ? speechService.isAvailable() : false;
     });
@@ -488,7 +488,7 @@ class ApplicationController {
 
     // Raw PCM audio captured by the renderer's Web Audio API (Windows Whisper path)
     ipcMain.on("audio-chunk", (_event, data) => {
-      if (data && data.buffer) {
+      if (data?.buffer) {
         speechService.handleAudioChunkFromRenderer(Buffer.from(data.buffer));
       }
     });
@@ -505,7 +505,7 @@ class ApplicationController {
     ipcMain.on("chat-window-ready", () => {
       // Send a test message to confirm communication
       setTimeout(() => {
-        windowManager.broadcastToAllWindows("transcription-received", {
+        windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RECEIVED, {
           text: "Test message from main process - chat window communication is working!",
         });
       }, 1000);
@@ -520,13 +520,13 @@ class ApplicationController {
       const { BrowserWindow } = require("electron");
       BrowserWindow.getAllWindows().forEach((win) => {
         if (!win.isDestroyed()) {
-          win.webContents.send("speech-availability", { available: this.speechAvailable });
+          win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
         }
       });
     });
 
     ipcMain.on("test-chat-window", () => {
-      windowManager.broadcastToAllWindows("transcription-received", {
+      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RECEIVED, {
         text: "🧪 IMMEDIATE TEST: Chat window IPC communication test successful!",
       });
     });
@@ -561,7 +561,7 @@ class ApplicationController {
       return windowManager.getWindowStats();
     });
 
-    ipcMain.handle("resize-window", (event, { width, height }) => {
+    ipcMain.handle("resize-window", (_event, { width, height }) => {
       const mainWindow = windowManager.getWindow("main");
       if (mainWindow) {
         // Enforce horizontal constraints: min ~one icon, max original width
@@ -571,7 +571,7 @@ class ApplicationController {
         try {
           // Match content size to the DOM so no extra transparent area remains
           mainWindow.setContentSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
-        } catch (e) {
+        } catch (_e) {
           // Fallback in case setContentSize isn’t available on some platform
           mainWindow.setSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
         }
@@ -580,7 +580,7 @@ class ApplicationController {
       return { success: true };
     });
 
-    ipcMain.handle("move-window", (event, { deltaX, deltaY }) => {
+    ipcMain.handle("move-window", (_event, { deltaX, deltaY }) => {
       const mainWindow = windowManager.getWindow("main");
       if (mainWindow) {
         const [currentX, currentY] = mainWindow.getPosition();
@@ -617,7 +617,7 @@ class ApplicationController {
       return { success: true, results };
     });
 
-    ipcMain.handle("send-chat-message", async (event, text) => {
+    ipcMain.handle("send-chat-message", async (_event, text) => {
       // Add chat message to session memory
       sessionManager.addUserInput(text, 'chat');
       logger.debug('Chat message added to session memory', { textLength: text.length });
@@ -641,18 +641,17 @@ class ApplicationController {
       return { success: true };
     });
 
-    ipcMain.handle("get-skill-prompt", (event, skillName) => {
+    ipcMain.handle("get-skill-prompt", (_event, skillName) => {
       try {
         const { promptLoader } = require('./prompt-loader');
-        const skillPrompt = promptLoader.getSkillPrompt(skillName);
-        return skillPrompt;
+        return promptLoader.getSkillPrompt(skillName);
       } catch (error) {
         logger.error('Failed to get skill prompt', { skillName, error: error.message });
         return null;
       }
     });
 
-    ipcMain.handle("set-gemini-api-key", (event, apiKey) => {
+    ipcMain.handle("set-gemini-api-key", (_event, apiKey) => {
       llmService.updateApiKey(apiKey);
       return llmService.getStats();
     });
@@ -662,7 +661,7 @@ class ApplicationController {
     });
 
     // Window binding IPC handlers
-    ipcMain.handle("set-window-binding", (event, enabled) => {
+    ipcMain.handle("set-window-binding", (_event, enabled) => {
       return windowManager.setWindowBinding(enabled);
     });
 
@@ -678,11 +677,11 @@ class ApplicationController {
       return windowManager.getWindowStats();
     });
 
-    ipcMain.handle("set-window-gap", (event, gap) => {
+    ipcMain.handle("set-window-gap", (_event, gap) => {
       return windowManager.setWindowGap(gap);
     });
 
-    ipcMain.handle("move-bound-windows", (event, { deltaX, deltaY }) => {
+    ipcMain.handle("move-bound-windows", (_event, { deltaX, deltaY }) => {
       windowManager.moveBoundWindows(deltaX, deltaY);
       return windowManager.getWindowBindingStatus();
     });
@@ -695,7 +694,7 @@ class ApplicationController {
       try {
         const connectivity = await llmService.checkNetworkConnectivity();
         const apiTest = await llmService.testConnection();
-        
+
         return {
           success: true,
           connectivity,
@@ -759,7 +758,7 @@ class ApplicationController {
         const { BrowserWindow } = require("electron");
         BrowserWindow.getAllWindows().forEach((win) => {
           if (!win.isDestroyed()) {
-            win.webContents.send("speech-availability", { available: this.speechAvailable });
+            win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
           }
         });
         return { success: true };
@@ -811,12 +810,11 @@ class ApplicationController {
       try {
         const installer = this.getWhisperInstaller();
         const sender = event.sender;
-        const result = await installer.install({
+        return await installer.install({
           onProgress: (line) => {
             try { sender.send("install-progress", line); } catch (_) { /* ignore */ }
           },
         });
-        return result;
       } catch (e) {
         logger.error("Whisper install failed", { error: e.message });
         return { ok: false, command: null, message: e.message, logs: "" };
@@ -828,27 +826,26 @@ class ApplicationController {
       try {
         const installer = this.getWhisperInstaller();
         const sender = event.sender;
-        const result = await installer.downloadModel(modelName || 'small', {
+        return await installer.downloadModel(modelName || 'small', {
           onProgress: (line) => {
             try { sender.send("install-progress", line); } catch (_) { /* ignore */ }
           },
         });
-        return result;
       } catch (e) {
         logger.error("Whisper model download failed", { error: e.message });
         return { ok: false, message: e.message, path: null };
       }
     });
 
-    ipcMain.handle("save-settings", (event, settings) => {
+    ipcMain.handle("save-settings", (_event, settings) => {
       return this.saveSettings(settings);
     });
 
-    ipcMain.handle("update-app-icon", (event, iconKey) => {
+    ipcMain.handle("update-app-icon", (_event, iconKey) => {
       return this.updateAppIcon(iconKey);
     });
 
-    ipcMain.handle("update-active-skill", (event, skill) => {
+    ipcMain.handle("update-active-skill", (_event, skill) => {
       this.activeSkill = skill;
       windowManager.broadcastToAllWindows("skill-changed", { skill });
       return { success: true };
@@ -863,7 +860,7 @@ class ApplicationController {
 
     ipcMain.handle("close-window", (event) => {
       const webContents = event.sender;
-      const window = windowManager.windows.forEach((win, type) => {
+      windowManager.windows.forEach((win, _type) => {
         if (win.webContents === webContents) {
           win.hide();
           return true;
@@ -873,12 +870,12 @@ class ApplicationController {
     });
 
     // LLM window specific handlers
-    ipcMain.handle("expand-llm-window", (event, contentMetrics) => {
+    ipcMain.handle("expand-llm-window", (_event, contentMetrics) => {
       windowManager.expandLLMWindow(contentMetrics);
       return { success: true, contentMetrics };
     });
 
-    ipcMain.handle("resize-llm-window-for-content", (event, contentMetrics) => {
+    ipcMain.handle("resize-llm-window-for-content", (_event, contentMetrics) => {
       // Use the same expansion logic for now, can be enhanced later
       windowManager.expandLLMWindow(contentMetrics);
       return { success: true, contentMetrics };
@@ -918,14 +915,14 @@ class ApplicationController {
     });
 
     // Handle save settings (synchronous)
-    ipcMain.on("save-settings", (event, settings) => {
+    ipcMain.on("save-settings", (_event, settings) => {
       this.saveSettings(settings);
     });
 
     // Handle update skill
-    ipcMain.on("update-skill", (event, skill) => {
+    ipcMain.on("update-skill", (_event, skill) => {
       this.activeSkill = skill;
-      windowManager.broadcastToAllWindows("skill-updated", { skill });
+      windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, { skill });
     });
 
     // Handle quit app (alternative method)
@@ -950,8 +947,8 @@ class ApplicationController {
       logger.warn("Speech recognition unavailable; toggle ignored");
       try {
         windowManager.broadcastToAllWindows("speech-status", { status: 'Speech recognition unavailable', available: false });
-        windowManager.broadcastToAllWindows("speech-availability", { available: false });
-      } catch (e) {}
+        windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
+      } catch (_e) { }
       return;
     }
     const currentStatus = speechService.getStatus();
@@ -1062,7 +1059,7 @@ class ApplicationController {
     });
 
     // Broadcast the skill change to all windows
-    windowManager.broadcastToAllWindows("skill-updated", { skill: newSkill });
+    windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, { skill: newSkill });
   }
 
   async triggerScreenshotOCR() {
@@ -1076,7 +1073,7 @@ class ApplicationController {
     try {
       windowManager.showLLMLoading();
 
-  const capture = await captureService.captureAndProcess();
+      const capture = await captureService.captureAndProcess();
 
       if (!capture.imageBuffer || !capture.imageBuffer.length) {
         windowManager.hideLLMResponse();
@@ -1092,7 +1089,7 @@ class ApplicationController {
 
       this._responseSeq = (this._responseSeq || 0) + 1;
       const messageId = `img-${Date.now()}-${this._responseSeq}`;
-      windowManager.broadcastToAllWindows("transcription-llm-response-start", {
+      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_START, {
         messageId,
         skill: this.activeSkill
       });
@@ -1104,7 +1101,7 @@ class ApplicationController {
         sessionHistory.recent,
         needsProgrammingLanguage ? this.codingLanguage : null,
         (delta) => {
-          windowManager.broadcastToAllWindows("transcription-llm-response-chunk", {
+          windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
             messageId,
             delta
           });
@@ -1135,7 +1132,7 @@ class ApplicationController {
 
       windowManager.hideLLMResponse();
       this.broadcastOCRError(error.message);
-      
+
       sessionManager.addConversationEvent({
         role: 'system',
         content: `Screenshot OCR failed: ${error.message}`,
@@ -1158,7 +1155,7 @@ class ApplicationController {
 
       this._responseSeq = (this._responseSeq || 0) + 1;
       const messageId = `chat-${Date.now()}-${this._responseSeq}`;
-      windowManager.broadcastToAllWindows("transcription-llm-response-start", {
+      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_START, {
         messageId,
         skill: this.activeSkill
       });
@@ -1170,7 +1167,7 @@ class ApplicationController {
         sessionHistory.recent,
         needsProgrammingLanguage ? this.codingLanguage : null,
         (delta) => {
-          windowManager.broadcastToAllWindows("transcription-llm-response-chunk", {
+          windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
             messageId,
             delta
           });
@@ -1235,7 +1232,7 @@ class ApplicationController {
 
     // Route speech UI events according to the user's response-target setting.
     sessionManager.addUserInput(fragment, 'speech');
-    this.sendToVoiceResponseWindows("transcription-received", { text: fragment });
+    this.sendToVoiceResponseWindows(IPC_TRANSCRIPTION_RECEIVED, { text: fragment });
 
     this._utteranceBuffer = this._utteranceBuffer
       ? `${this._utteranceBuffer} ${fragment}`
@@ -1330,7 +1327,7 @@ class ApplicationController {
       // the UI never duplicates or interleaves concurrent responses.
       this._responseSeq = (this._responseSeq || 0) + 1;
       messageId = `tr-${Date.now()}-${this._responseSeq}`;
-      this.sendToVoiceResponseWindows("transcription-llm-response-start", {
+      this.sendToVoiceResponseWindows(IPC_TRANSCRIPTION_RESPONSE_START, {
         messageId,
         skill: this.activeSkill
       });
@@ -1343,7 +1340,7 @@ class ApplicationController {
         sessionHistory.recent,
         needsProgrammingLanguage ? this.codingLanguage : null,
         (delta) => {
-          this.sendToVoiceResponseWindows("transcription-llm-response-chunk", {
+          this.sendToVoiceResponseWindows(IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
             messageId,
             delta
           });
@@ -1414,7 +1411,7 @@ class ApplicationController {
           skill: this.activeSkill,
           fallbackResponse: fallbackResult.response
         });
-        
+
       } catch (fallbackError) {
         logger.error("Fallback response also failed", {
           fallbackError: fallbackError.message
@@ -1475,7 +1472,7 @@ class ApplicationController {
     const broadcastData = {
       response: llmResult.response,
       metadata: llmResult.metadata,
-      messageId: llmResult.metadata && llmResult.metadata.messageId,
+      messageId: llmResult.metadata?.messageId,
       skill: this.activeSkill,
       isTranscriptionResponse: true
     };
@@ -1524,7 +1521,7 @@ class ApplicationController {
     const data = {
       response: llmResult.response,
       metadata: llmResult.metadata,
-      messageId: llmResult.metadata && llmResult.metadata.messageId,
+      messageId: llmResult.metadata?.messageId,
       skill: this.activeSkill,
       isTranscriptionResponse: true
     };
@@ -1543,12 +1540,12 @@ class ApplicationController {
     } else if (this.isReady) {
       // When app is activated, ensure windows appear on current desktop
       const mainWindow = windowManager.getWindow("main");
-      if (mainWindow && mainWindow.isVisible()) {
+      if (mainWindow?.isVisible()) {
         windowManager.showOnCurrentDesktop(mainWindow);
       }
 
       // Also handle other visible windows
-      windowManager.windows.forEach((window, type) => {
+      windowManager.windows.forEach((window, _type) => {
         if (window.isVisible()) {
           windowManager.showOnCurrentDesktop(window);
         }
@@ -1589,7 +1586,7 @@ class ApplicationController {
     // using. Empty strings are returned rather than skipped so the UI can
     // distinguish "unset" from "stale value from a previous load".
     return {
-      codingLanguage: this.codingLanguage || "cpp",
+      codingLanguage: this.codingLanguage || "javascript",
       activeSkill: this.activeSkill || "dsa",
       appIcon: this.appIcon || "terminal",
       selectedIcon: this.appIcon || "terminal",
@@ -1624,7 +1621,7 @@ class ApplicationController {
       }
       if (settings.activeSkill) {
         this.activeSkill = settings.activeSkill;
-        windowManager.broadcastToAllWindows("skill-updated", {
+        windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, {
           skill: settings.activeSkill,
         });
       }
@@ -1724,7 +1721,7 @@ class ApplicationController {
           const { BrowserWindow } = require("electron");
           BrowserWindow.getAllWindows().forEach((win) => {
             if (!win.isDestroyed()) {
-              win.webContents.send("speech-availability", { available: this.speechAvailable });
+              win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
             }
           });
           logger.info('Speech service reinitialized after settings change', {
@@ -1770,7 +1767,7 @@ class ApplicationController {
     const keys = Object.keys(updates);
     if (keys.length === 0) return [];
 
-    const fs = require("fs");
+    const fs = require("node:fs");
     // Single source of truth — the same file dotenv loaded at startup and that
     // FirstRunManager reads/writes (userData in packaged builds, project .env
     // in dev). Writing to process.cwd() here would silently diverge.
@@ -1790,8 +1787,8 @@ class ApplicationController {
 
     for (const line of existingLines) {
       // Match "KEY=" (with optional whitespace) but skip comment lines
-      const m = line.match(/^\s*([A-Z0-9_]+)\s*=/);
-      if (m && Object.prototype.hasOwnProperty.call(updates, m[1])) {
+      const m = new RegExp(/^\s*([A-Z0-9_]+)\s*=/).exec(line);
+      if (m && Object.hasOwn(updates, m[1])) {
         const key = m[1];
         outLines.push(`${key}=${formatEnvValue(updates[key])}`);
         updated.add(key);
@@ -1834,14 +1831,14 @@ class ApplicationController {
   updateAppIcon(iconKey) {
     try {
       const { app } = require("electron");
-      const path = require("path");
-      const fs = require("fs");
+      const path = require("node:path");
+      const fs = require("node:fs");
 
-      // Icon mapping for available icons in assests/icons folder
+      // Icon mapping for available icons in assets/icons folder
       const iconPaths = {
-        terminal: "assests/icons/terminal.png",
-        activity: "assests/icons/activity.png",
-        settings: "assests/icons/settings.png",
+        terminal: "assets/icons/terminal.png",
+        activity: "assets/icons/activity.png",
+        settings: "assets/icons/settings.png",
       };
 
       // App name mapping for stealth mode
@@ -1884,7 +1881,7 @@ class ApplicationController {
         }
       } else {
         // Windows/Linux - update window icons
-        windowManager.windows.forEach((window, type) => {
+        windowManager.windows.forEach((window, _type) => {
           if (window && !window.isDestroyed()) {
             window.setIcon(fullIconPath);
           }
@@ -1931,7 +1928,7 @@ class ApplicationController {
           // Force dock refresh
           setTimeout(() => {
             app.dock.setIcon(
-              require("path").resolve(__dirname, `assests/icons/${iconKey}.png`)
+              require("node:path").resolve(__dirname, `assets/icons/${iconKey}.png`)
             );
           }, 50);
         }
@@ -1944,7 +1941,7 @@ class ApplicationController {
 
       // Update all window titles to match the new app name
       const windows = windowManager.windows;
-      windows.forEach((window, type) => {
+      windows.forEach((window, _type) => {
         if (window && !window.isDestroyed()) {
           // Use stealth name for all windows
           const stealthTitle = appName.trim();

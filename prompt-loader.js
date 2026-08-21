@@ -1,8 +1,60 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PROGRAMMING_LANGUAGE_META = Object.freeze({
+  cpp: { label: 'C++', fenceTag: 'cpp' },
+  c: { label: 'C', fenceTag: 'c' },
+  python: { label: 'Python', fenceTag: 'python' },
+  java: { label: 'Java', fenceTag: 'java' },
+  javascript: { label: 'JavaScript', fenceTag: 'javascript' },
+  js: { label: 'JavaScript', fenceTag: 'javascript' },
+  typescript: { label: 'TypeScript', fenceTag: 'typescript' },
+  ts: { label: 'TypeScript', fenceTag: 'typescript' },
+  go: { label: 'Go', fenceTag: 'go' }
+});
+
+const normalizeProgrammingLanguage = (programmingLanguage = '') => {
+  const rawValue = String(programmingLanguage || '').trim();
+  if (!rawValue) {
+    return null;
+  }
+
+  const normalized = rawValue.toLowerCase();
+  if (PROGRAMMING_LANGUAGE_META[normalized]) {
+    return normalized;
+  }
+
+  const aliases = {
+    nodejs: 'javascript',
+    node: 'javascript',
+    tscript: 'typescript',
+    'type-script': 'typescript'
+  };
+
+  return aliases[normalized] || normalized;
+};
+
+const getProgrammingLanguageMeta = (programmingLanguage = '') => {
+  const normalized = normalizeProgrammingLanguage(programmingLanguage);
+
+  if (!normalized) {
+    return { key: 'text', label: 'Text', fenceTag: 'text' };
+  }
+
+  if (PROGRAMMING_LANGUAGE_META[normalized]) {
+    return {
+      key: normalized,
+      label: PROGRAMMING_LANGUAGE_META[normalized].label,
+      fenceTag: PROGRAMMING_LANGUAGE_META[normalized].fenceTag
+    };
+  }
+
+  const fallbackLabel = normalized.charAt(0).toUpperCase() + normalized.slice(1);
+  return { key: normalized, label: fallbackLabel, fenceTag: normalized || 'text' };
+};
 
 class PromptLoader {
-  constructor() {
+  constructor () {
     this.prompts = new Map();
     this.promptsLoaded = false;
     this.skillPromptSent = new Set();
@@ -21,23 +73,23 @@ class PromptLoader {
     // In packaged builds asar-unpacked files are still reachable through
     // their original path thanks to Electron's fs patching.
     const promptsDir = path.join(__dirname, 'prompts');
-    
+
     try {
       const files = fs.readdirSync(promptsDir);
-      
+
       for (const file of files) {
         if (file.endsWith('.md')) {
           const skillName = path.basename(file, '.md');
           if (skillName !== 'dsa') continue; // only keep DSA
           const filePath = path.join(promptsDir, file);
           const promptContent = fs.readFileSync(filePath, 'utf8');
-          
+
           this.prompts.set(skillName, promptContent);
         }
       }
-      
+
       this.promptsLoaded = true;
-      
+
     } catch (error) {
       console.error('Error loading skill prompts:', error);
       throw new Error(`Failed to load skill prompts: ${error.message}`);
@@ -57,7 +109,7 @@ class PromptLoader {
 
     const normalizedSkillName = this.normalizeSkillName(skillName);
     let promptContent = this.prompts.get(normalizedSkillName);
-    
+
     if (!promptContent) {
       return null;
     }
@@ -78,17 +130,35 @@ class PromptLoader {
    * @returns {string} Modified prompt with programming language context
    */
   injectProgrammingLanguage(promptContent, programmingLanguage, skillName) {
-    const languageMap = { cpp: 'C++', c: 'C', python: 'Python', java: 'Java', javascript: 'JavaScript', js: 'JavaScript' };
-    const fenceTagMap = { cpp: 'cpp', c: 'c', python: 'python', java: 'java', javascript: 'javascript', js: 'javascript' };
-    const norm = (programmingLanguage || '').toLowerCase();
-    const languageTitle = languageMap[norm] || (programmingLanguage.charAt(0).toUpperCase() + programmingLanguage.slice(1));
-    const fenceTag = fenceTagMap[norm] || norm || 'text';
-    const languageUpper = (languageMap[norm] || languageTitle).toUpperCase();
-    
+    const normalizedLanguage = normalizeProgrammingLanguage(programmingLanguage);
+    const languageMeta = getProgrammingLanguageMeta(normalizedLanguage || programmingLanguage);
+    const norm = normalizedLanguage || (String(programmingLanguage || '').toLowerCase() || '');
+    const languageTitle = languageMeta.label;
+    const fenceTag = languageMeta.fenceTag;
+    const languageUpper = languageTitle.toUpperCase();
+
     let languageInjection = '';
-    
-    switch (skillName) {
-      case 'dsa':
+
+    if (skillName === 'dsa') {
+      if (norm === 'go') {
+        languageInjection = `\n\n## IMPLEMENTATION LANGUAGE: GO
+STRICT REQUIREMENTS:
+- Respond ONLY in Go. Do not include any snippets or alternatives in other languages.
+- All code blocks must use triple backticks with the exact language tag: \`\`\`go\`\`\`.
+- Aim for the best possible time and space complexity; prefer optimal algorithms and data structures.
+- Provide: brief approach, then final Go implementation, followed by time/space complexity.
+- If the user's input is a problem statement (and does not include code), produce a complete, runnable Go solution without asking for clarification.
+- Avoid unnecessary verbosity; focus on correctness, clarity, and efficiency.
+
+Go Standard Library Guidance:
+- Sorting: use sort.Slice, sort.Ints, sort.Strings, sort.Search (binary search).
+- Priority queue: implement container/heap interface (Len, Less, Swap, Push, Pop).
+- Hash set pattern: make(map[T]struct{}) for O(1) membership checks.
+- Stack/Queue: use slice with append and re-slice patterns.
+- Integer bounds: math.MaxInt / math.MinInt (Go 1.17+).
+- Multiple return values: prefer (val, bool) over sentinel values.
+- Use := for short declarations; avoid unnecessary var blocks.`;
+      } else {
         languageInjection = `\n\n## IMPLEMENTATION LANGUAGE: ${languageUpper}
 STRICT REQUIREMENTS:
 - Respond ONLY in ${languageTitle}. Do not include any snippets or alternatives in other languages.
@@ -97,9 +167,9 @@ STRICT REQUIREMENTS:
 - Provide: brief approach, then final ${languageTitle} implementation, followed by time/space complexity.
 - If the user's input is a problem statement (and does not include code), produce a complete, runnable ${languageTitle} solution without asking for clarification.
 - Avoid unnecessary verbosity; focus on correctness, clarity, and efficiency.`;
-        break;
-      default:
-        languageInjection = `\n\n## PROGRAMMING LANGUAGE: ${languageUpper}\nAll code and examples must be in ${languageTitle}. Use code fences with tag: \`\`\`${fenceTag}\`\`\`.`;
+      }
+    } else {
+      languageInjection = `\n\n## PROGRAMMING LANGUAGE: ${languageUpper}\nAll code and examples must be in ${languageTitle}. Use code fences with tag: \`\`\`${fenceTag}\`\`\`.`;
     }
 
     return promptContent + languageInjection;
@@ -122,14 +192,14 @@ STRICT REQUIREMENTS:
    */
   shouldSendAsModelMemory(skillName, storedMemory) {
     const normalizedSkillName = this.normalizeSkillName(skillName);
-    
+
     // If stored memory is empty, this is the first time - send as model memory
     if (this.isFirstTimeInteraction(storedMemory)) {
       return true;
     }
 
     // Check if we've already sent this skill's prompt as model memory
-    const hasSkillInMemory = storedMemory.some(event => 
+    const hasSkillInMemory = storedMemory.some(event =>
       event.skillUsed === normalizedSkillName && event.promptSentAsMemory === true
     );
 
@@ -151,7 +221,7 @@ STRICT REQUIREMENTS:
   prepareGeminiRequest(skillName, userMessage, storedMemory, programmingLanguage = null) {
     const normalizedSkillName = this.normalizeSkillName(skillName);
     const skillPrompt = this.getSkillPrompt(normalizedSkillName, programmingLanguage);
-    
+
     const requestConfig = {
       model: 'gemini-pro', // or your preferred Gemini model
       contents: [],
@@ -169,16 +239,16 @@ STRICT REQUIREMENTS:
         requestConfig.systemInstruction = {
           parts: [{ text: skillPrompt }]
         };
-        
+
         // Add user message as regular content
         requestConfig.contents.push({
           role: 'user',
           parts: [{ text: userMessage }]
         });
-        
+
         // Mark that we're sending this as model memory
         this.skillPromptSent.add(normalizedSkillName);
-        
+
         return {
           ...requestConfig,
           isUsingModelMemory: true,
@@ -195,7 +265,7 @@ STRICT REQUIREMENTS:
       role: 'user',
       parts: [{ text: userMessage }]
     });
-    
+
     return {
       ...requestConfig,
       isUsingModelMemory: false,
@@ -243,7 +313,7 @@ STRICT REQUIREMENTS:
   updateStoredMemory(storedMemory, skillName, wasModelMemoryUsed, userMessage, aiResponse, programmingLanguage = null) {
     const normalizedSkillName = this.normalizeSkillName(skillName);
     const updatedMemory = [...(storedMemory || [])];
-    
+
     const memoryEntry = {
       timestamp: new Date().toISOString(),
       skillUsed: normalizedSkillName,
@@ -253,9 +323,9 @@ STRICT REQUIREMENTS:
       action: wasModelMemoryUsed ? 'MODEL_MEMORY_SENT' : 'REGULAR_MESSAGE',
       programmingLanguage: programmingLanguage || null
     };
-    
+
     updatedMemory.push(memoryEntry);
-        
+
     return updatedMemory;
   }
 
@@ -274,7 +344,7 @@ STRICT REQUIREMENTS:
 
       // Prepare the actual API request
       const geminiRequest = this.prepareGeminiRequest(skillName, userMessage, storedMemory, programmingLanguage);
-      
+
       return {
         requestReady: true,
         geminiRequest,
@@ -282,7 +352,7 @@ STRICT REQUIREMENTS:
         needsMemoryUpdate: true,
         programmingLanguage
       };
-      
+
     } catch (error) {
       console.error('Error processing user request:', error);
       return {
@@ -318,10 +388,10 @@ STRICT REQUIREMENTS:
    */
   normalizeSkillName(skillName) {
     if (!skillName) return 'general';
-    
+
     // Convert to lowercase and handle common variations
     const normalized = skillName.toLowerCase().trim();
-    
+
     // Map common variations to standard names
     const skillMap = {
       'dsa': 'dsa',
@@ -404,5 +474,8 @@ const promptLoader = new PromptLoader();
 
 module.exports = {
   PromptLoader,
-  promptLoader
+  promptLoader,
+  PROGRAMMING_LANGUAGE_META,
+  normalizeProgrammingLanguage,
+  getProgrammingLanguageMeta
 };

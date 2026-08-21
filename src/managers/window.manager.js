@@ -1,5 +1,4 @@
 const { BrowserWindow, screen, desktopCapturer, shell } = require('electron');
-const path = require('path');
 const logger = require('../core/logger').createServiceLogger('WINDOW');
 const config = require('../core/config');
 
@@ -148,7 +147,7 @@ class WindowManager {
     if (process.platform === 'darwin') {
       try {
         mainWindow.setAlwaysOnTop(true, 'screen-saver', 2);
-      } catch (error) {
+      } catch (_error) {
         mainWindow.setAlwaysOnTop(true, 'floating', 2);
       }
     } else {
@@ -165,7 +164,7 @@ class WindowManager {
       if (process.platform === 'darwin') {
         try {
           mainWindow.setAlwaysOnTop(true, 'screen-saver', 2);
-        } catch (error) {
+        } catch (_error) {
           mainWindow.setAlwaysOnTop(true, 'floating', 2);
         }
       } else {
@@ -192,7 +191,7 @@ class WindowManager {
     if (process.platform === 'darwin') {
       try {
         window.setAlwaysOnTop(true, 'screen-saver', 2);
-      } catch (error) {
+      } catch (_error) {
         window.setAlwaysOnTop(true, 'floating', 2);
       }
     } else {
@@ -212,7 +211,7 @@ class WindowManager {
             if (process.platform === 'darwin') {
               try {
                 window.setAlwaysOnTop(true, 'screen-saver', 2);
-              } catch (error) {
+              } catch (_error) {
                 window.setAlwaysOnTop(true, 'floating', 2);
               }
             } else {
@@ -244,7 +243,7 @@ class WindowManager {
     this.windows.set('llmResponse', window);
     
     // Add console message listener to see renderer logs in main process
-    window.webContents.on('console-message', (event, level, message, line, sourceId) => {
+    window.webContents.on('console-message', (_event, _level, message, _line, _sourceId) => {
       if (message.includes('LLM-RESPONSE')) {
         logger.info(`[RENDERER] ${message}`);
       }
@@ -493,17 +492,17 @@ class WindowManager {
         window.on('will-resize', (event, newBounds) => {
           try {
             // Keep current content height; only apply the new width
-            const [_, currentContentHeight] = window.getContentSize();
+            const [, currentContentHeight] = window.getContentSize();
             event.preventDefault();
             // Enforce width within min/max bounds
             const minW = 60;
             const maxW = this.windowConfigs.main.width;
             const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
             window.setContentSize(desiredW, Math.max(1, currentContentHeight));
-          } catch (e) {
+          } catch (_e) {
             // Fallback: lock window height using window size
             try {
-              const [__w, currentWindowHeight] = window.getSize();
+              const [, currentWindowHeight] = window.getSize();
               event.preventDefault();
               const minW = 60;
               const maxW = this.windowConfigs.main.width;
@@ -630,7 +629,7 @@ class WindowManager {
         this._warnedNoContentProtection = true;
         logger.warn('Screen-capture protection is unavailable on Linux (Electron limitation). The overlay WILL be visible in screen shares. This stealth feature only works on macOS and Windows.');
       }
-    } catch (error) {
+    } catch (_error) {
       logger.debug('Content protection not supported on this platform');
     }
     
@@ -695,7 +694,7 @@ class WindowManager {
 
   positionWindow(window, type) {
     const display = this.currentDisplay || screen.getPrimaryDisplay();
-    const { x: displayX, y: displayY, width: screenWidth, height: screenHeight } = display.workArea || display.workAreaSize;
+    const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
     
     if (this.bindWindows && (type === 'main' || type === 'llmResponse')) {
       // Position bound windows together
@@ -733,10 +732,10 @@ class WindowManager {
     if (!mainWindow || !llmWindow) return;
     
     const display = this.currentDisplay || screen.getPrimaryDisplay();
-    const { x: displayX, y: displayY, width: screenWidth, height: screenHeight } = display.workArea;
+    const { x: displayX, y: displayY, width: screenWidth } = display.workArea;
     
     const [mainWidth, mainHeight] = mainWindow.getSize();
-    const [llmWidth, llmHeight] = llmWindow.getSize();
+    const [llmWidth] = llmWindow.getSize();
     
     // Always position at the top of the screen with small margin
     const topMargin = 20;
@@ -788,7 +787,7 @@ class WindowManager {
     
     // Get current positions and sizes
     const [mainX, mainY] = mainWindow.getPosition();
-    const [llmX, llmY] = llmWindow.getPosition();
+    const [llmX] = llmWindow.getPosition();
     const [mainWidth, mainHeight] = mainWindow.getSize();
     const [llmWidth, llmHeight] = llmWindow.getSize();
     
@@ -1008,7 +1007,7 @@ class WindowManager {
   handleScreenSharingStarted() {
     logger.info('Screen sharing mode enabled - hiding windows');
     
-    this.windows.forEach((window, type) => {
+    this.windows.forEach((window, _type) => {
       if (!window.isDestroyed()) {
         window.hide();
         window.setPosition(-10000, -10000);
@@ -1104,7 +1103,7 @@ class WindowManager {
   setInteractive(interactive) {
     this.isInteractive = interactive;
     
-    this.windows.forEach((window, type) => {
+    this.windows.forEach((window, _type) => {
       if (!window.isDestroyed()) {
         if (interactive) {
           // Interactive mode: allow mouse events for all windows
@@ -1443,8 +1442,8 @@ class WindowManager {
 
   centerWindow(window) {
     const display = this.currentDisplay || screen.getPrimaryDisplay();
-    const { x: displayX, y: displayY, width: screenWidth, height: screenHeight } = display.workArea || display.workAreaSize;
-    const [windowWidth, windowHeight] = window.getSize();
+    const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
+    const [windowWidth] = window.getSize();
     
     // Center horizontally but position at top
     const topMargin = 20;
@@ -1481,9 +1480,12 @@ class WindowManager {
       windowCount: this.windows.size,
       windowStates,
       dataKeys: data ? Object.keys(data) : [],
-      // Fixed: Check for 'content' instead of 'response' to match actual data structure
-      dataPreview: data && data.content ? data.content.substring(0, 50) + '...' : 
-                   data && data.response ? data.response.substring(0, 50) + '...' : 'No response'
+      dataPreview: data && typeof data.content === 'string' ? data.content.substring(0, 50) + '...' : 
+                   data && typeof data.response === 'string' ? data.response.substring(0, 50) + '...' : 
+                   data && typeof data.delta === 'string' ? data.delta.substring(0, 50) + '...' :
+                   data && typeof data.chunk === 'string' ? data.chunk.substring(0, 50) + '...' :
+                   data && typeof data.text === 'string' ? data.text.substring(0, 50) + '...' :
+                   typeof data === 'string' ? data.substring(0, 50) + '...' : 'No response'
     });
   }
 
@@ -1606,7 +1608,7 @@ class WindowManager {
   moveWindowsToActiveScreen() {
     if (!this.currentDisplay || this.isScreenBeingShared) return;
 
-    const { x: displayX, y: displayY, width: displayWidth, height: displayHeight } = this.currentDisplay.workArea;
+    const { x: displayX, y: displayY, width: displayWidth } = this.currentDisplay.workArea;
     
     // Handle bound windows specially
     if (this.bindWindows) {
@@ -1628,7 +1630,7 @@ class WindowManager {
           return;
         }
         
-        const [windowWidth, windowHeight] = window.getSize();
+        const [windowWidth] = window.getSize();
         
         let newX, newY;
         
@@ -1808,7 +1810,7 @@ class WindowManager {
   }
 
   broadcastSkillChange(skill) {
-    this.windows.forEach((window, type) => {
+    this.windows.forEach((window) => {
       if (!window.isDestroyed()) {
         window.webContents.send('skill-changed', { skill });
       }

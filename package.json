@@ -1,138 +1,16 @@
 {
-  "name": "opencluely",
-  "version": "1.0.0",
-  "description": "AI Problem Solving Assistant",
-  "main": "main.js",
-  "scripts": {
-    "start": "env -u ELECTRON_RUN_AS_NODE electron .",
-    "dev": "env -u ELECTRON_RUN_AS_NODE electron . --no-sandbox --disable-gpu",
-    "test-speech": "node scripts/test-speech.js",
-    "build": "electron-builder",
-    "build:mac": "electron-builder --mac",
-    "build:win": "electron-builder --win",
-    "build:linux": "electron-builder --linux",
-    "build:all": "electron-builder --mac --win --linux",
-    "dist": "npm run build",
-    "pack": "electron-builder --dir",
-    "clean": "rm -rf dist/",
-    "rebuild": "npm run clean && npm run build",
-    "release": "npm run clean && npm run build:all",
-    "postinstall": "electron-builder install-app-deps"
-  },
   "author": {
-    "name": "TechyCSR",
     "email": "info@techycsr.dev",
+    "name": "TechyCSR",
     "url": "https://techycsr.dev"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/TechyCSR/OpenCluely"
-  },
-  "license": "ISC",
-  "dependencies": {
-    "@fortawesome/fontawesome-free": "^7.2.0",
-    "@google/genai": "^2.9.0",
-    "dotenv": "^16.3.1",
-    "markdown": "^0.5.0",
-    "marked": "^15.0.12",
-    "microsoft-cognitiveservices-speech-sdk": "^1.40.0",
-    "node-record-lpcm16": "^1.0.1",
-    "prismjs": "^1.30.0",
-    "winston": "^3.17.0",
-    "winston-daily-rotate-file": "^4.7.1"
-  },
-  "devDependencies": {
-    "electron": "^29.1.0",
-    "electron-builder": "^24.13.3"
   },
   "build": {
     "appId": "com.opencluely.app",
-    "productName": "OpenCluely",
-    "directories": {
-      "output": "dist"
-    },
-    "files": [
-      "**/*",
-      "!dist/**/*",
-      "!*.md",
-      "!.git/**/*",
-      "!.env*",
-      "!.venv-whisper/**/*",
-      "!.whisper-models/**/*",
-      "!bin/**/*",
-      "!scripts/__pycache__/**/*",
-      "!**/*.pyc",
-      "!eng.traineddata"
-    ],
     "asarUnpack": [
-      "assests/icons/**/*",
+      "assets/icons/**/*",
       "prompts/**/*",
       "scripts/whisper_worker.py"
     ],
-    "mac": {
-      "category": "public.app-category.utilities",
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        },
-        {
-          "target": "zip",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        }
-      ],
-      "darkModeSupport": true,
-      "hardenedRuntime": false,
-      "gatekeeperAssess": false,
-      "extendInfo": {
-        "NSMicrophoneUsageDescription": "OpenCluely uses the microphone to transcribe your speech locally with Whisper.",
-        "NSCameraUsageDescription": "OpenCluely does not record video; this entitlement is only present for media-capture compatibility.",
-        "NSScreenCaptureUsageDescription": "OpenCluely captures the screen to read on-screen content for AI assistance."
-      }
-    },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64",
-            "ia32"
-          ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64",
-            "ia32"
-          ]
-        }
-      ],
-      "sign": null
-    },
-    "linux": {
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "deb",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "assests/icons/app-icon.png",
-      "category": "Utility"
-    },
     "deb": {
       "depends": [
         "libgtk-3-0",
@@ -147,30 +25,149 @@
         "python3-venv",
         "python3-pip"
       ],
-      "recommends": [
-        "ffmpeg"
-      ],
       "fpm": [
         "--after-install=scripts/post-install-deb.sh"
+      ],
+      "recommends": [
+        "ffmpeg"
+      ]
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "dmg": {
+      "backgroundColor": "#000000",
+      "title": "OpenCluely Interview Assistant",
+      "window": {
+        "height": 400,
+        "width": 600
+      }
+    },
+    "files": [
+      "**/*",
+      "!dist/**/*",
+      "!*.md",
+      "!.git/**/*",
+      "!.env*",
+      "!.venv-whisper/**/*",
+      "!.whisper-models/**/*",
+      "!bin/**/*",
+      "!scripts/__pycache__/**/*",
+      "!**/*.pyc",
+      "!eng.traineddata"
+    ],
+    "linux": {
+      "category": "Utility",
+      "icon": "assets/icons/app-icon.png",
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "AppImage"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "deb"
+        }
+      ]
+    },
+    "mac": {
+      "category": "public.app-category.utilities",
+      "darkModeSupport": true,
+      "icon": "assets/icons/app-icon.png",
+      "extendInfo": {
+        "NSCameraUsageDescription": "OpenCluely does not record video; this entitlement is only present for media-capture compatibility.",
+        "NSMicrophoneUsageDescription": "OpenCluely uses the microphone to transcribe your speech locally with Whisper.",
+        "NSScreenCaptureUsageDescription": "OpenCluely captures the screen to read on-screen content for AI assistance."
+      },
+      "gatekeeperAssess": false,
+      "hardenedRuntime": false,
+      "target": [
+        {
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "target": "dmg"
+        },
+        {
+          "arch": [
+            "x64",
+            "arm64"
+          ],
+          "target": "zip"
+        }
       ]
     },
     "nsis": {
-      "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "artifactName": "OpenCluely-Setup-${version}.${ext}",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "perMachine": false,
-      "include": "scripts/post-install-nsis.nsh",
       "deleteAppDataOnUninstall": false,
-      "artifactName": "OpenCluely-Setup-${version}.${ext}"
+      "include": "scripts/post-install-nsis.nsh",
+      "installerIcon": "assets/icons/app-icon.ico",
+      "uninstallerIcon": "assets/icons/app-icon.ico",
+      "installerHeaderIcon": "assets/icons/app-icon.ico",
+      "oneClick": false,
+      "perMachine": false
     },
-    "dmg": {
-      "title": "OpenCluely Interview Assistant",
-      "backgroundColor": "#000000",
-      "window": {
-        "width": 600,
-        "height": 400
-      }
+    "portable": {
+      "artifactName": "OpenCluely-Portable-${version}.${ext}"
+    },
+    "productName": "OpenCluely",
+    "win": {
+      "icon": "assets/icons/app-icon.ico",
+      "target": "nsis"
     }
-  }
+  },
+  "dependencies": {
+    "@fortawesome/fontawesome-free": "^7.3.1",
+    "@google/genai": "^2.17.1",
+    "dotenv": "^17.4.2",
+    "markdown": "^0.5.0",
+    "marked": "^18.0.9",
+    "microsoft-cognitiveservices-speech-sdk": "^1.51.0",
+    "node-record-lpcm16": "^1.0.1",
+    "prismjs": "^1.30.0",
+    "winston": "^3.19.0",
+    "winston-daily-rotate-file": "^5.0.0"
+  },
+  "description": "AI Problem Solving Assistant",
+  "devDependencies": {
+    "electron": "^43.4.0",
+    "electron-builder": "^26.15.3",
+    "eslint": "^9.39.5",
+    "eslint-plugin-sonarjs": "^2.0.4"
+  },
+  "license": "ISC",
+  "main": "main.js",
+  "name": "opencluely",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TechyCSR/OpenCluely"
+  },
+  "scripts": {
+    "build": "npm run clean && electron-builder",
+    "build:all": "npm run clean && electron-builder --mac --win --linux",
+    "build:installer": "npm run clean && electron-builder --win nsis",
+    "build:linux": "npm run clean && electron-builder --linux",
+    "build:mac": "npm run clean && electron-builder --mac",
+    "build:portable": "npm run clean && electron-builder --win portable",
+    "build:win": "npm run clean && electron-builder --win nsis && electron-builder --win portable",
+    "clean": "node -e \"try { fs.rmSync('dist', { recursive: true, force: true }); } catch (e) {}\"",
+    "dev": "electron . --no-sandbox --disable-gpu",
+    "dist": "npm run build:win",
+    "generate-icons": "electron scripts/generate-icons.js",
+    "pack": "npm run clean && electron-builder --dir",
+    "postinstall": "electron-builder install-app-deps",
+    "rebuild": "npm run build",
+    "release": "npm run build:all",
+    "start": "electron .",
+    "test-speech": "node scripts/test-speech.js"
+  },
+  "version": "1.0.0"
 }

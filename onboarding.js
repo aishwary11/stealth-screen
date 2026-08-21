@@ -37,7 +37,6 @@
   const backBtn = $('#backBtn');
   const nextBtn = $('#nextBtn');
   const skipBtn = $('#skipBtn');
-  const nav = $('#wizard .nav'); // the centered nav container
 
   // ── State ─────────────────────────────────────────────────────────
   const state = {
@@ -100,14 +99,6 @@
     else nextBtn.innerHTML = 'Continue <i class="fas fa-arrow-right"></i>';
   }
 
-  function navigate(direction) {
-    const order = computeScreenOrder();
-    const idx = order.indexOf(currentScreenName());
-    const next = direction === 'next' ? idx + 1 : idx - 1;
-    if (next < 0 || next >= order.length) return;
-    state.step = orderScreenToStep(order[next]);
-    showScreen(order[next]);
-  }
 
   function currentScreenName() {
     const active = Array.from(screens).find((s) => s.classList.contains('active'));
@@ -367,7 +358,7 @@
 
   // ── Wire up: Model Download screen ───────────────────────────────
   const modelDownloadLog = $('#modelDownloadLog');
-  const modelDownloadChoices = $('#modelDownloadChoices');
+  const _modelDownloadChoices = $('#modelDownloadChoices');
 
   function appendModelLog(line) {
     modelDownloadLog.textContent += (modelDownloadLog.textContent ? '\n' : '') + line;
@@ -386,7 +377,7 @@
           state.modelDownloadChoice = value;
           $$('#modelDownloadChoices .choice-card').forEach((c) => c.classList.remove('selected'));
           card.classList.add('selected');
-          
+
           if (value === 'now') {
             // Start downloading the model immediately
             startModelDownload();
@@ -667,6 +658,6 @@
         setKeyStatus('success', 'Already configured — click Continue');
         geminiInput.placeholder = '•••••••••••••••• (already set)';
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }
 })();

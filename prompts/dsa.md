@@ -26,3 +26,13 @@ Notes
 - Prefer iterative over recursive when it reduces stack usage or improves clarity.
 - Use built-in data structures and libraries idiomatically for the selected language.
 - For DP, specify state, transition, and memory optimization opportunities.
+
+## Go-Specific Idioms (when Go is selected)
+- Use `sort.Slice` / `sort.Ints` / `sort.Search` for sorting and binary search.
+- Use `container/heap` for priority queues; implement `heap.Interface` (Len, Less, Swap, Push, Pop).
+- Use maps as hash sets: `seen := make(map[int]bool)` or `seen := make(map[int]struct{})`.
+- Slices are the primary dynamic array; use `append` idiomatically.
+- For stacks/queues, use slice with append/pop patterns (no built-in Stack type).
+- Avoid `import "fmt"` unless printing is required; prefer direct returns.
+- Use multiple return values for (value, found) patterns instead of sentinel values.
+- `math.MaxInt` and `math.MinInt` for integer bounds (Go 1.17+).

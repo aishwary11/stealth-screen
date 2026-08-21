@@ -107,7 +107,7 @@ class CaptureService {
   _getTargetDisplay(displayId) {
     const all = screen.getAllDisplays();
     if (!all || all.length === 0) return screen.getPrimaryDisplay();
-    if (displayId == null) return screen.getPrimaryDisplay();
+    if (displayId === null || displayId === undefined) return screen.getPrimaryDisplay();
     const found = all.find(d => d.id === displayId);
     return found || screen.getPrimaryDisplay();
   }

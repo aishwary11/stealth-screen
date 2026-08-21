@@ -1,4 +1,16 @@
 // Enhanced polyfills for Azure Speech SDK in Node.js environment
+// Minimal ReadableStream stub for Node environments that lack the Web Streams
+// API (Node < 18 or Electron builds without the flag). The Blob/File shims
+// below call it only to satisfy structural type checks; real stream data is
+// never consumed in the main-process speech service.
+if (typeof ReadableStream === 'undefined') {
+  global.ReadableStream = class ReadableStream {
+    constructor() { this.locked = false; }
+    cancel() { return Promise.resolve(); }
+    getReader() { return { read: () => Promise.resolve({ done: true, value: undefined }), releaseLock: () => {} }; }
+  };
+}
+
 if (typeof window === 'undefined') {
   global.window = {
     navigator: {
@@ -126,9 +138,6 @@ if (typeof window === 'undefined') {
     },
     AudioContext: class AudioContext {
       constructor() {
-        this.state = 'running';
-        this.sampleRate = 16000;
-        this.currentTime = 0;
         this.listener = {
           setPosition: () => {},
           setOrientation: () => {}
@@ -206,12 +215,13 @@ if (typeof window === 'undefined') {
         this.state = 'closed';
         return Promise.resolve();
       }
-    },
+    
+      state = 'running';
+      sampleRate = 16000;
+      currentTime = 0;
+},
     webkitAudioContext: class webkitAudioContext {
       constructor() {
-        this.state = 'running';
-        this.sampleRate = 16000;
-        this.currentTime = 0;
         this.listener = {
           setPosition: () => {},
           setOrientation: () => {}
@@ -289,7 +299,11 @@ if (typeof window === 'undefined') {
         this.state = 'closed';
         return Promise.resolve();
       }
-    },
+    
+      state = 'running';
+      sampleRate = 16000;
+      currentTime = 0;
+},
     URL: class URL {
       constructor(url) {
         this.href = url;
@@ -379,14 +393,22 @@ if (typeof window === 'undefined') {
   }
 }
 
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const { spawn, spawnSync } = require('child_process');
-const { EventEmitter } = require('events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const { EventEmitter } = require('node:events');
 const logger = require('../core/logger').createServiceLogger('SPEECH');
 const config = require('../core/config');
 const WhisperWorkerService = require('./whisper-worker.service');
+
+// ---------------------------------------------------------------------------
+// Module-level constants (eliminates sonarjs/no-duplicate-string)
+// ---------------------------------------------------------------------------
+const MSG_RECORDING_STOPPED = 'Recording stopped';
+const MSG_NOT_INITIALIZED    = 'Speech service not initialized';
+const PROVIDER_WHISPER       = 'whisper';
+const PROVIDER_AZURE         = 'azure';
 
 let sdk = null;
 try {
@@ -443,12 +465,12 @@ class SpeechService extends EventEmitter {
     const provider = this._getConfiguredProvider();
     this.provider = provider;
 
-    if (provider === 'azure') {
+    if (provider === PROVIDER_AZURE) {
       this._initializeAzureClient();
       return;
     }
 
-    if (provider === 'whisper') {
+    if (provider === PROVIDER_WHISPER) {
       this._initializeWhisperClient();
       return;
     }
@@ -561,12 +583,12 @@ class SpeechService extends EventEmitter {
       this.sessionStartTime = Date.now();
       this.retryCount = 0;
 
-      if (this.provider === 'azure') {
+      if (this.provider === PROVIDER_AZURE) {
         this._startAzureRecording();
         return;
       }
 
-      if (this.provider === 'whisper') {
+      if (this.provider === PROVIDER_WHISPER) {
         this._startWhisperRecording();
         return;
       }
@@ -759,7 +781,7 @@ class SpeechService extends EventEmitter {
       clearInterval(this.segmentTimer);
     }
     this.segmentTimer = setInterval(() => {
-      if (!this.isRecording || this.provider !== 'whisper') {
+      if (!this.isRecording || this.provider !== PROVIDER_WHISPER) {
         return;
       }
 
@@ -788,7 +810,7 @@ class SpeechService extends EventEmitter {
    * the current Whisper segment buffer.
    */
   handleAudioChunkFromRenderer(chunk) {
-    if (!this.isRecording || this.provider !== 'whisper' || !this.useRendererCapture) {
+    if (!this.isRecording || this.provider !== PROVIDER_WHISPER || !this.useRendererCapture) {
       return;
     }
     if (!chunk || !chunk.length) {
@@ -956,25 +978,25 @@ class SpeechService extends EventEmitter {
       sessionDuration: `${sessionDuration}ms`
     });
 
-    if (this.provider === 'azure' && this.recognizer) {
+    if (this.provider === PROVIDER_AZURE && this.recognizer) {
       try {
         this.recognizer.stopContinuousRecognitionAsync(
           () => {
-            this._finalizeStop('Recording stopped');
+            this._finalizeStop(MSG_RECORDING_STOPPED);
           },
           (error) => {
             logger.error('Error during recognition stop', { error: error.toString() });
-            this._finalizeStop('Recording stopped');
+            this._finalizeStop(MSG_RECORDING_STOPPED);
           }
         );
       } catch (error) {
         logger.error('Error stopping recognizer', { error: error.message });
-        this._finalizeStop('Recording stopped');
+        this._finalizeStop(MSG_RECORDING_STOPPED);
       }
       return;
     }
 
-    if (this.provider === 'whisper') {
+    if (this.provider === PROVIDER_WHISPER) {
       this.isProcessingAudio = true;
       this.emit('recording-stopped');
       this.emit('status', 'Processing local speech…');
@@ -982,7 +1004,7 @@ class SpeechService extends EventEmitter {
       return;
     }
 
-    this._finalizeStop('Recording stopped');
+    this._finalizeStop(MSG_RECORDING_STOPPED);
   }
 
   async _finalizeWhisperStop({ captureAlreadyStopped = false } = {}) {
@@ -1012,7 +1034,7 @@ class SpeechService extends EventEmitter {
       if (!captureAlreadyStopped) {
         this.emit('recording-stopped');
       }
-      this.emit('status', 'Recording stopped');
+      this.emit('status', MSG_RECORDING_STOPPED);
     }
   }
 
@@ -1079,9 +1101,9 @@ class SpeechService extends EventEmitter {
   }
 
   async recognizeFromFile(audioFilePath) {
-    if (this.provider === 'azure') {
+    if (this.provider === PROVIDER_AZURE) {
       if (!this.speechConfig) {
-        throw new Error('Speech service not initialized');
+        throw new Error(MSG_NOT_INITIALIZED);
       }
 
       if (!fs.existsSync(audioFilePath)) {
@@ -1107,17 +1129,17 @@ class SpeechService extends EventEmitter {
       });
     }
 
-    if (this.provider === 'whisper') {
+    if (this.provider === PROVIDER_WHISPER) {
       return this._transcribeWhisperFile(audioFilePath);
     }
 
-    throw new Error('Speech service not initialized');
+    throw new Error(MSG_NOT_INITIALIZED);
   }
 
   async testConnection() {
-    if (this.provider === 'azure') {
+    if (this.provider === PROVIDER_AZURE) {
       if (!this.speechConfig) {
-        throw new Error('Speech service not initialized');
+        throw new Error(MSG_NOT_INITIALIZED);
       }
 
       try {
@@ -1131,7 +1153,30 @@ class SpeechService extends EventEmitter {
       }
     }
 
-    if (this.provider === 'whisper') {
+    if (this.provider === PROVIDER_WHISPER) {
+      // --- persistent worker probe (preferred path) -------------------------
+      if (this.whisperWorker.isConfigured()) {
+        try {
+          await this.whisperWorker.warmup({
+            model: this._getWhisperModel(),
+            modelDir: this._getWhisperModelDir(),
+            device: this._getWhisperDevice()
+          });
+          const info = this.whisperWorker.getWorkerInfo();
+          const gpu = info && info.gpu ? ` (GPU: ${info.gpu})` : '';
+          return {
+            success: true,
+            message: `Persistent Whisper worker ready${gpu}`,
+            workerInfo: info
+          };
+        } catch (error) {
+          logger.warn('Persistent worker probe failed; falling back to CLI probe', {
+            error: error.message
+          });
+        }
+      }
+
+      // --- CLI fallback probe -----------------------------------------------
       if (!this.whisperCommand) {
         return { success: false, message: 'Local Whisper CLI not found' };
       }
@@ -1154,17 +1199,27 @@ class SpeechService extends EventEmitter {
       };
     }
 
-    return { success: false, message: 'Speech service not initialized' };
+    return { success: false, message: MSG_NOT_INITIALIZED };
   }
 
   getStatus() {
+    const workerInfo = this.whisperWorker.getWorkerInfo();
     return {
       provider: this.provider,
       isRecording: this.isRecording,
       isProcessingAudio: this.isProcessingAudio,
-      isInitialized: this.provider === 'azure' ? !!this.speechConfig : !!this.whisperCommand,
+      isInitialized: this.provider === PROVIDER_AZURE ? !!this.speechConfig : !!this.whisperCommand,
       sessionDuration: this.sessionStartTime ? Date.now() - this.sessionStartTime : 0,
       retryCount: this.retryCount,
+      workerInfo: workerInfo
+        ? {
+            pid: workerInfo.pid,
+            torch: workerInfo.torch,
+            cudaAvailable: workerInfo.cuda_available,
+            torchCuda: workerInfo.torch_cuda,
+            gpu: workerInfo.gpu
+          }
+        : null,
       effectiveSettings: {
         speechProvider: this.provider,
         azureKey: this._getSetting('azureKey') || '',
@@ -1186,11 +1241,11 @@ class SpeechService extends EventEmitter {
   }
 
   isAvailable() {
-    if (this.provider === 'azure') {
+    if (this.provider === PROVIDER_AZURE) {
       return !!this.speechConfig && !!this.available;
     }
 
-    if (this.provider === 'whisper') {
+    if (this.provider === PROVIDER_WHISPER) {
       return !!this.whisperCommand && !!this.available;
     }
 
@@ -1198,7 +1253,7 @@ class SpeechService extends EventEmitter {
   }
 
   isManualCaptureMode() {
-    return this.provider === 'whisper' && this._getWhisperCaptureMode() === 'manual';
+    return this.provider === PROVIDER_WHISPER && this._getWhisperCaptureMode() === 'manual';
   }
 
   shutdown() {
@@ -1213,7 +1268,7 @@ class SpeechService extends EventEmitter {
     let changed = false;
 
     for (const key of speechKeys) {
-      if (Object.prototype.hasOwnProperty.call(settings, key)) {
+      if (Object.hasOwn(settings, key)) {
         this.runtimeSettings[key] = settings[key];
         changed = true;
       }
@@ -1229,7 +1284,7 @@ class SpeechService extends EventEmitter {
   _getConfiguredProvider() {
     const provider = String(this._getSetting('speechProvider') || process.env.SPEECH_PROVIDER || '').trim().toLowerCase();
 
-    if (provider === 'azure' || provider === 'whisper') {
+    if (provider === PROVIDER_AZURE || provider === PROVIDER_WHISPER) {
       return provider;
     }
 
@@ -1375,7 +1430,7 @@ class SpeechService extends EventEmitter {
     const moduleIndex = this.whisperCommand.baseArgs.indexOf('-m');
     if (
       moduleIndex !== -1 &&
-      this.whisperCommand.baseArgs[moduleIndex + 1] === 'whisper' &&
+      this.whisperCommand.baseArgs[moduleIndex + 1] === PROVIDER_WHISPER &&
       fs.existsSync(command)
     ) {
       return command;
@@ -1446,14 +1501,12 @@ class SpeechService extends EventEmitter {
     // Platform-aware fallback candidates (higher priority = tried first)
     candidates.push({ command: 'whisper', baseArgs: [], source: 'system PATH' });
     if (process.platform === 'win32') {
-      candidates.push({ command: 'whisper.exe', baseArgs: [], source: 'system PATH (exe)' });
-      candidates.push({ command: 'py', baseArgs: ['-3', '-m', 'whisper'], source: 'py launcher' });
+      candidates.push({ command: 'whisper.exe', baseArgs: [], source: 'system PATH (exe)' }, { command: 'py', baseArgs: ['-3', '-m', 'whisper'], source: 'py launcher' });
     }
-    candidates.push({ command: 'python3', baseArgs: ['-m', 'whisper'], source: 'python3 module' });
-    candidates.push({ command: 'python', baseArgs: ['-m', 'whisper'], source: 'python module' });
+    candidates.push({ command: 'python3', baseArgs: ['-m', 'whisper'], source: 'python3 module' }, { command: 'python', baseArgs: ['-m', 'whisper'], source: 'python module' });
 
     for (const candidate of candidates) {
-      if (!candidate || !candidate.command) {
+      if (!candidate?.command) {
         continue;
       }
 
@@ -1482,7 +1535,7 @@ class SpeechService extends EventEmitter {
    */
   _probeWhisperModuleFast(candidate) {
     const mIdx = candidate.baseArgs.indexOf('-m');
-    if (mIdx === -1 || candidate.baseArgs[mIdx + 1] !== 'whisper') {
+    if (mIdx === -1 || candidate.baseArgs[mIdx + 1] !== PROVIDER_WHISPER) {
       return null; // not a `-m whisper` form (e.g. a whisper binary)
     }
     const pyArgs = candidate.baseArgs.slice(0, mIdx);
@@ -1526,7 +1579,7 @@ class SpeechService extends EventEmitter {
           });
           return null;
         }
-      } catch (e) {
+      } catch (_e) {
         // fs.existsSync can throw on invalid paths; treat as missing
         return null;
       }
@@ -1792,7 +1845,7 @@ class SpeechService extends EventEmitter {
       return;
     }
 
-    if (this.provider === 'azure' && this.pushStream) {
+    if (this.provider === PROVIDER_AZURE && this.pushStream) {
       try {
         this.pushStream.write(chunk);
       } catch (error) {
@@ -1801,7 +1854,7 @@ class SpeechService extends EventEmitter {
       return;
     }
 
-    if (this.provider === 'whisper') {
+    if (this.provider === PROVIDER_WHISPER) {
       this._ingestWhisperAudio(Buffer.from(chunk));
     }
   }

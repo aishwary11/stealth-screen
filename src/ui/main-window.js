@@ -7,48 +7,39 @@ const logger = {
 };
 
 class MainWindowUI {
-    constructor() {
-        this.isInteractive = false;
-        this.isHidden = false;
-        this.currentSkill = 'dsa'; // Default, will be updated from settings
-        this.statusDot = null;
-        this.skillIndicator = null;
-        this.micButton = null;
-        this.isRecording = false;
-        this.speechAvailable = false; // track availability
-        this._popoverHideTimeout = null;
-        // Renderer-side audio capture state (used for Whisper on Windows)
-        this._audioContext = null;
-        this._mediaStream = null;
-        this._scriptNode = null;
-        this._captureInterval = null;
-        
-        // Define available skills for navigation
-        this.availableSkills = [
-            'dsa'
-        ];
-        
-        this.init();
-    }
+    skillIndicator = null;
+    micButton = null;
+    isRecording = false;
+    speechAvailable = false;
+    _popoverHideTimeout = null;
+    _audioContext = null;
+    _mediaStream = null;
+    _scriptNode = null;
+    _captureInterval = null;
+    availableSkills = ['dsa'];
+    isInteractive = false;
+    isHidden = false;
+    currentSkill = 'dsa';
+    statusDot = null;
 
     async init() {
         try {
             this.setupElements();
             this.setupEventListeners();
-            
+
             // Load current skill from settings
             await this.loadCurrentSkill();
-            
+
             // Load current interaction state
             await this.loadCurrentInteractionState();
-            
+
             // Fetch speech availability
             await this.loadSpeechAvailability();
-            
+
             this.updateSkillIndicator();
             this.updateAllElementStates(); // Update all elements with current state
             this.resizeWindowToContent();
-            
+
             logger.info('Main window UI initialized', {
                 component: 'MainWindowUI',
                 skill: this.currentSkill,
@@ -57,10 +48,10 @@ class MainWindowUI {
 
             // Notify the main process that the overlay renderer is ready
             // so it can push the latest speech availability state.
-            if (window.electronAPI && window.electronAPI.notifyMainWindowReady) {
+            if (window.electronAPI?.notifyMainWindowReady) {
                 window.electronAPI.notifyMainWindowReady();
             }
-            
+
         } catch (error) {
             logger.error('Failed to initialize main window UI', {
                 component: 'MainWindowUI',
@@ -71,9 +62,9 @@ class MainWindowUI {
 
     async loadCurrentSkill() {
         try {
-            if (window.electronAPI && window.electronAPI.getSettings) {
+            if (window.electronAPI?.getSettings) {
                 const settings = await window.electronAPI.getSettings();
-                if (settings && settings.activeSkill) {
+                if (settings?.activeSkill) {
                     this.currentSkill = settings.activeSkill;
                     logger.debug('Loaded current skill from settings', {
                         component: 'MainWindowUI',
@@ -92,7 +83,7 @@ class MainWindowUI {
     async loadCurrentInteractionState() {
         try {
             // Request current interaction state from main process
-            if (window.electronAPI && window.electronAPI.getWindowStats) {
+            if (window.electronAPI?.getWindowStats) {
                 const stats = await window.electronAPI.getWindowStats();
                 if (stats && typeof stats.isInteractive === 'boolean') {
                     this.isInteractive = stats.isInteractive;
@@ -114,11 +105,15 @@ class MainWindowUI {
 
     async loadSpeechAvailability() {
         try {
-            if (window.electronAPI && window.electronAPI.getSpeechAvailability) {
+            if (window.electronAPI?.getSpeechAvailability) {
                 this.speechAvailable = await window.electronAPI.getSpeechAvailability();
                 this.applyMicVisibility();
             }
-        } catch (e) {
+        } catch (error) {
+            logger.warn('Failed to load speech availability', {
+                component: 'MainWindowUI',
+                error: error.message
+            });
             this.speechAvailable = false;
             this.applyMicVisibility();
         }
@@ -151,17 +146,17 @@ class MainWindowUI {
                 isInteractive: this.isInteractive,
                 currentClasses: this.statusDot.className
             });
-            
+
             // Remove both classes first
             this.statusDot.classList.remove('interactive', 'non-interactive');
-            
+
             // Add the appropriate class
             if (this.isInteractive) {
                 this.statusDot.classList.add('interactive');
             } else {
                 this.statusDot.classList.add('non-interactive');
             }
-            
+
             logger.debug('Status dot updated', {
                 component: 'MainWindowUI',
                 interactive: this.isInteractive,
@@ -176,14 +171,14 @@ class MainWindowUI {
         if (this.skillIndicator) {
             // Remove both classes first
             this.skillIndicator.classList.remove('interactive', 'non-interactive');
-            
+
             // Add the appropriate class
             if (this.isInteractive) {
                 this.skillIndicator.classList.add('interactive');
             } else {
                 this.skillIndicator.classList.add('non-interactive');
             }
-            
+
             logger.debug('Skill indicator state updated', {
                 component: 'MainWindowUI',
                 interactive: this.isInteractive,
@@ -198,17 +193,17 @@ class MainWindowUI {
             this.applyMicVisibility();
             // Remove both classes first
             this.micButton.classList.remove('interactive', 'non-interactive');
-            
+
             // Add the appropriate class
             if (this.isInteractive) {
                 this.micButton.classList.add('interactive');
             } else {
                 this.micButton.classList.add('non-interactive');
             }
-            
+
             // Update button state
             this.micButton.disabled = !this.isInteractive;
-            
+
             logger.debug('Mic button state updated', {
                 component: 'MainWindowUI',
                 interactive: this.isInteractive,
@@ -221,14 +216,14 @@ class MainWindowUI {
         if (this.settingsIndicator) {
             // Remove both classes first
             this.settingsIndicator.classList.remove('interactive', 'non-interactive');
-            
+
             // Add the appropriate class
             if (this.isInteractive) {
                 this.settingsIndicator.classList.add('interactive');
             } else {
                 this.settingsIndicator.classList.add('non-interactive');
             }
-            
+
             logger.debug('Settings indicator state updated', {
                 component: 'MainWindowUI',
                 interactive: this.isInteractive
@@ -242,24 +237,24 @@ class MainWindowUI {
         // Wait for DOM to fully render
         setTimeout(() => {
             const commandTab = document.querySelector('.command-tab');
-            if (commandTab && window.electronAPI && window.electronAPI.resizeWindow) {
+            if (commandTab && window.electronAPI?.resizeWindow) {
                 const rect = commandTab.getBoundingClientRect();
                 const width = Math.ceil(rect.width);
                 let height = Math.ceil(rect.height);
 
                 // If shortcuts popover is visible, extend height to fit it
-                if (this.shortcutsPopover && this.shortcutsPopover.classList.contains('is-open')) {
+                if (this.shortcutsPopover?.classList.contains('is-open')) {
                     const popRect = this.shortcutsPopover.getBoundingClientRect();
                     // popover is positioned below the bar (top:36px), add that plus its height and a small margin
                     height = Math.max(height, Math.ceil(36 + popRect.height + 8));
                 }
-                
+
                 logger.debug('Resizing window to content', {
                     width,
                     height,
                     component: 'MainWindowUI'
                 });
-                
+
                 window.electronAPI.resizeWindow(width, height);
             }
         }, 100);
@@ -270,20 +265,20 @@ class MainWindowUI {
         this.skillIndicator = document.getElementById('skillIndicator');
         this.settingsIndicator = document.getElementById('settingsIndicator'); // Optional
         this.micButton = document.getElementById('micButton');
-    this.infoButton = document.getElementById('infoButton');
-    this.shortcutsPopover = document.getElementById('shortcutsPopover');
+        this.infoButton = document.getElementById('infoButton');
+        this.shortcutsPopover = document.getElementById('shortcutsPopover');
 
         // NEW: Screenshot button is the first .command-item without id
         const commandItems = document.querySelectorAll('.command-item');
-        this.screenshotButton = commandItems && commandItems[0];
+        this.screenshotButton = commandItems?.[0] ?? null;
 
-    if (!this.statusDot || !this.skillIndicator || !this.micButton || !this.screenshotButton) {
+        if (!this.statusDot || !this.skillIndicator || !this.micButton || !this.screenshotButton) {
             throw new Error('Required UI elements not found');
         }
 
         // Screenshot click handler
         this.screenshotButton.addEventListener('click', () => {
-            if (this.isInteractive && window.electronAPI && window.electronAPI.takeScreenshot) {
+            if (this.isInteractive && window.electronAPI?.takeScreenshot) {
                 window.electronAPI.takeScreenshot();
             }
         });
@@ -292,7 +287,7 @@ class MainWindowUI {
         this.skillIndicator.addEventListener('click', () => {
             if (!this.isInteractive) return;
             const newSkill = 'dsa';
-            if (window.electronAPI && window.electronAPI.updateActiveSkill) {
+            if (window.electronAPI?.updateActiveSkill) {
                 window.electronAPI.updateActiveSkill(newSkill).then(() => {
                     this.handleSkillActivated(newSkill);
                 });
@@ -338,34 +333,32 @@ class MainWindowUI {
         // Language dropdown
         this.languageSelect = document.getElementById('codingLanguage');
         if (this.languageSelect) {
-            // Set default to C++ if no value is set
-            this.languageSelect.value = 'cpp';
-            
+            // Default to JavaScript unless a saved preference exists
+            this.languageSelect.value = 'javascript';
+
             // Initialize with current setting
-            if (window.electronAPI && window.electronAPI.getSettings) {
+            if (window.electronAPI?.getSettings) {
                 window.electronAPI.getSettings().then(settings => {
-                    if (settings && settings.codingLanguage) {
+                    if (settings?.codingLanguage) {
                         this.languageSelect.value = settings.codingLanguage;
                     } else {
-                        // Save C++ as default if no language is set
-                        this.languageSelect.value = 'cpp';
-                        window.electronAPI.saveSettings({ codingLanguage: 'cpp' });
+                        this.languageSelect.value = 'javascript';
+                        window.electronAPI.saveSettings({ codingLanguage: 'javascript' });
                     }
                 }).catch(() => {
-                    // Fallback to C++ on error
-                    this.languageSelect.value = 'cpp';
+                    this.languageSelect.value = 'javascript';
                 });
             }
 
             this.languageSelect.addEventListener('change', (e) => {
                 const lang = e.target.value;
-                if (window.electronAPI && window.electronAPI.saveSettings) {
+                if (window.electronAPI?.saveSettings) {
                     window.electronAPI.saveSettings({ codingLanguage: lang });
                 }
                 // Resize for any width change
                 setTimeout(() => {
                     const commandTab = document.querySelector('.command-tab');
-                    if (commandTab && window.electronAPI && window.electronAPI.resizeWindow) {
+                    if (commandTab && window.electronAPI?.resizeWindow) {
                         const rect = commandTab.getBoundingClientRect();
                         window.electronAPI.resizeWindow(Math.ceil(rect.width), Math.ceil(rect.height));
                     }
@@ -410,8 +403,20 @@ class MainWindowUI {
 
             // Close on Escape
             document.addEventListener('keydown', (e) => {
-                if (e.key === 'Escape' && this.shortcutsPopover && this.shortcutsPopover.classList.contains('is-open')) {
+                if (e.key === 'Escape' && this.shortcutsPopover?.classList.contains('is-open')) {
                     this.hideShortcutsPopover();
+                }
+            });
+        }
+
+        // Exit button — quits the entire app
+        const exitButton = document.getElementById('exitButton');
+        if (exitButton) {
+            exitButton.addEventListener('click', () => {
+                if (window.electronAPI?.quit) {
+                    window.electronAPI.quit();
+                } else if (window.api?.send) {
+                    window.api.send('quit-app');
                 }
             });
         }
@@ -434,19 +439,19 @@ class MainWindowUI {
             });
 
             window.electronAPI.onSkillChanged((event, data) => {
-                if (data && data.skill) {
+                if (data?.skill) {
                     this.handleSkillChanged(data);
                 }
             });
 
             window.electronAPI.onSpeechAvailability((event, data) => {
-                this.speechAvailable = !!(data && data.available);
+                this.speechAvailable = !!(data?.available);
                 this.applyMicVisibility();
             });
 
             // Listen for coding language changes from other windows
             window.electronAPI.onCodingLanguageChanged((event, data) => {
-                if (data && data.language && this.languageSelect) {
+                if (data?.language && this.languageSelect) {
                     // avoid clobbering if same value
                     if (this.languageSelect.value !== data.language) {
                         this.languageSelect.value = data.language;
@@ -465,7 +470,7 @@ class MainWindowUI {
                 });
                 this.loadSpeechAvailability();
             });
-            
+
             // Global keyboard shortcuts
             document.addEventListener('keydown', (e) => {
                 if (e.altKey && e.key === 'r' && this.isInteractive) {
@@ -479,18 +484,18 @@ class MainWindowUI {
                 }
             });
         }
-        
+
         // Also listen via the api interface for backup
         if (window.api) {
-            
+
             window.api.receive('interaction-mode-changed', (interactive) => {
                 logger.debug('Interaction mode changed via api:', interactive);
                 this.handleInteractionModeChanged(interactive);
             });
-            
+
             window.api.receive('skill-updated', (data) => {
                 logger.info('Skill updated event received from main process:', data);
-                if (data && data.skill) {
+                if (data?.skill) {
                     this.handleSkillChanged(data);
                 } else if (typeof data === 'string') {
                     // Handle case where skill is passed directly as string
@@ -499,8 +504,8 @@ class MainWindowUI {
                     logger.warn('Skill updated event received but no skill data found:', data);
                 }
             });
-            
-            // Listen for skill updates from settings window  
+
+            // Listen for skill updates from settings window
             window.api.receive('update-skill', (skill) => {
                 logger.info('Direct skill update received from settings:', skill);
                 this.handleSkillChanged({ skill: skill });
@@ -508,10 +513,10 @@ class MainWindowUI {
         } else {
             logger.error('window.api not available - event listeners not set up!');
         }
-        
+
         // Keyboard shortcuts
         this.setupKeyboardShortcuts();
-        
+
         // Settings shortcut
         this.setupSettingsShortcut();
     }
@@ -520,7 +525,7 @@ class MainWindowUI {
         const skill = data.skill || data.metadata?.skill || 'General';
         const skillNames = {
             'dsa': 'DSA',
-            'behavioral': 'Behavioral', 
+            'behavioral': 'Behavioral',
             'sales': 'Sales',
             'presentation': 'Presentation',
             'data-science': 'Data Science',
@@ -529,9 +534,9 @@ class MainWindowUI {
             'system-design': 'System Design',
             'negotiation': 'Negotiation'
         };
-        
+
         const displaySkill = skillNames[skill] || skill.toUpperCase();
-        
+
         logger.info('LLM response received', {
             component: 'MainWindowUI',
             skill: skill,
@@ -554,7 +559,7 @@ class MainWindowUI {
                     this.showHiddenIndicator();
                 }
             }
-            
+
             // Handle Cmd + Arrow keys based on interaction mode
             if (e.metaKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
                 e.preventDefault();
@@ -565,7 +570,6 @@ class MainWindowUI {
                         this.navigateSkill(-1); // Previous skill
                     } else if (e.key === 'ArrowDown') {
                         this.navigateSkill(1); // Next skill
-                    } else {
                     }
                     // Left/Right arrows do nothing in interactive mode
                 } else {
@@ -573,7 +577,7 @@ class MainWindowUI {
                     this.moveWindow(e.key);
                 }
             }
-            
+
             // Alt+A is handled globally by the main process
             // No need to handle it here since it needs to work even when windows are non-interactive
         });
@@ -585,10 +589,10 @@ class MainWindowUI {
             newState: interactive,
             previousState: this.isInteractive
         });
-        
+
         // Update the internal state
         this.isInteractive = interactive;
-        
+
         // Update all UI elements to reflect the new state
         this.updateAllElementStates();
 
@@ -596,10 +600,10 @@ class MainWindowUI {
         if (!this.isInteractive && this.shortcutsPopover && this.shortcutsPopover.style.display !== 'none') {
             this.hideShortcutsPopover();
         }
-        
+
         // Update skill indicator tooltip
         this.updateSkillIndicator();
-        
+
         logger.info('Interaction mode change completed', {
             component: 'MainWindowUI',
             interactive: this.isInteractive,
@@ -611,16 +615,16 @@ class MainWindowUI {
     handleSkillChanged(data) {
         const oldSkill = this.currentSkill;
         this.currentSkill = data.skill;
-        
+
         logger.info('Handling skill change', {
             component: 'MainWindowUI',
             oldSkill: oldSkill,
             newSkill: data.skill,
             skillIndicatorExists: !!this.skillIndicator
         });
-        
+
         this.updateSkillIndicator();
-        
+
         logger.info('Skill changed successfully', {
             component: 'MainWindowUI',
             skill: data.skill
@@ -630,7 +634,7 @@ class MainWindowUI {
     handleSkillActivated(skillName) {
         this.currentSkill = skillName;
         this.updateSkillIndicator();
-        
+
         logger.info('Skill activated', {
             component: 'MainWindowUI',
             skill: skillName
@@ -653,8 +657,8 @@ class MainWindowUI {
         // the native recorder. navigator.userAgentData is preferred when present
         // since navigator.platform is deprecated.
         const platform = (typeof navigator !== 'undefined' &&
-          ((navigator.userAgentData && navigator.userAgentData.platform) ||
-            navigator.platform || '')).toLowerCase();
+            ((navigator.userAgentData?.platform) ||
+                navigator.platform || '')).toLowerCase();
         const useRendererCapture = platform.includes('win') || platform.includes('mac');
         if (useRendererCapture) {
             this._startRendererAudioCapture();
@@ -701,7 +705,7 @@ class MainWindowUI {
             this._scriptNode = scriptNode;
 
             scriptNode.onaudioprocess = (event) => {
-                if (!this.isRecording || !window.electronAPI || !window.electronAPI.sendAudioChunk) {
+                if (!this.isRecording || !window.electronAPI?.sendAudioChunk) {
                     return;
                 }
                 const inputData = event.inputBuffer.getChannelData(0);
@@ -725,7 +729,12 @@ class MainWindowUI {
             // Notify main process so it can stop the recording state
             try {
                 await window.electronAPI.stopSpeechRecognition();
-            } catch (_) { /* ignore */ }
+            } catch (error) {
+                logger.warn('Failed to stop speech recognition after renderer capture startup error', {
+                    component: 'MainWindowUI',
+                    error: error.message
+                });
+            }
         }
     }
 
@@ -741,7 +750,7 @@ class MainWindowUI {
                 this._mediaStream = null;
             }
             if (this._audioContext) {
-                this._audioContext.close().catch(() => {});
+                this._audioContext.close().catch(() => { });
                 this._audioContext = null;
             }
             if (this._captureInterval) {
@@ -759,7 +768,7 @@ class MainWindowUI {
     updateSkillIndicator() {
         const skillNames = {
             'dsa': 'DSA',
-            'behavioral': 'Behavioral', 
+            'behavioral': 'Behavioral',
             'sales': 'Sales',
             'presentation': 'Presentation',
             'data-science': 'Data Science',
@@ -768,39 +777,39 @@ class MainWindowUI {
             'system-design': 'System Design',
             'negotiation': 'Negotiation'
         };
-        
+
         logger.info('Updating skill indicator', {
             component: 'MainWindowUI',
             currentSkill: this.currentSkill,
             skillIndicatorExists: !!this.skillIndicator
         });
-        
+
         if (!this.skillIndicator) {
             logger.error('Skill indicator element not found!');
             return;
         }
-        
+
         const skillName = skillNames[this.currentSkill] || this.currentSkill.toUpperCase();
         const skillSpan = this.skillIndicator.querySelector('span');
-        
+
         logger.info('Looking for skill span element', {
             component: 'MainWindowUI',
             spanExists: !!skillSpan,
             skillName: skillName
         });
-        
+
         if (skillSpan) {
             const oldText = skillSpan.textContent;
             skillSpan.textContent = skillName;
-                        
-            const tooltip = this.isInteractive ? 
-                `${skillName} - Use ⌘↑/↓ to navigate skills` : 
+
+            const tooltip = this.isInteractive ?
+                `${skillName} - Use ⌘↑/↓ to navigate skills` :
                 `${skillName} - Enable interactive mode (Alt+A) to navigate`;
             this.skillIndicator.title = tooltip;
-            
+
             // Add visual feedback for skill change
             this.animateSkillChange();
-            
+
             logger.info('Skill indicator updated successfully', {
                 component: 'MainWindowUI',
                 oldText: oldText,
@@ -816,7 +825,7 @@ class MainWindowUI {
         if (this.skillIndicator) {
             this.skillIndicator.style.transform = 'scale(1.1)';
             this.skillIndicator.style.transition = 'transform 0.2s ease';
-            
+
             setTimeout(() => {
                 this.skillIndicator.style.transform = 'scale(1)';
             }, 200);
@@ -824,17 +833,17 @@ class MainWindowUI {
     }
 
     navigateSkill(direction) {
-        
+
         if (!this.isInteractive) {
             return;
         }
-        
+
         const currentIndex = this.availableSkills.indexOf(this.currentSkill);
         if (currentIndex === -1) {
             logger.error('Current skill not found in available skills array');
             return;
         }
-        
+
         // Calculate new index with wrapping
         let newIndex = currentIndex + direction;
         if (newIndex >= this.availableSkills.length) {
@@ -842,15 +851,15 @@ class MainWindowUI {
         } else if (newIndex < 0) {
             newIndex = this.availableSkills.length - 1; // Wrap to end
         }
-        
+
         const newSkill = this.availableSkills[newIndex];
-        
+
         // Update skill locally and notify main process
         this.currentSkill = newSkill;
         this.updateSkillIndicator();
-        
+
         // Save the skill change via IPC
-        if (window.electronAPI && window.electronAPI.updateActiveSkill) {
+        if (window.electronAPI?.updateActiveSkill) {
             window.electronAPI.updateActiveSkill(newSkill).then(() => {
                 logger.info('Skill navigation completed', {
                     component: 'MainWindowUI',
@@ -864,7 +873,7 @@ class MainWindowUI {
                 });
             });
         }
-        
+
         // Show visual feedback
         this.showSkillChangeNotification(newSkill, direction);
     }
@@ -872,7 +881,7 @@ class MainWindowUI {
     showSkillChangeNotification(skill, direction) {
         const skillNames = {
             'dsa': 'DSA',
-            'behavioral': 'Behavioral', 
+            'behavioral': 'Behavioral',
             'sales': 'Sales',
             'presentation': 'Presentation',
             'data-science': 'Data Science',
@@ -881,10 +890,10 @@ class MainWindowUI {
             'system-design': 'System Design',
             'negotiation': 'Negotiation'
         };
-        
+
         const displayName = skillNames[skill] || skill.toUpperCase();
         const arrow = direction > 0 ? '↓' : '↑';
-        
+
         // Create temporary notification
         const notification = document.createElement('div');
         notification.className = 'skill-change-notification';
@@ -904,21 +913,19 @@ class MainWindowUI {
             opacity: 0;
             transition: opacity 0.2s ease;
         `;
-        
+
         document.body.appendChild(notification);
-        
+
         // Animate in
         setTimeout(() => {
             notification.style.opacity = '1';
         }, 10);
-        
+
         // Remove after 1 second
         setTimeout(() => {
             notification.style.opacity = '0';
             setTimeout(() => {
-                if (notification.parentNode) {
-                    notification.parentNode.removeChild(notification);
-                }
+                notification.remove();
             }, 200);
         }, 1000);
     }
@@ -936,7 +943,7 @@ class MainWindowUI {
     toggleInteractiveMode() {
         this.isInteractive = !this.isInteractive;
         this.updateAllElementStates();
-        
+
         logger.debug('Interactive mode toggled', {
             component: 'MainWindowUI',
             interactive: this.isInteractive
@@ -944,12 +951,13 @@ class MainWindowUI {
     }
 
     moveWindow(direction) {
-        const moveDistance = 20; // pixels
-        
-        if (window.electronAPI && window.electronAPI.moveWindow) {
-            let deltaX = 0, deltaY = 0;
-            
-            switch(direction) {
+        const moveDistance = 20;
+
+        if (window.electronAPI?.moveWindow) {
+            let deltaX = 0;
+            let deltaY = 0;
+
+            switch (direction) {
                 case 'ArrowUp':
                     deltaY = -moveDistance;
                     break;
@@ -962,14 +970,16 @@ class MainWindowUI {
                 case 'ArrowRight':
                     deltaX = moveDistance;
                     break;
+                default:
+                    break;
             }
-            
+
             window.electronAPI.moveWindow(deltaX, deltaY);
             logger.debug('Moving window', {
                 component: 'MainWindowUI',
-                direction: direction,
-                deltaX: deltaX,
-                deltaY: deltaY,
+                direction,
+                deltaX,
+                deltaY,
                 interactive: this.isInteractive
             });
         } else {
@@ -979,21 +989,23 @@ class MainWindowUI {
 
     showNotification(message, type = 'info') {
         const notification = document.createElement('div');
-        notification.className = `fixed top-4 right-4 p-4 rounded-lg text-white z-50 ${
-            type === 'error' ? 'bg-red-600' : 
-            type === 'success' ? 'bg-green-600' :
-            'bg-blue-600'
-        }`;
+        let backgroundClass = 'bg-blue-600';
+
+        if (type === 'error') {
+            backgroundClass = 'bg-red-600';
+        } else if (type === 'success') {
+            backgroundClass = 'bg-green-600';
+        }
+
+        notification.className = `fixed top-4 right-4 p-4 rounded-lg text-white z-50 ${backgroundClass}`;
         notification.textContent = message;
-        
+
         document.body.appendChild(notification);
-        
+
         setTimeout(() => {
-            if (notification.parentNode) {
-                notification.parentNode.removeChild(notification);
-            }
+            notification.remove();
         }, 5000);
-        
+
         logger.debug('Notification shown', {
             component: 'MainWindowUI',
             message,
@@ -1004,10 +1016,9 @@ class MainWindowUI {
     async showGeminiConfig() {
         try {
             const status = await window.electronAPI.getGeminiStatus();
-            
             const modal = this.createGeminiConfigModal(status);
             document.body.appendChild(modal);
-            
+
             logger.debug('Gemini config modal shown', { component: 'MainWindowUI' });
         } catch (error) {
             logger.error('Failed to show Gemini config', {
@@ -1027,21 +1038,21 @@ class MainWindowUI {
                     <h2 class="text-xl font-bold">🤖 Gemini Flash 1.5 Configuration</h2>
                     <button class="text-gray-400 hover:text-white" onclick="this.closest('.fixed').remove()">✕</button>
                 </div>
-                
+
                 <div class="mb-4 p-3 rounded ${status.hasApiKey ? 'bg-green-900' : 'bg-red-900'}">
                     <p><strong>Status:</strong> ${status.hasApiKey ? 'Configured' : 'Not Configured'}</p>
                     <p><strong>Model:</strong> ${status.model}</p>
                 </div>
-                
+
                 <div class="mb-4">
                     <label class="block text-sm font-medium mb-2">API Key:</label>
-                    <input type="password" id="geminiApiKey" placeholder="Enter your Gemini API key" 
+                    <input type="password" id="geminiApiKey" placeholder="Enter your Gemini API key"
                            class="w-full p-2 bg-gray-800 border border-gray-600 rounded text-white">
                     <p class="text-xs text-gray-400 mt-1">
                         Get your API key from: <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-blue-400">Google AI Studio</a>
                     </p>
                 </div>
-                
+
                 <div class="flex space-x-2">
                     <button onclick="mainWindowUI.configureGemini()" class="flex-1 bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">
                         Configure
@@ -1050,7 +1061,7 @@ class MainWindowUI {
                         Test Connection
                     </button>
                 </div>
-                
+
                 <div class="mt-4 text-center">
                     <button class="bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded" onclick="this.closest('.fixed').remove()">
                         Close
@@ -1062,18 +1073,17 @@ class MainWindowUI {
     }
 
     async configureGemini() {
-        const apiKey = document.getElementById('geminiApiKey').value.trim();
+        const apiKey = document.getElementById('geminiApiKey')?.value?.trim();
         if (!apiKey) {
             this.showNotification('Please enter an API key', 'error');
             return;
         }
-        
+
         try {
             const result = await window.electronAPI.setGeminiApiKey(apiKey);
             if (result.success) {
                 this.showNotification('Gemini API key configured successfully!', 'success');
-                document.querySelector('.fixed').remove();
-                
+                document.querySelector('.fixed')?.remove();
                 logger.info('Gemini API key configured', { component: 'MainWindowUI' });
             } else {
                 this.showNotification(`Configuration failed: ${result.error}`, 'error');
@@ -1115,7 +1125,6 @@ class MainWindowUI {
 
     setupSettingsShortcut() {
         document.addEventListener('keydown', (e) => {
-            // Cmd+, or Ctrl+, for settings
             if ((e.metaKey || e.ctrlKey) && e.key === ',') {
                 logger.debug('Settings keyboard shortcut pressed');
                 e.preventDefault();
@@ -1126,23 +1135,22 @@ class MainWindowUI {
 
     openSettings() {
         try {
-            if (window.electronAPI && window.electronAPI.showSettings) {
+            if (window.electronAPI?.showSettings) {
                 window.electronAPI.showSettings();
             } else {
                 logger.error('electronAPI or showSettings not available');
                 return;
             }
-            
-            // Add visual feedback
+
             if (this.settingsIndicator) {
                 this.settingsIndicator.style.transform = 'scale(1.1)';
                 this.settingsIndicator.style.transition = 'transform 0.2s ease';
-                
+
                 setTimeout(() => {
                     this.settingsIndicator.style.transform = 'scale(1)';
                 }, 200);
             }
-            
+
             logger.info('Settings window opened', { component: 'MainWindowUI' });
         } catch (error) {
             logger.error('Failed to open settings', {
@@ -1171,11 +1179,11 @@ class MainWindowUI {
 
         const settingsOption = this.createMenuItem('Settings', 'fa-cog', () => {
             this.openSettings();
-            document.body.removeChild(menu);
+            menu.remove();
         });
 
         const quitOption = this.createMenuItem('Quit OpenCluely', 'fa-power-off', () => {
-            if (window.electronAPI && window.electronAPI.quit) {
+            if (window.electronAPI?.quit) {
                 window.electronAPI.quit();
             }
         });
@@ -1184,10 +1192,9 @@ class MainWindowUI {
         menu.appendChild(this.createMenuSeparator());
         menu.appendChild(quitOption);
 
-        // Add click outside listener to close menu
         const closeMenu = (e) => {
-            if (!menu.contains(e.target) && !this.settingsIndicator.contains(e.target)) {
-                document.body.removeChild(menu);
+            if (!menu.contains(e.target) && !this.settingsIndicator?.contains(e.target)) {
+                menu.remove();
                 document.removeEventListener('click', closeMenu);
             }
         };
@@ -1202,11 +1209,10 @@ class MainWindowUI {
             padding: 8px 16px;
             color: rgba(255, 255, 255, 0.9);
             font-size: 13px;
-            cursor: pointer;
             display: flex;
             align-items: center;
             gap: 8px;
-            transition: all 0.2s ease;
+            transition: background 0.2s ease;
         `;
         item.innerHTML = `<i class="fas ${iconClass}"></i>${text}`;
         item.addEventListener('mouseover', () => {
@@ -1231,8 +1237,8 @@ class MainWindowUI {
 
     toggleShortcutsPopover() {
         if (!this.shortcutsPopover) return;
-    const isOpen = this.shortcutsPopover.classList.contains('is-open');
-    if (!isOpen) {
+        const isOpen = this.shortcutsPopover.classList.contains('is-open');
+        if (!isOpen) {
             this.showShortcutsPopover();
         } else {
             this.hideShortcutsPopover();
@@ -1245,16 +1251,14 @@ class MainWindowUI {
             clearTimeout(this._popoverHideTimeout);
             this._popoverHideTimeout = null;
         }
-    this.shortcutsPopover.classList.add('is-open');
-        // Resize main window to fit popover
+        this.shortcutsPopover.classList.add('is-open');
         setTimeout(() => this.resizeWindowToContent(), 50);
     }
 
     hideShortcutsPopover() {
         if (!this.shortcutsPopover) return;
-    this.shortcutsPopover.classList.remove('is-open');
-    // resize back to compact after transition
-    setTimeout(() => this.resizeWindowToContent(), 130);
+        this.shortcutsPopover.classList.remove('is-open');
+        setTimeout(() => this.resizeWindowToContent(), 130);
     }
 
     queueHideShortcutsPopover() {
@@ -1270,10 +1274,11 @@ if (typeof document !== 'undefined') {
     // Add immediate visual indicator that script is loading
     const style = document.createElement('style');
     document.head.appendChild(style);
-    
+
     document.addEventListener('DOMContentLoaded', () => {
-                
+
         mainWindowUI = new MainWindowUI();
+        mainWindowUI.init();
         // Make it globally accessible for debugging
         window.mainWindowUI = mainWindowUI;
         logger.info('MainWindowUI initialized and available as window.mainWindowUI');
