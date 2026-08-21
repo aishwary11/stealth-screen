@@ -9,6 +9,11 @@ bin/
 *.log
 .tokensave
 
+# TypeScript build output. `npm run build:app` regenerates it: tsc emits the
+# compiled tree here and scripts/copy-static.mjs fills in the HTML/CSS/assets.
+out/
+*.tsbuildinfo
+
 # Tool output — regenerated on demand, never committed
 eslint-report.json
 eslint-*.json

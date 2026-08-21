@@ -6,7 +6,7 @@
   <title>Chat</title>
   <link href="./src/styles/common.css" rel="stylesheet" />
   <!-- PrismJS theme for syntax highlighting -->
-  <link rel="stylesheet" href="./node_modules/prismjs/themes/prism-tomorrow.min.css" />
+  <link rel="stylesheet" href="./vendor/prism/prism-tomorrow.min.css" />
   <style>
     /* Font Awesome now loaded via <link> above */
 
@@ -805,20 +805,20 @@
   </div>
   <script src="lib/markdown.js"></script>
   <script src="lib/mathrender.js"></script>
-  <!-- PrismJS core and autoloader for language components -->
-  <script src="./node_modules/prismjs/prism.min.js"></script>
-  <script src="./node_modules/prismjs/plugins/autoloader/prism-autoloader.min.js"></script>
+  <!-- PrismJS core plus the language grammars the UI actually offers.
+       Previously this loaded ./node_modules/prismjs/prism.min.js, a file the
+       package does not ship (it is prism.js), so Prism never loaded at all and
+       the autoloader that depended on it was inert. Explicit component tags
+       replace the autoloader: it resolves grammars by URL at runtime, which is
+       fragile inside an asar archive. -->
+  <script src="./vendor/prism/prism.js"></script>
+  <script src="./vendor/prism/prism-c.min.js"></script>
+  <script src="./vendor/prism/prism-cpp.min.js"></script>
+  <script src="./vendor/prism/prism-python.min.js"></script>
+  <script src="./vendor/prism/prism-java.min.js"></script>
+  <script src="./vendor/prism/prism-typescript.min.js"></script>
+  <script src="./vendor/prism/prism-go.min.js"></script>
 
-  <script>
-    // Configure Prism autoloader
-    try {
-      if (window.Prism && Prism.plugins && Prism.plugins.autoloader) {
-        Prism.plugins.autoloader.languages_path = './node_modules/prismjs/components/';
-      }
-    } catch (error) {
-      console.debug('Prism autoloader setup skipped.', error);
-    }
-  </script>
   <script>
     // Use electronAPI from preload script instead of direct require
     const whysperAPI = window.electronAPI;

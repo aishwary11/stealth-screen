@@ -1,36 +1,70 @@
 {
   "compilerOptions": {
-    "allowJs": true,
-    "allowSyntheticDefaultImports": true,
-    "checkJs": false,
-    "declaration": false,
+    /* Electron 43 runs Node 22 and Chromium 13x; both handle ES2022 natively,
+       so there is nothing to gain from downlevelling. */
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+
+    /* MUST stay "commonjs" -- do not change this to nodenext.
+       Under nodenext, TypeScript treats every file as a CommonJS *module* and
+       stamps `Object.defineProperty(exports, "__esModule", ...)` on it even
+       when the file has no imports or exports at all. `exports` does not exist
+       in a browser <script> context, so that line is a ReferenceError that
+       breaks every renderer entry point (src/ui/*, onboarding, lib/*), which
+       are loaded by plain <script src> tags rather than a bundler.
+       With "commonjs", a file with no imports/exports emits a plain script.
+       Verified empirically, not assumed.
+
+       moduleResolution is deliberately omitted: TypeScript 7 removed the
+       "node10" value (TS5108), and the default that "commonjs" implies is
+       what we want. */
+    "module": "commonjs",
     "esModuleInterop": true,
-    "lib": [
-      "ESNext",
-      "DOM"
-    ],
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "noImplicitAny": true,
-    "removeComments": true,
+    "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
-    "skipLibCheck": true,
-    "sourceMap": false,
+
+    /* Sources stay where they are; compiled output mirrors the tree under
+       out/. scripts/copy-static.mjs then copies the HTML, CSS, prompts and
+       assets alongside it so every relative path resolves unchanged. */
+    "rootDir": ".",
+    "outDir": "out",
+
     "strict": true,
-    "strictNullChecks": true,
-    "target": "esnext",
-    "typeRoots": [
-      "./node_modules/@types",
-      "./src/types"
-    ]
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+
+    /* Deliberately off. Turning these on mid-migration produces hundreds of
+       findings that have nothing to do with type safety; they are a follow-up
+       once the tree is fully TypeScript. */
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "exactOptionalPropertyTypes": false,
+    "noUncheckedIndexedAccess": false,
+
+    /* allowJs keeps the app buildable while files convert one group at a
+       time. checkJs stays off so the remaining .js files do not report errors
+       they were never written to satisfy. Both flip once the last .js is
+       gone. */
+    "allowJs": true,
+    "checkJs": false,
+
+    "sourceMap": true,
+    "declaration": false,
+    "removeComments": false,
+    "skipLibCheck": true,
+    "typeRoots": ["./node_modules/@types", "./src/types"]
   },
+  "include": ["**/*.ts", "**/*.js"],
   "exclude": [
     "node_modules",
+    "out",
     "dist",
-    "dist-ts",
-    "webapp"
-  ],
-  "include": [
-    "src/types/**/*.d.ts"
+    "build",
+    "webapp",
+    ".venv-whisper",
+    ".whisper-models",
+    "bin",
+    "**/__pycache__"
   ]
 }

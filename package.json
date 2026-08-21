@@ -7,9 +7,9 @@
   "build": {
     "appId": "com.opencluely.app",
     "asarUnpack": [
-      "assets/icons/**/*",
-      "prompts/**/*",
-      "scripts/whisper_worker.py"
+      "out/assets/icons/**/*",
+      "out/prompts/**/*",
+      "out/scripts/whisper_worker.py"
     ],
     "deb": {
       "depends": [
@@ -44,17 +44,10 @@
       }
     },
     "files": [
-      "**/*",
-      "!dist/**/*",
-      "!*.md",
-      "!.git/**/*",
-      "!.env*",
-      "!.venv-whisper/**/*",
-      "!.whisper-models/**/*",
-      "!bin/**/*",
-      "!scripts/__pycache__/**/*",
-      "!**/*.pyc",
-      "!eng.traineddata"
+      "out/**/*",
+      "package.json",
+      "!out/test/**/*",
+      "!out/**/*.map"
     ],
     "linux": {
       "category": "Utility",
@@ -138,39 +131,45 @@
   },
   "description": "AI Problem Solving Assistant",
   "devDependencies": {
+    "@types/node": "^26.2.0",
     "electron": "^43.4.0",
     "electron-builder": "^26.15.3",
     "eslint": "^9.39.5",
-    "eslint-plugin-sonarjs": "^2.0.4"
+    "eslint-plugin-sonarjs": "^2.0.4",
+    "typescript": "^7.0.2"
   },
   "license": "ISC",
-  "main": "main.js",
+  "main": "out/main.js",
   "name": "opencluely",
   "repository": {
     "type": "git",
     "url": "https://github.com/TechyCSR/OpenCluely"
   },
   "scripts": {
-    "build": "npm run clean && electron-builder",
-    "build:all": "npm run clean && electron-builder --mac --win --linux",
-    "build:installer": "npm run clean && electron-builder --win nsis",
-    "build:linux": "npm run clean && electron-builder --linux",
-    "build:mac": "npm run clean && electron-builder --mac",
-    "build:portable": "npm run clean && electron-builder --win portable",
-    "build:win": "npm run clean && electron-builder --win nsis && electron-builder --win portable",
-    "clean": "node -e \"try { fs.rmSync('dist', { recursive: true, force: true }); } catch (e) {}\"",
-    "dev": "electron . --no-sandbox --disable-gpu",
+    "build": "npm run clean && npm run build:app && electron-builder",
+    "build:all": "npm run clean && npm run build:app && electron-builder --mac --win --linux",
+    "build:app": "npm run compile && node scripts/copy-static.mjs",
+    "build:installer": "npm run clean && npm run build:app && electron-builder --win nsis",
+    "build:linux": "npm run clean && npm run build:app && electron-builder --linux",
+    "build:mac": "npm run clean && npm run build:app && electron-builder --mac",
+    "build:portable": "npm run clean && npm run build:app && electron-builder --win portable",
+    "build:win": "npm run clean && npm run build:app && electron-builder --win nsis && electron-builder --win portable",
+    "clean": "node -e \"for (const d of ['dist', 'out']) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }\"",
+    "compile": "tsc",
+    "dev": "npm run build:app && electron . --no-sandbox --disable-gpu",
     "dist": "npm run build:win",
     "generate-icons": "electron scripts/generate-icons.js",
-    "pack": "npm run clean && electron-builder --dir",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "pack": "npm run clean && npm run build:app && electron-builder --dir",
     "postinstall": "electron-builder install-app-deps",
     "rebuild": "npm run build",
     "release": "npm run build:all",
-    "start": "electron .",
-    "test": "node --test \"test/**/*.test.js\"",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "test-speech": "node scripts/test-speech.js"
+    "start": "npm run build:app && electron .",
+    "test": "npm run compile && node --test \"out/test/**/*.test.js\"",
+    "test-speech": "node scripts/test-speech.js",
+    "typecheck": "tsc --noEmit",
+    "watch": "tsc --watch"
   },
   "version": "1.0.0"
 }

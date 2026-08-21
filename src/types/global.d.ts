@@ -1,25 +1,42 @@
 /**
  * OpenCluely — Global TypeScript declarations
  *
- * Covers the IPC bridge exposed via contextBridge in preload.js,
- * app settings, and shared data shapes used across renderer windows.
+ * Covers the IPC bridge exposed via contextBridge in preload.ts, app settings,
+ * and the payload shapes shared between the main process and the renderers.
+ *
+ * This file is deliberately an AMBIENT script, not a module: it has no
+ * top-level `import` or `export`. That matters because the renderer entry
+ * points (src/ui/*.ts, onboarding.ts, lib/*.ts) are loaded by plain
+ * `<script src>` tags. A single top-level import would make those files ES
+ * modules, and tsc would emit `require`/`exports` calls that throw in a
+ * browser context. Keeping the shared contract global means renderer code can
+ * use these types with no imports at all.
+ *
+ * Types that only the main process needs stay in the module that owns them.
  */
 
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------
 
-export type SpeechProvider = 'azure' | 'whisper';
+type SpeechProvider = 'azure' | 'whisper';
 
-export type WhisperCaptureMode = 'vad' | 'manual';
+type WhisperCaptureMode = 'vad' | 'manual';
 
-export type WhisperResponseTarget = 'both' | 'chat' | 'overlay';
+type WhisperResponseTarget = 'both' | 'chat' | 'overlay';
 
-export type WhisperDevice = 'auto' | 'cpu' | 'cuda';
+type WhisperDevice = 'auto' | 'cpu' | 'cuda';
 
-export type CodingLanguage = 'cpp' | 'c' | 'python' | 'java' | 'javascript' | 'go';
+type CodingLanguage =
+  | 'cpp'
+  | 'c'
+  | 'python'
+  | 'java'
+  | 'javascript'
+  | 'typescript'
+  | 'go';
 
-export interface AppSettings {
+interface AppSettings {
   /** Gemini API key */
   geminiKey?: string;
   /** Active speech provider */
@@ -55,53 +72,83 @@ export interface AppSettings {
 }
 
 // ---------------------------------------------------------------------------
+// Capture stealth — surfaced to the UI so the operator knows what holds
+// ---------------------------------------------------------------------------
+
+/** How well the OS can hide a window from screen capture. */
+type CaptureStealthLevel = 'full' | 'degraded' | 'none';
+
+interface StealthCapabilities {
+  contentProtection: boolean;
+  taskbarSuppression: boolean;
+  dockSuppression: boolean;
+  captureStealth: CaptureStealthLevel;
+  windowsBuild: number | null;
+  /** Plain-language explanation when the guarantee is not `full`. */
+  reason: string | null;
+}
+
+/** Outcome of a self-capture check. Anything but `protected` is not a pass. */
+type CaptureVerdict =
+  | 'protected'
+  | 'degraded'
+  | 'unprotected'
+  | 'uncertain'
+  | 'unknown';
+
+interface CaptureVerdictReport {
+  verdict: CaptureVerdict;
+  reason: string | null;
+}
+
+// ---------------------------------------------------------------------------
 // IPC event payloads
 // ---------------------------------------------------------------------------
 
-export interface TranscriptionData {
+interface TranscriptionData {
   text: string;
 }
 
-export interface SpeechStatusData {
+interface SpeechStatusData {
   status: string;
   available?: boolean;
 }
 
-export interface SpeechErrorData {
+interface SpeechErrorData {
   error: string;
 }
 
-export interface SpeechAvailabilityData {
+interface SpeechAvailabilityData {
   available: boolean;
 }
 
-export interface LlmResponseData {
+interface LlmResponseData {
   response?: string;
   content?: string;
   skill?: string;
   metadata?: Record<string, unknown>;
 }
 
-export interface DisplayLlmResponseData {
+interface DisplayLlmResponseData {
   response?: string;
   content?: string;
   skill?: string;
   layout?: 'split' | 'full';
 }
 
-export interface SkillChangedData {
+interface SkillChangedData {
   skill: string;
 }
 
-export interface CodingLanguageChangedData {
+interface CodingLanguageChangedData {
   language: CodingLanguage;
 }
 
-export interface InteractionModeChangedData {
+interface InteractionModeChangedData {
   interactive: boolean;
 }
 
-export interface ContentMetrics {
+interface ContentMetrics {
   lineCount: number;
   hasLongLines: boolean;
   codeBlocks: number;
@@ -111,21 +158,21 @@ export interface ContentMetrics {
   complexity: 'low' | 'medium' | 'high';
 }
 
-export interface WindowStats {
+interface WindowStats {
   isInteractive: boolean;
   isHidden?: boolean;
 }
 
-export interface GeminiStatus {
+interface GeminiStatus {
   hasApiKey: boolean;
   model: string;
 }
 
 // ---------------------------------------------------------------------------
-// electronAPI — exposed via contextBridge in preload.js
+// electronAPI — exposed via contextBridge in preload.ts
 // ---------------------------------------------------------------------------
 
-export interface ElectronAPI {
+interface ElectronAPI {
   // Screenshot
   takeScreenshot: () => Promise<void>;
 
@@ -229,7 +276,7 @@ export interface ElectronAPI {
 }
 
 // ---------------------------------------------------------------------------
-// api — legacy simplified bridge exposed in preload.js
+// api — legacy simplified bridge exposed in preload.ts
 // ---------------------------------------------------------------------------
 
 type ApiSendChannel =
@@ -250,42 +297,38 @@ type ApiReceiveChannel =
   | 'recording-started'
   | 'recording-stopped';
 
-export interface LegacyAPI {
+interface LegacyAPI {
   send: (channel: ApiSendChannel, data?: unknown) => void;
   receive: (channel: ApiReceiveChannel, func: (...args: unknown[]) => void) => void;
 }
 
 // ---------------------------------------------------------------------------
-// Augment Window with the exposed APIs
+// Window — augmented with the exposed APIs and the globals loaded by <script>
 // ---------------------------------------------------------------------------
 
-declare global {
-  interface Window {
-    electronAPI: ElectronAPI;
-    api: LegacyAPI;
-    /** Exposed for debugging from DevTools */
-    mainWindowUI?: unknown;
-    /** KaTeX / math renderer injected by mathrender.js */
-    renderMathInElement?: (el: HTMLElement) => void;
-    /** PrismJS */
-    Prism?: {
-      highlightAll: () => void;
-      highlightElement: (el: Element) => void;
-      languages: Record<string, unknown>;
-      highlight: (code: string, grammar: unknown, language: string) => string;
-    };
-    /** bundled markdown.js */
-    markdown?: {
-      toHTML: (text: string) => string;
-    };
-    /** marked (if loaded) */
-    marked?: {
-      parse: (text: string) => string;
-      setOptions: (options: Record<string, unknown>) => void;
-    };
-    /** debug helper on llm-response window */
-    debugLLMWindow?: () => void;
-  }
+interface Window {
+  electronAPI: ElectronAPI;
+  api: LegacyAPI;
+  /** Exposed for debugging from DevTools */
+  mainWindowUI?: unknown;
+  /** KaTeX / math renderer injected by mathrender.ts */
+  renderMathInElement?: (el: HTMLElement) => void;
+  /** PrismJS */
+  Prism?: {
+    highlightAll: () => void;
+    highlightElement: (el: Element) => void;
+    languages: Record<string, unknown>;
+    highlight: (code: string, grammar: unknown, language: string) => string;
+  };
+  /** bundled markdown.ts */
+  markdown?: {
+    toHTML: (text: string) => string;
+  };
+  /** marked (if loaded) */
+  marked?: {
+    parse: (text: string) => string;
+    setOptions: (options: Record<string, unknown>) => void;
+  };
+  /** debug helper on the llm-response window */
+  debugLLMWindow?: () => void;
 }
-
-export {};
