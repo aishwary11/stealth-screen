@@ -1,2 +1,0 @@
-npm notice run opencluely@1.0.0 npx
-npm notice run eslint . -f json
