@@ -1,3 +1,4 @@
+import tsParser from '@typescript-eslint/parser';
 import sonarjs from 'eslint-plugin-sonarjs';
 
 const commonRules = {
@@ -14,13 +15,24 @@ const commonRules = {
   'sonarjs/no-nested-template-literals': 'warn',
 
   // Standard JS hygiene
-  'no-unused-vars':  ['error', { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
-  'no-undef':        'error',
+  'no-unused-vars':  'off', // handled by @typescript-eslint/no-unused-vars for TS
+  'no-undef':        'off', // TypeScript handles this
   'no-console':      'warn',
   'eqeqeq':          ['error', 'always'],
   'no-var':          'error',
   'prefer-const':    'error',
   'no-throw-literal':'error',
+};
+
+const jsRules = {
+  ...commonRules,
+  'no-unused-vars':  'off',
+  'no-undef':        'error',
+};
+
+const tsRules = {
+  ...commonRules,
+  '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }],
 };
 
 const nodeGlobals = {
@@ -107,28 +119,95 @@ const browserGlobals = {
 };
 
 export default [
-  // ── Node / Electron main-process files ──────────────────────────────────
+  // ── Global ignores ──────────────────────────────────────────────────────
   {
-    files: ['src/**/*.js', 'scripts/*.js', 'main.js', 'preload.js', 'prompt-loader.js', 'speech-recognition.js'],
-    ignores: ['node_modules/**', 'dist/**', 'lib/**', 'webapp/**', 'src/ui/**'],
+    ignores: [
+      'out/**',
+      'dist/**',
+      'build/**',
+      'node_modules/**',
+      'webapp/**',
+      '.venv-whisper/**',
+      'bin/**',
+      '**/__pycache__/**',
+      'src/renderer/shared/**',
+      '*.html',
+      '**/*.d.ts',
+    ],
+  },
+
+  // ── TypeScript files (node/main-process) ────────────────────────────────
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/renderer/**'],
+    plugins: { sonarjs, '@typescript-eslint': (await import('@typescript-eslint/eslint-plugin')).default },
+    languageOptions: {
+      ecmaVersion: 2026,
+      sourceType: 'module',
+      parser: tsParser,
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+      globals: nodeGlobals,
+    },
+    rules: tsRules,
+  },
+
+  // ── TypeScript files (browser/renderer) ─────────────────────────────────
+  {
+    files: ['src/renderer/**/*.ts'],
+    plugins: { sonarjs, '@typescript-eslint': (await import('@typescript-eslint/eslint-plugin')).default },
+    languageOptions: {
+      ecmaVersion: 2026,
+      sourceType: 'module',
+      parser: tsParser,
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+      globals: { ...nodeGlobals, ...browserGlobals },
+    },
+    rules: tsRules,
+  },
+
+  // ── Node / Electron main-process JS files ──────────────────────────────
+  {
+    files: ['src/**/*.js', 'scripts/*.js'],
+    ignores: ['src/renderer/**'],
     plugins: { sonarjs },
     languageOptions: {
-      ecmaVersion: 2022,
+      ecmaVersion: 2026,
       sourceType: 'commonjs',
       globals: nodeGlobals,
     },
-    rules: commonRules,
+    rules: jsRules,
   },
+
   // ── Browser-side / renderer JS files ────────────────────────────────────
   {
-    files: ['src/ui/**/*.js', 'onboarding.js', 'index.html', 'chat.html', 'settings.html', 'llm-response.html', 'onboarding.html'],
-    ignores: ['node_modules/**', 'dist/**', 'lib/**', 'webapp/**'],
+    files: ['src/renderer/**/*.js'],
     plugins: { sonarjs },
     languageOptions: {
-      ecmaVersion: 2022,
+      ecmaVersion: 2026,
       sourceType: 'script',
       globals: { ...nodeGlobals, ...browserGlobals },
     },
-    rules: commonRules,
+    rules: jsRules,
+  },
+
+  // ── Test files ──────────────────────────────────────────────────────────
+  {
+    files: ['test/**/*.js', 'test/**/*.ts'],
+    plugins: { sonarjs },
+    languageOptions: {
+      ecmaVersion: 2026,
+      sourceType: 'commonjs',
+      globals: nodeGlobals,
+    },
+    rules: {
+      ...jsRules,
+      'no-console': 'off',
+    },
   },
 ];

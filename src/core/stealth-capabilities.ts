@@ -18,16 +18,18 @@
  * WDA_EXCLUDEFROMCAPTURE, which removes the window from captured frames.
  * Before it, the only option is WDA_MONITOR, which blacks the window out.
  */
-const WINDOWS_EXCLUDE_FROM_CAPTURE_BUILD = 19041;
+export const WINDOWS_EXCLUDE_FROM_CAPTURE_BUILD = 19041;
 
-const CAPTURE_STEALTH = Object.freeze({
+export const CAPTURE_STEALTH = Object.freeze({
   /** Window is absent from captured frames. */
   FULL: 'full',
   /** Window is present in captured frames but unreadable, or unconfirmable. */
   DEGRADED: 'degraded',
   /** Window is fully visible to anything that captures the screen. */
   NONE: 'none'
-});
+} as const);
+
+export type CaptureStealthLevel = typeof CAPTURE_STEALTH[keyof typeof CAPTURE_STEALTH];
 
 const LINUX_REASON =
   'Electron does not implement window content protection on Linux, and no ' +
@@ -37,11 +39,8 @@ const LINUX_REASON =
 /**
  * Extract the build number from a Windows `os.release()` string such as
  * "10.0.26200".
- *
- * @param {unknown} release
- * @returns {number | null} the build, or null if it could not be read.
  */
-function parseWindowsBuild(release) {
+export function parseWindowsBuild(release: unknown): number | null {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(release ?? ''));
   if (!match) {
     return null;
@@ -50,18 +49,21 @@ function parseWindowsBuild(release) {
   return Number.isInteger(build) ? build : null;
 }
 
-/**
- * @param {{platform?: string, release?: string}} [host]
- * @returns {{
- *   contentProtection: boolean,
- *   taskbarSuppression: boolean,
- *   dockSuppression: boolean,
- *   captureStealth: 'full' | 'degraded' | 'none',
- *   windowsBuild: number | null,
- *   reason: string | null
- * }}
- */
-function describeCapabilities(host = {}) {
+export interface HostInfo {
+  platform?: string;
+  release?: string;
+}
+
+export interface StealthCapabilities {
+  contentProtection: boolean;
+  taskbarSuppression: boolean;
+  dockSuppression: boolean;
+  captureStealth: CaptureStealthLevel;
+  windowsBuild: number | null;
+  reason: string | null;
+}
+
+export function describeCapabilities(host: HostInfo = {}): StealthCapabilities {
   const platform = String(host?.platform ?? '');
   const release = host?.release;
 
@@ -132,10 +134,3 @@ function describeCapabilities(host = {}) {
       'not available and must be assumed absent.'
   };
 }
-
-module.exports = {
-  describeCapabilities,
-  parseWindowsBuild,
-  CAPTURE_STEALTH,
-  WINDOWS_EXCLUDE_FROM_CAPTURE_BUILD
-};

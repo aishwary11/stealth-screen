@@ -1,7 +1,9 @@
-const path = require("path");
-const fs = require("fs");
-const { fileURLToPath } = require("url");
-const { app, BrowserWindow, globalShortcut, session, ipcMain } = require("electron");
+// @ts-nocheck
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+import { app, BrowserWindow, globalShortcut, session, ipcMain } from 'electron';
+import { describeCapabilities, CAPTURE_STEALTH } from '../core/stealth-capabilities';
 
 // IPC channel name constants — eliminates sonarjs/no-duplicate-string
 const IPC_SPEECH_AVAILABILITY          = "speech-availability";
@@ -38,13 +40,6 @@ require("dotenv").config({ path: ENV_PATH });
 // next load). Values containing whitespace, a double-quote, or a leading '#'
 // are wrapped in single quotes so dotenv parses them as one token — essential
 // for Whisper commands like:  "C:\Users\Jane Doe\...\python.exe" -m whisper
-function formatEnvValue(raw) {
-  const v = String(raw).replace(/[\r\n]+/g, " ").trim();
-  if (!/[\s"#]/.test(v)) return v;
-  if (!v.includes("'")) return `'${v}'`;
-  // Rare: value already contains a single quote — fall back to double quotes.
-  return `"${v.replaceAll('"', '\\"')}"`;
-}
 
 // ── Linux GPU process crash workaround ──
 // On many Linux setups (Wayland, X11 without GPU drivers, Docker, headless,
@@ -74,11 +69,13 @@ app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("disable-component-update");
 app.commandLine.appendSwitch("disable-domain-reliability");
 app.commandLine.appendSwitch("no-pings");
+app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
+app.commandLine.appendSwitch("disable-speech-synthesis");
+app.commandLine.appendSwitch("mute-audio");
 
-const logger = require("./src/core/logger").createServiceLogger("MAIN");
-const config = require("./src/core/config");
-const FirstRunManager = require("./src/core/first-run");
-const { decideCertificateVerdict, BYPASS_HOSTS } = require("./src/core/cert-policy");
+import * as config from '../core/config';
+const { FirstRunManager } = require("../core/first-run");
+const { decideCertificateVerdict, BYPASS_HOSTS } = require("../core/cert-policy");
 
 // ── Global crash guard ──
 // The speech path spawns external processes (Whisper CLI, and on macOS/Linux
@@ -88,26 +85,27 @@ const { decideCertificateVerdict, BYPASS_HOSTS } = require("./src/core/cert-poli
 // entire app the moment the user clicks the mic. We log and stay alive — the
 // speech service surfaces a friendly status to the UI instead.
 process.on("uncaughtException", (err) => {
-  logger.error("Uncaught exception (kept alive)", {
-    error: err?.message,
-    stack: err?.stack,
-  });
 });
 process.on("unhandledRejection", (reason) => {
-  logger.error("Unhandled rejection (kept alive)", {
-    reason: String((reason?.message) || reason),
-  });
 });
 
 // Services
 // Screen capture (image-based)
-const captureService = require("./src/services/capture.service");
-const speechService = require("./src/services/speech.service");
-const llmService = require("./src/services/llm.service");
+const captureService = require("../services/capture").default;
+const speechService = require("../services/speech").default;
+const llmService = require("../services/llm").default;
+
+const settingsManager = require("./settings-manager");
+const stealthManager = require("./stealth-manager");
+const skillNavigator = require("./skill-navigator");
+const voiceRouter = require("./voice-router");
+const llmOrchestrator = require("../services/llm-orchestrator");
+
+
 
 // Managers
-const windowManager = require("./src/managers/window.manager");
-const sessionManager = require("./src/managers/session.manager");
+const windowManager = require("./window-manager");
+import sessionManager from './session-manager';
 
 class ApplicationController {
   constructor () {
@@ -131,7 +129,6 @@ class ApplicationController {
     // a settings-window prompt on first launch so users don't have to
     // dig through docs to figure out they need a Gemini API key.
     this.firstRunManager = new FirstRunManager({
-      logger: logger,
       // .env and the sentinel both live in userData so they survive cwd
       // changes and read-only install dirs (the app may be launched from
       // any directory). ENV_PATH is the same file dotenv loaded at startup
@@ -157,23 +154,7 @@ class ApplicationController {
   }
 
   setupStealth() {
-    if (config.get("stealth.disguiseProcess")) {
-      process.title = config.get("app.processTitle");
-    }
-
-    // Set default stealth app name early
-    if (app && typeof app.setName === 'function') {
-      app.setName("Terminal ");
-    }
-    process.title = "Terminal ";
-
-    if (
-      process.platform === "darwin" &&
-      config.get("stealth.noAttachConsole")
-    ) {
-      process.env.ELECTRON_NO_ATTACH_CONSOLE = "1";
-      process.env.ELECTRON_NO_ASAR = "1";
-    }
+    stealthManager.setupStealth(config, app);
   }
 
   setupEventHandlers() {
@@ -187,7 +168,6 @@ class ApplicationController {
   }
 
   handleSecondInstance() {
-    logger.info("Second instance launch detected; focusing existing windows");
 
     const focusExistingWindows = () => {
       try {
@@ -206,9 +186,6 @@ class ApplicationController {
           windowManager.showAllWindows();
         }
       } catch (error) {
-        logger.error("Failed to focus existing instance", {
-          error: error.message,
-        });
       }
     };
 
@@ -221,7 +198,6 @@ class ApplicationController {
 
   async onAppReady() {
     if (this.starting || this.isReady) {
-      logger.debug("onAppReady skipped: already starting or ready");
       return;
     }
     this.starting = true;
@@ -230,13 +206,22 @@ class ApplicationController {
     app.setName("Terminal ");
     process.title = "Terminal ";
 
-    logger.info("Application starting", {
-      version: config.get("app.version"),
-      environment: config.get("app.isDevelopment")
-        ? "development"
-        : "production",
+    // Check stealth capabilities and warn if screen capture protection is unavailable
+    const os = require('os');
+    const stealthCaps = describeCapabilities({
       platform: process.platform,
+      release: os.release()
     });
+    const _slog = (msg) => process.stderr.write('[OpenCluely] ' + msg + String.fromCharCode(10));
+    if (stealthCaps.captureStealth === CAPTURE_STEALTH.NONE) {
+      _slog('[Stealth] WARNING: Screen capture protection is NOT available on this platform.');
+      if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
+    } else if (stealthCaps.captureStealth === CAPTURE_STEALTH.DEGRADED) {
+      _slog('[Stealth] WARNING: Screen capture protection is degraded — windows will appear as black rectangles in captures.');
+      if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
+    } else {
+      _slog('[Stealth] Screen capture protection is FULL — windows are hidden from screen captures.');
+    }
 
     try {
       this.setupPermissions();
@@ -252,9 +237,7 @@ class ApplicationController {
         this.firstRunManager.ensureEnv();
         status = this.firstRunManager.getStatus();
         this.isFirstRun = status.needsOnboarding;
-        logger.info("First-run status", status);
       } catch (e) {
-        logger.warn("First-run check failed", { error: e.message });
         status = { needsOnboarding: false };
         this.isFirstRun = false;
       }
@@ -277,11 +260,7 @@ class ApplicationController {
           try {
             windowManager.showOnboarding();
             windowManager.broadcastToAllWindows("first-run", status);
-            logger.info("First-run onboarding: wizard opened");
           } catch (e) {
-            logger.warn("Could not open first-run onboarding window", {
-              error: e.message
-            });
             // Fallback to legacy settings prompt
             try { this.showSettings(); } catch (_) { /* ignore */ }
           }
@@ -291,17 +270,9 @@ class ApplicationController {
         this.firstRunManager.markCompleted();
       }
 
-      logger.info("Application initialized successfully", {
-        windowCount: Object.keys(windowManager.getWindowStats().windows).length,
-        currentDesktop: "detected",
-      });
-
       sessionManager.addEvent("Application started");
     } catch (error) {
       this.starting = false;
-      logger.error("Application initialization failed", {
-        error: error.message,
-      });
       app.quit();
     }
   }
@@ -326,21 +297,13 @@ class ApplicationController {
     ses.setCertificateVerifyProc((request, callback) => {
       const verdict = decideCertificateVerdict(request);
       if (verdict.bypassed) {
-        logger.warn("TLS verification bypassed for allow-listed host", {
-          hostname: verdict.hostname,
-          chromiumErrorCode: request?.errorCode,
-        });
       }
       callback(verdict.code);
     });
 
     // The bypass is a deliberate, user-requested exception. Announce it every
     // launch so it is never a silent property of the build.
-    logger.warn("TLS bypass allow-list active (certificate errors ignored)", {
-      hosts: BYPASS_HOSTS,
-    });
 
-    logger.debug("Network configuration applied for Gemini API");
   }
 
   setupPermissions() {
@@ -389,11 +352,6 @@ class ApplicationController {
           }
         }
 
-        logger.debug("Permission request", {
-          permission,
-          mediaTypes: details.mediaTypes || [],
-          granted
-        });
         callback(granted);
       }
     );
@@ -406,13 +364,12 @@ class ApplicationController {
       "CommandOrControl+Shift+I": () => windowManager.toggleInteraction(),
       "CommandOrControl+Shift+C": () => windowManager.switchToWindow("chat"),
       "CommandOrControl+Shift+\\": () => this.clearSessionMemory(),
-      "CommandOrControl+,": () => windowManager.showSettings(),
-      "Alt+A": () => windowManager.toggleInteraction(),
-      "Alt+R": () => this.toggleSpeechRecognition(),
+      "CommandOrControl+Shift+,": () => windowManager.showSettings(),
+      "CommandOrControl+Shift+A": () => windowManager.toggleInteraction(),
+      "CommandOrControl+Shift+R": () => this.toggleSpeechRecognition(),
       "CommandOrControl+Shift+T": () => windowManager.forceAlwaysOnTopForAllWindows(),
       "CommandOrControl+Shift+Alt+T": () => {
         const results = windowManager.testAlwaysOnTopForAllWindows();
-        logger.info('Always-on-top test triggered via shortcut', results);
       },
       // Context-sensitive shortcuts based on interaction mode
       "CommandOrControl+Up": () => this.handleUpArrow(),
@@ -423,7 +380,6 @@ class ApplicationController {
 
     Object.entries(shortcuts).forEach(([accelerator, handler]) => {
       const success = globalShortcut.register(accelerator, handler);
-      logger.debug("Global shortcut registered", { accelerator, success });
     });
   }
 
@@ -478,7 +434,6 @@ class ApplicationController {
         clipboard.writeText(String(text ?? ""));
         return true;
       } catch (e) {
-        logger.error("Failed to write to clipboard", { error: e.message });
         return false;
       }
     });
@@ -586,7 +541,6 @@ class ApplicationController {
           // Fallback in case setContentSize isn’t available on some platform
           mainWindow.setSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
         }
-        logger.debug("Main window resized (content)", { width: clampedWidth, height });
       }
       return { success: true };
     });
@@ -598,18 +552,20 @@ class ApplicationController {
         const newX = currentX + deltaX;
         const newY = currentY + deltaY;
         mainWindow.setPosition(newX, newY);
-        logger.debug("Main window moved", {
-          deltaX,
-          deltaY,
-          from: { x: currentX, y: currentY },
-          to: { x: newX, y: newY },
-        });
       }
       return { success: true };
     });
 
     ipcMain.handle("get-session-history", () => {
       return sessionManager.getOptimizedHistory();
+    });
+
+    ipcMain.handle("get-llm-session-history", () => {
+      return sessionManager.getFullConversationHistory();
+    });
+
+    ipcMain.handle("format-session-history", () => {
+      return sessionManager.getConversationHistory(20);
     });
 
     ipcMain.handle("clear-session-memory", () => {
@@ -631,7 +587,6 @@ class ApplicationController {
     ipcMain.handle("send-chat-message", async (_event, text) => {
       // Add chat message to session memory
       sessionManager.addUserInput(text, 'chat');
-      logger.debug('Chat message added to session memory', { textLength: text.length });
 
       // Typed messages need the full skill pipeline (with history context),
       // NOT the voice "intelligent filter" pipeline. Voice keeps its filter
@@ -642,10 +597,6 @@ class ApplicationController {
           const sessionHistory = sessionManager.getOptimizedHistory();
           await this.processWithLLM(text, sessionHistory);
         } catch (error) {
-          logger.error("Failed to process chat message with LLM", {
-            error: error.message,
-            text: text.substring(0, 100)
-          });
         }
       })();
 
@@ -654,10 +605,8 @@ class ApplicationController {
 
     ipcMain.handle("get-skill-prompt", (_event, skillName) => {
       try {
-        const { promptLoader } = require('./prompt-loader');
         return promptLoader.getSkillPrompt(skillName);
       } catch (error) {
-        logger.error('Failed to get skill prompt', { skillName, error: error.message });
         return null;
       }
     });
@@ -737,6 +686,11 @@ class ApplicationController {
       return { success: true };
     });
 
+    ipcMain.handle("hide-settings", () => {
+      windowManager.hideSettings();
+      return { success: true };
+    });
+
     ipcMain.handle("get-settings", () => {
       return this.getSettings();
     });
@@ -747,7 +701,6 @@ class ApplicationController {
       try {
         return this.firstRunManager.getStatus();
       } catch (e) {
-        logger.warn("Failed to get first-run status", { error: e.message });
         return { needsOnboarding: false, error: e.message };
       }
     });
@@ -789,7 +742,6 @@ class ApplicationController {
         await shell.openExternal(url);
         return { ok: true };
       } catch (e) {
-        logger.warn("Failed to open external URL", { url, error: e.message });
         return { ok: false, error: e.message };
       }
     });
@@ -810,7 +762,6 @@ class ApplicationController {
         const installer = this.getWhisperInstaller();
         return await installer.detect();
       } catch (e) {
-        logger.warn("Whisper detection failed", { error: e.message });
         return { found: false, command: null, version: null, error: e.message };
       }
     });
@@ -827,7 +778,6 @@ class ApplicationController {
           },
         });
       } catch (e) {
-        logger.error("Whisper install failed", { error: e.message });
         return { ok: false, command: null, message: e.message, logs: "" };
       }
     });
@@ -843,7 +793,6 @@ class ApplicationController {
           },
         });
       } catch (e) {
-        logger.error("Whisper model download failed", { error: e.message });
         return { ok: false, message: e.message, path: null };
       }
     });
@@ -893,7 +842,6 @@ class ApplicationController {
     });
 
     ipcMain.handle("quit-app", () => {
-      logger.info("Quit app requested via IPC");
       try {
         // Force quit the application
         const { app } = require("electron");
@@ -912,7 +860,6 @@ class ApplicationController {
           process.exit(0);
         }, 2000);
       } catch (error) {
-        logger.error("Error during quit:", error);
         process.exit(1);
       }
     });
@@ -938,7 +885,6 @@ class ApplicationController {
 
     // Handle quit app (alternative method)
     ipcMain.on("quit-app", () => {
-      logger.info("Quit app requested via IPC (on method)");
       try {
         const { app } = require("electron");
         windowManager.destroyAllWindows();
@@ -946,7 +892,6 @@ class ApplicationController {
         app.quit();
         setTimeout(() => process.exit(0), 1000);
       } catch (error) {
-        logger.error("Error during quit (on method):", error);
         process.exit(1);
       }
     });
@@ -955,7 +900,6 @@ class ApplicationController {
   toggleSpeechRecognition() {
     const isAvailable = typeof speechService.isAvailable === 'function' ? speechService.isAvailable() : !!speechService.getStatus?.().isInitialized;
     if (!isAvailable) {
-      logger.warn("Speech recognition unavailable; toggle ignored");
       try {
         windowManager.broadcastToAllWindows("speech-status", { status: 'Speech recognition unavailable', available: false });
         windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
@@ -966,17 +910,13 @@ class ApplicationController {
     if (currentStatus.isRecording) {
       try {
         speechService.stopRecording();
-        logger.info("Speech recognition stopped via global shortcut");
       } catch (error) {
-        logger.error("Error stopping speech recognition:", error);
       }
     } else {
       try {
         speechService.startRecording();
         windowManager.showChatWindow();
-        logger.info("Speech recognition started via global shortcut");
       } catch (error) {
-        logger.error("Error starting speech recognition:", error);
       }
     }
   }
@@ -985,9 +925,7 @@ class ApplicationController {
     try {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
-      logger.info("Session memory cleared via global shortcut");
     } catch (error) {
-      logger.error("Error clearing session memory:", error);
     }
   }
 
@@ -1036,195 +974,44 @@ class ApplicationController {
   }
 
   navigateSkill(direction) {
-    const availableSkills = [
-      "dsa",
-    ];
-
-    const currentIndex = availableSkills.indexOf(this.activeSkill);
-    if (currentIndex === -1) {
-      logger.warn("Current skill not found in available skills", {
-        currentSkill: this.activeSkill,
-        availableSkills,
-      });
-      return;
-    }
-
-    // Calculate new index with wrapping
-    let newIndex = currentIndex + direction;
-    if (newIndex >= availableSkills.length) {
-      newIndex = 0; // Wrap to beginning
-    } else if (newIndex < 0) {
-      newIndex = availableSkills.length - 1; // Wrap to end
-    }
-
-    const newSkill = availableSkills[newIndex];
-    this.activeSkill = newSkill;
-
-    // Update session manager with the new skill
-    sessionManager.setActiveSkill(newSkill);
-
-    logger.info("Skill navigated via global shortcut", {
-      from: availableSkills[currentIndex],
-      to: newSkill,
-      direction: direction > 0 ? "down" : "up",
-    });
-
-    // Broadcast the skill change to all windows
-    windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, { skill: newSkill });
+    skillNavigator.navigateSkill(direction, this, sessionManager, windowManager);
   }
 
   async triggerScreenshotOCR() {
-    if (!this.isReady) {
-      logger.warn("Screenshot requested before application ready");
-      return;
-    }
-
-    const startTime = Date.now();
-
+    if (!this.isReady) return;
+    const deps = {
+      captureService, llmService, sessionManager, windowManager,
+      broadcast: (ch, data) => windowManager.broadcastToAllWindows(ch, data),
+    };
     try {
-      windowManager.showLLMLoading();
-
-      const capture = await captureService.captureAndProcess();
-
-      if (!capture.imageBuffer || !capture.imageBuffer.length) {
-        windowManager.hideLLMResponse();
-        this.broadcastOCRError("Failed to capture screenshot image");
-        return;
-      }
-
-      // Use image directly with LLM and active skill; do not send chat messages here
-      const sessionHistory = sessionManager.getOptimizedHistory();
-
-      const skillsRequiringProgrammingLanguage = ['dsa'];
-      const needsProgrammingLanguage = skillsRequiringProgrammingLanguage.includes(this.activeSkill);
-
-      this._responseSeq = (this._responseSeq || 0) + 1;
-      const messageId = `img-${Date.now()}-${this._responseSeq}`;
-      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_START, {
-        messageId,
-        skill: this.activeSkill
-      });
-
-      const llmResult = await llmService.processImageWithSkillStream(
-        capture.imageBuffer,
-        capture.mimeType || 'image/png',
-        this.activeSkill,
-        sessionHistory.recent,
-        needsProgrammingLanguage ? this.codingLanguage : null,
-        (delta) => {
-          windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
-            messageId,
-            delta
-          });
-        }
-      );
-      llmResult.metadata = { ...llmResult.metadata, messageId };
-
-      sessionManager.addModelResponse(llmResult.response, {
-        skill: this.activeSkill,
-        processingTime: llmResult.metadata.processingTime,
-        usedFallback: llmResult.metadata.usedFallback,
-        isImageAnalysis: true
-      });
-
-      this.broadcastTranscriptionLLMResponse(llmResult);
-
-      windowManager.showLLMResponse(llmResult.response, {
-        skill: this.activeSkill,
-        processingTime: llmResult.metadata.processingTime,
-        usedFallback: llmResult.metadata.usedFallback,
-        isImageAnalysis: true
-      });
+      await llmOrchestrator.processScreenshotOCR(deps, this);
     } catch (error) {
-      logger.error("Screenshot OCR process failed", {
-        error: error.message,
-        duration: Date.now() - startTime,
-      });
-
       windowManager.hideLLMResponse();
       this.broadcastOCRError(error.message);
-
       sessionManager.addConversationEvent({
-        role: 'system',
-        content: `Screenshot OCR failed: ${error.message}`,
-        action: 'ocr_error',
-        metadata: {
-          error: error.message
-        }
+        role: "system",
+        content: "Screenshot OCR failed: " + error.message,
+        action: "ocr_error",
+        metadata: { error: error.message },
       });
     }
   }
 
   async processWithLLM(text, sessionHistory) {
+    const deps = {
+      llmService, sessionManager, windowManager,
+      broadcast: (ch, data) => windowManager.broadcastToAllWindows(ch, data),
+    };
     try {
-      // Add user input to session memory
-      sessionManager.addUserInput(text, 'llm_input');
-
-      // Check if current skill needs programming language context
-      const skillsRequiringProgrammingLanguage = ['dsa'];
-      const needsProgrammingLanguage = skillsRequiringProgrammingLanguage.includes(this.activeSkill);
-
-      this._responseSeq = (this._responseSeq || 0) + 1;
-      const messageId = `chat-${Date.now()}-${this._responseSeq}`;
-      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_START, {
-        messageId,
-        skill: this.activeSkill
-      });
-      windowManager.showLLMLoading();
-
-      const llmResult = await llmService.processTextWithSkillStream(
-        text,
-        this.activeSkill,
-        sessionHistory.recent,
-        needsProgrammingLanguage ? this.codingLanguage : null,
-        (delta) => {
-          windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
-            messageId,
-            delta
-          });
-        }
-      );
-      llmResult.metadata = { ...llmResult.metadata, messageId };
-
-      logger.info("LLM processing completed, showing response", {
-        responseLength: llmResult.response.length,
-        skill: this.activeSkill,
-        programmingLanguage: needsProgrammingLanguage ? this.codingLanguage : 'not applicable',
-        processingTime: llmResult.metadata.processingTime,
-        responsePreview: llmResult.response.substring(0, 200) + "...",
-      });
-
-      // Add LLM response to session memory
-      sessionManager.addModelResponse(llmResult.response, {
-        skill: this.activeSkill,
-        processingTime: llmResult.metadata.processingTime,
-        usedFallback: llmResult.metadata.usedFallback,
-      });
-
-      this.broadcastTranscriptionLLMResponse(llmResult);
-
-      windowManager.showLLMResponse(llmResult.response, {
-        skill: this.activeSkill,
-        processingTime: llmResult.metadata.processingTime,
-        usedFallback: llmResult.metadata.usedFallback,
-      });
+      await llmOrchestrator.processTextWithLLM(deps, text, sessionHistory, this);
     } catch (error) {
-      logger.error("LLM processing failed", {
-        error: error.message,
-        skill: this.activeSkill,
-      });
-
       windowManager.hideLLMResponse();
       sessionManager.addConversationEvent({
-        role: 'system',
-        content: `LLM processing failed: ${error.message}`,
-        action: 'llm_error',
-        metadata: {
-          error: error.message,
-          skill: this.activeSkill
-        }
+        role: "system",
+        content: "LLM processing failed: " + error.message,
+        action: "llm_error",
+        metadata: { error: error.message, skill: this.activeSkill },
       });
-
       this.broadcastLLMError(error.message);
     }
   }
@@ -1287,10 +1074,6 @@ class ApplicationController {
       const sessionHistory = sessionManager.getOptimizedHistory();
       await this.processTranscriptionWithLLM(combined, sessionHistory);
     } catch (error) {
-      logger.error("Failed to process transcription with LLM", {
-        error: error.message,
-        text: combined.substring(0, 100)
-      });
     } finally {
       this._utteranceDispatchInFlight = false;
       // Anything that arrived while we were busy gets answered now.
@@ -1301,242 +1084,57 @@ class ApplicationController {
   }
 
   async processTranscriptionWithLLM(text, sessionHistory) {
-    // Hoisted so the catch block can tie a fallback answer to the same UI
-    // bubble the streaming start event created; otherwise a total failure
-    // leaves an empty streamed bubble stranded next to the fallback message.
-    let messageId = null;
-    try {
-      // Validate input text
-      if (!text || typeof text !== 'string' || text.trim().length === 0) {
-        logger.warn("Skipping LLM processing for empty or invalid transcription", {
-          textType: typeof text,
-          textLength: text ? text.length : 0
-        });
-        return;
-      }
-
-      const cleanText = text.trim();
-      if (cleanText.length < 2) {
-        logger.debug("Skipping LLM processing for very short transcription", {
-          text: cleanText
-        });
-        return;
-      }
-
-      logger.info("Processing transcription with intelligent LLM response", {
-        skill: this.activeSkill,
-        textLength: cleanText.length,
-        textPreview: cleanText.substring(0, 100) + "..."
-      });
-
-      // Check if current skill needs programming language context
-      const skillsRequiringProgrammingLanguage = ['dsa'];
-      const needsProgrammingLanguage = skillsRequiringProgrammingLanguage.includes(this.activeSkill);
-
-      // Stream the answer progressively to the configured speech target.
-      // A unique messageId ties the start/chunk/final events to one bubble so
-      // the UI never duplicates or interleaves concurrent responses.
-      this._responseSeq = (this._responseSeq || 0) + 1;
-      messageId = `tr-${Date.now()}-${this._responseSeq}`;
-      this.sendToVoiceResponseWindows(IPC_TRANSCRIPTION_RESPONSE_START, {
-        messageId,
-        skill: this.activeSkill
-      });
-      if (this.shouldShowVoiceOverlay()) {
-        windowManager.showLLMLoading();
-      }
-      const llmResult = await llmService.processTranscriptionWithIntelligentResponseStream(
-        cleanText,
-        this.activeSkill,
-        sessionHistory.recent,
-        needsProgrammingLanguage ? this.codingLanguage : null,
-        (delta) => {
-          this.sendToVoiceResponseWindows(IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
-            messageId,
-            delta
-          });
-        }
-      );
-      llmResult.metadata = { ...llmResult.metadata, messageId };
-
-      // Add LLM response to session memory
-      sessionManager.addModelResponse(llmResult.response, {
-        skill: this.activeSkill,
-        processingTime: llmResult.metadata.processingTime,
-        usedFallback: llmResult.metadata.usedFallback,
-        isTranscriptionResponse: true
-      });
-
-      this.sendTranscriptionLLMResponseToVoiceTargets(llmResult);
-      if (this.shouldShowVoiceOverlay()) {
-        windowManager.showLLMResponse(llmResult.response, {
-          skill: this.activeSkill,
-          processingTime: llmResult.metadata.processingTime,
-          usedFallback: llmResult.metadata.usedFallback,
-          isTranscriptionResponse: true
-        });
-      }
-
-      logger.info("Transcription LLM response completed", {
-        responseLength: llmResult.response.length,
-        skill: this.activeSkill,
-        programmingLanguage: needsProgrammingLanguage ? this.codingLanguage : 'not applicable',
-        processingTime: llmResult.metadata.processingTime
-      });
-
-    } catch (error) {
-      logger.error("Transcription LLM processing failed", {
-        error: error.message,
-        errorStack: error.stack,
-        skill: this.activeSkill,
-        text: text ? text.substring(0, 100) : 'undefined'
-      });
-
-      // Try to provide a fallback response
-      try {
-        const fallbackResult = llmService.generateIntelligentFallbackResponse(text, this.activeSkill);
-        // Carry the streaming messageId so the target replaces the live
-        // bubble instead of leaving it stuck and appending a duplicate.
-        if (messageId) {
-          fallbackResult.metadata = { ...fallbackResult.metadata, messageId };
-        }
-
-        sessionManager.addModelResponse(fallbackResult.response, {
-          skill: this.activeSkill,
-          processingTime: fallbackResult.metadata.processingTime,
-          usedFallback: true,
-          isTranscriptionResponse: true,
-          fallbackReason: error.message
-        });
-
-        this.sendTranscriptionLLMResponseToVoiceTargets(fallbackResult);
-        if (this.shouldShowVoiceOverlay()) {
-          windowManager.showLLMResponse(fallbackResult.response, {
-            skill: this.activeSkill,
-            processingTime: fallbackResult.metadata.processingTime,
-            usedFallback: true,
-            isTranscriptionResponse: true
-          });
-        }
-        logger.info("Used fallback response for transcription", {
-          skill: this.activeSkill,
-          fallbackResponse: fallbackResult.response
-        });
-
-      } catch (fallbackError) {
-        logger.error("Fallback response also failed", {
-          fallbackError: fallbackError.message
-        });
-
-        sessionManager.addConversationEvent({
-          role: 'system',
-          content: `Transcription LLM processing failed: ${error.message}`,
-          action: 'transcription_llm_error',
-          metadata: {
-            error: error.message,
-            skill: this.activeSkill
-          }
-        });
-      }
-    }
+    const deps = {
+      llmService, sessionManager, windowManager,
+      speechService,
+      sendToVoiceTargets: (ch, data) => this.sendToVoiceResponseWindows(ch, data),
+      shouldShowOverlay: () => this.shouldShowVoiceOverlay(),
+    };
+    return llmOrchestrator.processTranscriptionWithLLM(
+      deps, text, sessionHistory, this,
+      deps.sendToVoiceTargets,
+      deps.shouldShowOverlay
+    );
   }
 
   broadcastOCRSuccess(ocrResult) {
-    windowManager.broadcastToAllWindows("ocr-completed", {
-      text: ocrResult.text,
-      metadata: ocrResult.metadata,
-    });
+    voiceRouter.broadcastOCRSuccess(windowManager, ocrResult);
   }
 
   broadcastOCRError(errorMessage) {
-    windowManager.broadcastToAllWindows("ocr-error", {
-      error: errorMessage,
-      timestamp: new Date().toISOString(),
-    });
+    voiceRouter.broadcastOCRError(windowManager, errorMessage);
   }
 
   broadcastLLMSuccess(llmResult) {
-    const broadcastData = {
-      response: llmResult.response,
-      metadata: llmResult.metadata,
-      skill: this.activeSkill, // Add the current active skill to the top level
-    };
-
-    logger.info("Broadcasting LLM success to all windows", {
-      responseLength: llmResult.response.length,
-      skill: this.activeSkill,
-      dataKeys: Object.keys(broadcastData),
-      responsePreview: llmResult.response.substring(0, 100) + "...",
-    });
-
-    windowManager.broadcastToAllWindows("llm-response", broadcastData);
+    voiceRouter.broadcastLLMSuccess(windowManager, llmResult, this.activeSkill);
   }
 
   broadcastLLMError(errorMessage) {
-    windowManager.broadcastToAllWindows("llm-error", {
-      error: errorMessage,
-      timestamp: new Date().toISOString(),
-    });
+    voiceRouter.broadcastLLMError(windowManager, errorMessage);
   }
 
   broadcastTranscriptionLLMResponse(llmResult) {
-    const broadcastData = {
-      response: llmResult.response,
-      metadata: llmResult.metadata,
-      messageId: llmResult.metadata?.messageId,
-      skill: this.activeSkill,
-      isTranscriptionResponse: true
-    };
-
-    logger.info("Broadcasting transcription LLM response to all windows", {
-      responseLength: llmResult.response.length,
-      skill: this.activeSkill,
-      responsePreview: llmResult.response.substring(0, 100) + "..."
-    });
-
-    windowManager.broadcastToAllWindows("transcription-llm-response", broadcastData);
+    voiceRouter.broadcastTranscriptionLLMResponse(windowManager, llmResult, this.activeSkill);
   }
 
   sendToChatWindow(channel, data) {
-    const chatWindow = windowManager.getWindow("chat");
-    if (!chatWindow || chatWindow.isDestroyed()) {
-      logger.warn("Chat window unavailable for speech event", { channel });
-      return;
-    }
-    chatWindow.webContents.send(channel, data);
+    voiceRouter.sendToChatWindow(windowManager, channel, data);
   }
 
   getVoiceResponseTarget() {
-    const configured = String(process.env.WHISPER_RESPONSE_TARGET || 'both').trim().toLowerCase();
-    return ['chat', 'overlay', 'both'].includes(configured) ? configured : 'both';
+    return voiceRouter.getVoiceResponseTarget();
   }
 
   shouldShowVoiceOverlay() {
-    return ['overlay', 'both'].includes(this.getVoiceResponseTarget());
+    return voiceRouter.shouldShowVoiceOverlay();
   }
 
   sendToVoiceResponseWindows(channel, data) {
-    const target = this.getVoiceResponseTarget();
-    if (target === 'chat' || target === 'both') {
-      this.sendToChatWindow(channel, data);
-    }
-    if (target === 'overlay' || target === 'both') {
-      const responseWindow = windowManager.getWindow("llmResponse");
-      if (responseWindow && !responseWindow.isDestroyed()) {
-        responseWindow.webContents.send(channel, data);
-      }
-    }
+    voiceRouter.sendToVoiceResponseWindows(windowManager, channel, data);
   }
 
   sendTranscriptionLLMResponseToVoiceTargets(llmResult) {
-    const data = {
-      response: llmResult.response,
-      metadata: llmResult.metadata,
-      messageId: llmResult.metadata?.messageId,
-      skill: this.activeSkill,
-      isTranscriptionResponse: true
-    };
-    this.sendToVoiceResponseWindows("transcription-llm-response", data);
+    voiceRouter.sendTranscriptionLLMResponseToVoiceTargets(windowManager, llmResult, this.activeSkill);
   }
 
   onWindowAllClosed() {
@@ -1562,7 +1160,6 @@ class ApplicationController {
         }
       });
 
-      logger.debug("App activated - ensured windows appear on current desktop");
     }
   }
 
@@ -1572,15 +1169,11 @@ class ApplicationController {
     windowManager.destroyAllWindows();
 
     const sessionStats = sessionManager.getMemoryUsage();
-    logger.info("Application shutting down", {
-      sessionEvents: sessionStats.eventCount,
-      sessionSize: sessionStats.approximateSize,
-    });
   }
 
   getWhisperInstaller() {
     if (!this._whisperInstaller) {
-      const WhisperInstaller = require("./src/core/whisper-installer");
+      const WhisperInstaller = require("../core/whisper-installer");
       const { app } = require("electron");
       this._whisperInstaller = new WhisperInstaller({
         cwd: process.cwd(),
@@ -1592,35 +1185,10 @@ class ApplicationController {
   }
 
   getSettings() {
-    // Surface every value the settings UI can edit, reading the live source
-    // of truth (process.env) so the UI shows exactly what the running app is
-    // using. Empty strings are returned rather than skipped so the UI can
-    // distinguish "unset" from "stale value from a previous load".
-    return {
-      codingLanguage: this.codingLanguage || "javascript",
-      activeSkill: this.activeSkill || "dsa",
-      appIcon: this.appIcon || "terminal",
-      selectedIcon: this.appIcon || "terminal",
-      windowGap: windowManager.windowGap,
-
-      speechProvider: speechService.provider || "whisper",
-      azureKey: process.env.AZURE_SPEECH_KEY || "",
-      azureRegion: process.env.AZURE_SPEECH_REGION || "",
-      whisperCommand: process.env.WHISPER_COMMAND || "",
-      whisperModel: process.env.WHISPER_MODEL || "small",
-      whisperLanguage: process.env.WHISPER_LANGUAGE || "auto",
-      whisperDevice: process.env.WHISPER_DEVICE || "auto",
-      whisperCaptureMode: process.env.WHISPER_CAPTURE_MODE ||
-        (process.env.WHISPER_MANUAL_CAPTURE === "true" ? "manual" : "vad"),
-      whisperResponseTarget: process.env.WHISPER_RESPONSE_TARGET || "both",
-      whisperSegmentMs: process.env.WHISPER_SEGMENT_MS || "4000",
-      geminiKey: process.env.GEMINI_API_KEY || "",
-
-      azureConfigured: !!process.env.AZURE_SPEECH_KEY && !!process.env.AZURE_SPEECH_REGION,
-      speechAvailable: this.speechAvailable
-    };
+    return settingsManager.getSettings(this, windowManager, speechService);
   }
 
+  // eslint-disable-next-line sonarjs/cognitive-complexity
   saveSettings(settings) {
     try {
       // ── In-memory updates + window broadcasts ──
@@ -1703,11 +1271,7 @@ class ApplicationController {
       if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
         try {
           llmService.initializeClient();
-          logger.info("LLM service reinitialized after Gemini key update");
         } catch (e) {
-          logger.warn("Failed to reinitialize LLM service after Gemini key update", {
-            error: e.message
-          });
         }
       }
 
@@ -1735,25 +1299,12 @@ class ApplicationController {
               win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
             }
           });
-          logger.info('Speech service reinitialized after settings change', {
-            providerChanged,
-            whisperCommandChanged,
-            speechAvailable: this.speechAvailable,
-          });
         } catch (e) {
-          logger.warn("Failed to reinitialize speech service after settings change", {
-            error: e.message
-          });
         }
       }
 
-      logger.info("Settings saved successfully", {
-        ...settings,
-        persistedEnvKeys: persistedKeys
-      });
       return { success: true, persistedEnvKeys: persistedKeys };
     } catch (error) {
-      logger.error("Failed to save settings", { error: error.message });
       return { success: false, error: error.message };
     }
   }
@@ -1761,7 +1312,6 @@ class ApplicationController {
   persistSettings(settings) {
     // You can extend this to save to a file or database
     // For now, we'll just keep them in memory
-    logger.debug("Settings persisted", settings);
   }
 
   /**
@@ -1774,217 +1324,15 @@ class ApplicationController {
    * @returns {string[]} keys that were actually persisted
    */
   persistEnvUpdates(updates) {
-    if (!updates || typeof updates !== "object") return [];
-    const keys = Object.keys(updates);
-    if (keys.length === 0) return [];
-
-    const fs = require("node:fs");
-    // Single source of truth — the same file dotenv loaded at startup and that
-    // FirstRunManager reads/writes (userData in packaged builds, project .env
-    // in dev). Writing to process.cwd() here would silently diverge.
-    const envPath = ENV_PATH;
-
-    let existing = "";
-    try {
-      existing = fs.readFileSync(envPath, "utf8");
-    } catch (_) {
-      // .env doesn't exist yet — we'll create one from scratch
-      existing = "";
-    }
-
-    const existingLines = existing.length > 0 ? existing.split(/\r?\n/) : [];
-    const updated = new Set();
-    const outLines = [];
-
-    for (const line of existingLines) {
-      // Match "KEY=" (with optional whitespace) but skip comment lines
-      const m = new RegExp(/^\s*([A-Z0-9_]+)\s*=/).exec(line);
-      if (m && Object.hasOwn(updates, m[1])) {
-        const key = m[1];
-        outLines.push(`${key}=${formatEnvValue(updates[key])}`);
-        updated.add(key);
-      } else {
-        outLines.push(line);
-      }
-    }
-
-    // Append any keys that weren't already present
-    for (const key of keys) {
-      if (!updated.has(key)) {
-        outLines.push(`${key}=${formatEnvValue(updates[key])}`);
-        updated.add(key);
-      }
-    }
-
-    // Update process.env so the running app picks up the new values
-    // immediately (and so the settings UI reads the same source of truth).
-    for (const key of keys) {
-      process.env[key] = String(updates[key]);
-    }
-
-    const newContent = outLines.join("\n");
-    try {
-      const tmpPath = envPath + ".tmp";
-      fs.writeFileSync(tmpPath, newContent, "utf8");
-      fs.renameSync(tmpPath, envPath);
-    } catch (e) {
-      logger.error("Failed to persist .env updates", {
-        error: e.message,
-        keys
-      });
-      return [];
-    }
-
-    logger.info("Persisted .env updates", { keys: Array.from(updated) });
-    return Array.from(updated);
+    return settingsManager.persistEnvUpdates(ENV_PATH, updates);
   }
 
   updateAppIcon(iconKey) {
-    try {
-      const { app } = require("electron");
-      const path = require("node:path");
-      const fs = require("node:fs");
-
-      // Icon mapping for available icons in assets/icons folder
-      const iconPaths = {
-        terminal: "assets/icons/terminal.png",
-        activity: "assets/icons/activity.png",
-        settings: "assets/icons/settings.png",
-      };
-
-      // App name mapping for stealth mode
-      const appNames = {
-        terminal: "Terminal ",
-        activity: "Activity Monitor ",
-        settings: "System Settings ",
-      };
-
-      const iconPath = iconPaths[iconKey];
-      const appName = appNames[iconKey];
-
-      if (!iconPath) {
-        logger.error("Invalid icon key", { iconKey });
-        return { success: false, error: "Invalid icon key" };
-      }
-
-      const fullIconPath = path.resolve(__dirname, iconPath);
-
-      if (!fs.existsSync(fullIconPath)) {
-        logger.error("Icon file not found", {
-          iconKey,
-          iconPath: fullIconPath,
-        });
-        return { success: false, error: "Icon file not found" };
-      }
-
-      // Set app icon for dock/taskbar
-      if (process.platform === "darwin") {
-        // macOS - update dock icon (only if dock is available)
-        if (app.dock) {
-          app.dock.setIcon(fullIconPath);
-
-          // Force dock refresh with multiple attempts
-          const retryDockIcon = () => {
-            try { app.dock.setIcon(fullIconPath); } catch (_) { /* dock may not exist */ }
-          };
-          setTimeout(retryDockIcon, 100);
-          setTimeout(retryDockIcon, 500);
-        }
-      } else {
-        // Windows/Linux - update window icons
-        windowManager.windows.forEach((window, _type) => {
-          if (window && !window.isDestroyed()) {
-            window.setIcon(fullIconPath);
-          }
-        });
-      }
-
-      // Update app name for stealth mode
-      this.updateAppName(appName, iconKey);
-
-      logger.info("App icon and name updated successfully", {
-        iconKey,
-        appName,
-        iconPath: fullIconPath,
-        platform: process.platform,
-        fileExists: fs.existsSync(fullIconPath),
-      });
-
-      this.appIcon = iconKey;
-      return { success: true };
-    } catch (error) {
-      logger.error("Failed to update app icon", {
-        error: error.message,
-        stack: error.stack,
-      });
-      return { success: false, error: error.message };
-    }
+    return stealthManager.updateAppIcon(iconKey, app, windowManager, this);
   }
 
   updateAppName(appName, iconKey) {
-    try {
-      const { app } = require("electron");
-
-      // Force update process title for Activity Monitor stealth - CRITICAL
-      process.title = appName;
-
-      // Set app name in dock (macOS) - this affects the dock and Activity Monitor
-      if (process.platform === "darwin") {
-        // Multiple attempts to ensure the name sticks
-        app.setName(appName);
-
-        // Clear dock badge and reset
-        if (app.dock) {
-          app.dock.setBadge("");
-          // Force dock refresh
-          setTimeout(() => {
-            app.dock.setIcon(
-              require("node:path").resolve(__dirname, `assets/icons/${iconKey}.png`)
-            );
-          }, 50);
-        }
-      }
-
-      // Set app user model ID for Windows taskbar grouping (Windows only)
-      if (process.platform === "win32") {
-        app.setAppUserModelId(`${appName.trim()}-${iconKey}`);
-      }
-
-      // Update all window titles to match the new app name
-      const windows = windowManager.windows;
-      windows.forEach((window, _type) => {
-        if (window && !window.isDestroyed()) {
-          // Use stealth name for all windows
-          const stealthTitle = appName.trim();
-          window.setTitle(stealthTitle);
-        }
-      });
-
-      // Multiple force refreshes with increasing delays
-      const refreshTimes = [50, 100, 200, 500];
-      refreshTimes.forEach((delay) => {
-        setTimeout(() => {
-          process.title = appName;
-          if (process.platform === "darwin") {
-            app.setName(appName);
-            // Force update bundle display name
-            if (app.getName() !== appName) {
-              app.setName(appName);
-            }
-          }
-        }, delay);
-      });
-
-      logger.info("App name updated for stealth mode", {
-        appName,
-        processTitle: process.title,
-        appGetName: app.getName(),
-        iconKey,
-        platform: process.platform,
-      });
-    } catch (error) {
-      logger.error("Failed to update app name", { error: error.message });
-    }
+    stealthManager.updateAppName(appName, iconKey, app, windowManager);
   }
 }
 

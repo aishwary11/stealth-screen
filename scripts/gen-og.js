@@ -1,9 +1,10 @@
+/* eslint-disable no-console */
 // One-off generator: renders webapp/og-image.html to webapp/og-image.png at
 // 1200x630 using Electron's offscreen renderer. Run with:
 //   xvfb-run -a ./node_modules/.bin/electron scripts/gen-og.js
 const { app, BrowserWindow } = require('electron');
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 app.disableHardwareAcceleration();
 

@@ -5,8 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OpenCluely</title>
-    <script src="lib/markdown.js"></script>
-    <script src="lib/mathrender.js"></script>
+    <script src="src/renderer/shared/markdown.js"></script>
+    <script src="src/renderer/shared/mathrender.js"></script>
     <style>
         .text-white {
             color: white;
@@ -55,8 +55,9 @@
         .markdown-content h3 {
             margin-top: 1.2rem;
             margin-bottom: 0.8rem;
-            font-weight: bold;
-            color: white;
+            font-weight: 700;
+            color: #f0fdf4;
+            letter-spacing: -0.3px;
         }
 
         .markdown-content h1 {
@@ -85,26 +86,30 @@
         }
 
         .markdown-content li {
-            margin-bottom: 0.4rem;
-            color: white;
+            margin-bottom: 0.5rem;
+            color: rgba(255, 255, 255, 0.92);
             font-size: 0.875rem;
+            line-height: 1.6;
         }
 
         .markdown-content code {
-            background-color: rgba(0, 0, 0, 0.4);
-            padding: 0.2rem 0.4rem;
-            border-radius: 0.25rem;
-            font-family: 'Courier New', monospace;
-            color: #e5e7eb;
+            background: rgba(76, 175, 80, 0.12);
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            font-family: "JetBrains Mono", "Fira Code", 'Courier New', monospace;
+            color: #a5d6a7;
+            border: 1px solid rgba(76, 175, 80, 0.15);
+            font-size: 0.82em;
         }
 
         .markdown-content pre {
-            background-color: rgba(0, 0, 0, 0.4);
+            background: linear-gradient(135deg, rgba(13, 17, 23, 0.95) 0%, rgba(22, 27, 34, 0.95) 100%);
             padding: 1rem;
-            border-radius: 0.5rem;
+            border-radius: 8px;
             margin: 1rem 0;
             overflow-x: auto;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
         }
 
         .markdown-content pre code {
@@ -114,11 +119,14 @@
         }
 
         .markdown-content blockquote {
-            border-left: 4px solid #6b7280;
+            border-left: 3px solid rgba(76, 175, 80, 0.6);
             padding-left: 1rem;
             margin: 1rem 0;
             font-style: italic;
-            color: #d1d5db;
+            color: #a5d6a7;
+            background: rgba(76, 175, 80, 0.05);
+            padding: 0.5rem 1rem;
+            border-radius: 0 6px 6px 0;
         }
 
         .math {
@@ -182,10 +190,10 @@
 
         .full-content-inner {
             height: 100%;
-            background-color: rgba(255, 255, 255, 0.05);
-            backdrop-filter: blur(10px);
-            border-radius: 0.5rem;
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(20px);
+            border-radius: 0;
+            border: none;
             overflow-y: auto;
             overflow-x: auto;
             padding: 1rem;
@@ -260,8 +268,7 @@
             align-items: center;
             justify-content: center;
             height: 100vh;
-            background-color: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(8px);
+            background: radial-gradient(ellipse at center, rgba(76, 175, 80, 0.06) 0%, transparent 70%);
         }
 
         .loading-compact {
@@ -298,6 +305,8 @@
         .bouncing-dot:nth-child(3) {
             animation-delay: 0s;
         }
+
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
         @keyframes bounce {
 
@@ -416,11 +425,11 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 10px;
+            padding: 0 12px;
             box-sizing: border-box;
-            background: linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.04) 100%);
-            backdrop-filter: blur(10px);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
             z-index: 50;
             color: #e5e7eb;
             font-size: 12px;
@@ -536,7 +545,7 @@
         <!-- Loading State -->
         <div id="loading" class="loading">
             <div class="loading-compact">
-                <span class="text-gray-300 text-sm font-medium mr-2">Analyzing</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4CAF50" stroke-width="2" style="animation: spin 1.5s linear infinite; margin-right: 10px;"><path d="M12 2a4 4 0 0 1 4 4v1a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M16 11v1a4 4 0 0 1-8 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/><path d="M8 22h8"/></svg><span style="color: rgba(255,255,255,0.85); font-size: 13px; font-weight: 600; letter-spacing: 0.5px;">Analyzing</span>
                 <div class="dots-container">
                     <div class="bouncing-dot"></div>
                     <div class="bouncing-dot"></div>
@@ -639,8 +648,36 @@
                     showLoadingState();
                 });
 
+                // Streaming chunks: render text incrementally
+                let _streamBuf = "";
+                let _streamTimer = null;
+                let _streamActive = false;
+
+                window.electronAPI.onTranscriptionLlmResponseStart(function () {
+                    _streamBuf = "";
+                    _streamActive = true;
+                    showLoadingState();
+                });
+
+                window.electronAPI.onTranscriptionLlmResponseChunk(function (_, chunkData) {
+                    if (chunkData && chunkData.delta) {
+                        _streamBuf += chunkData.delta;
+                        if (!_streamTimer) {
+                            _streamTimer = setTimeout(() => {
+                                _streamTimer = null;
+                                if (_streamActive && _streamBuf) {
+                                    hideLoadingState();
+                                    displayResponse({ content: _streamBuf });
+                                }
+                            }, 80);
+                        }
+                    }
+                });
+
                 // Listen for LLM response
                 window.electronAPI.onDisplayLlmResponse(function () {
+                    _streamActive = false;
+                    if (_streamTimer) { clearTimeout(_streamTimer); _streamTimer = null; }
                     console.log('[LLM-RESPONSE] ===== display-llm-response received! =====');
                     console.log('[LLM-RESPONSE] arguments count:', arguments.length);
 

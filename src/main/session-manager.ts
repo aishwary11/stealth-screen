@@ -1,31 +1,109 @@
-const logger = require('../core/logger').createServiceLogger('SESSION');
-const config = require('../core/config');
-const { promptLoader } = require('../../prompt-loader');
+import * as config from '../core/config';
+import { promptLoader } from './prompt-loader';
+
+interface ConversationEvent {
+  id: string;
+  timestamp: string;
+  role: 'user' | 'model' | 'system';
+  content: string;
+  skill: string;
+  action: string | null;
+  category: string;
+  metadata: Record<string, unknown>;
+  contextSummary: string;
+  primaryContent?: string | null;
+  compressed?: boolean;
+}
+
+interface EventDetails {
+  role?: string;
+  content?: string;
+  skill?: string;
+  text?: string;
+  response?: string;
+  preview?: string;
+  responseLength?: number;
+  contentLength?: number;
+  textLength?: number;
+  previousSkill?: string;
+  newSkill?: string;
+  duration?: number;
+  size?: number;
+  processingTime?: number;
+  [key: string]: unknown;
+}
+
+interface HistoryEntry {
+  role: string;
+  content: string;
+  timestamp: string;
+  skill: string;
+  action: string | null;
+}
+
+interface SkillContext {
+  skillPrompt: string | null;
+  recentEvents: ConversationEvent[];
+  currentSkill: string;
+  programmingLanguage?: string | null;
+  requiresProgrammingLanguage: boolean;
+}
+
+interface OptimizedHistory {
+  recent: Array<{
+    timestamp: string;
+    action: string | null;
+    category: string;
+    summary: string;
+    metadata: Record<string, unknown>;
+  }>;
+  important: Array<{
+    timestamp: string;
+    category: string;
+    summary: string;
+    content: string | null;
+  }>;
+  summary: {
+    duration: { start: string; end: string; durationMs: number } | null;
+    activities: Record<string, number>;
+    focus: Array<{ skill: string; count: number }>;
+    eventCount: number;
+  };
+  totalEvents: number;
+}
+
+interface MemoryUsage {
+  eventCount: number;
+  approximateSize: string;
+  utilizationPercent: number;
+}
 
 class SessionManager {
+  private sessionMemory: ConversationEvent[];
+  private compressionEnabled: boolean;
+  private maxSize: number;
+  private compressionThreshold: number;
+  private currentSkill: string;
+  private isInitialized: boolean;
+
   constructor() {
     this.sessionMemory = [];
     this.compressionEnabled = true;
     this.maxSize = config.get('session.maxMemorySize');
     this.compressionThreshold = config.get('session.compressionThreshold');
-    this.currentSkill = 'dsa'; // Default skill is DSA
+    this.currentSkill = 'dsa';
     this.isInitialized = false;
-    
+
     this.initializeWithSkillPrompts();
   }
 
-  /**
-   * Initialize session memory with all available skill prompts
-   */
-  async initializeWithSkillPrompts() {
+  async initializeWithSkillPrompts(): Promise<void> {
     if (this.isInitialized) return;
-    
+
     try {
-      // Load prompts from the prompt loader
       promptLoader.loadPrompts();
       const availableSkills = promptLoader.getAvailableSkills();
-      
-      // Add initial system context for each skill
+
       for (const skill of availableSkills) {
         const skillPrompt = promptLoader.getSkillPrompt(skill);
         if (skillPrompt) {
@@ -42,27 +120,18 @@ class SessionManager {
           this.sessionMemory.push(event);
         }
       }
-      
+
       this.isInitialized = true;
-      logger.info('Session memory initialized with skill prompts', {
-        skillCount: availableSkills.length,
-        totalEvents: this.sessionMemory.length
-      });
-      
-    } catch (error) {
-      logger.error('Failed to initialize session memory with skill prompts', {
-        error: error.message
-      });
+
+    } catch {
+      // ignore initialization errors
     }
   }
 
-  /**
-   * Set the current active skill
-   */
-  setActiveSkill(skill) {
+  setActiveSkill(skill: string): void {
     const previousSkill = this.currentSkill;
     this.currentSkill = skill;
-    
+
     this.addConversationEvent({
       role: 'system',
       content: `Switched to ${skill} mode`,
@@ -72,17 +141,14 @@ class SessionManager {
         newSkill: skill
       }
     });
-    
-    logger.info('Active skill changed', { 
-      from: previousSkill, 
-      to: skill 
-    });
   }
 
-  /**
-   * Add a conversation event with proper role classification
-   */
-  addConversationEvent({ role, content, action = null, metadata = {} }) {
+  addConversationEvent({ role, content, action = null, metadata = {} }: {
+    role: 'user' | 'model' | 'system';
+    content: string;
+    action?: string | null;
+    metadata?: Record<string, unknown>;
+  }): string {
     const event = this.createConversationEvent({
       role,
       content,
@@ -90,25 +156,14 @@ class SessionManager {
       action: action || this.inferActionFromRole(role),
       metadata
     });
-    
+
     this.sessionMemory.push(event);
-    
-    logger.debug('Conversation event added', {
-      role,
-      action: event.action,
-      skill: this.currentSkill,
-      contentLength: content?.length || 0,
-      totalEvents: this.sessionMemory.length
-    });
 
     this.performMaintenanceIfNeeded();
     return event.id;
   }
 
-  /**
-   * Add user transcription or chat input
-   */
-  addUserInput(text, source = 'chat') {
+  addUserInput(text: string, source = 'chat'): string {
     return this.addConversationEvent({
       role: 'user',
       content: text,
@@ -120,10 +175,7 @@ class SessionManager {
     });
   }
 
-  /**
-   * Add LLM/model response
-   */
-  addModelResponse(text, metadata = {}) {
+  addModelResponse(text: string, metadata: Record<string, unknown> = {}): string {
     return this.addConversationEvent({
       role: 'model',
       content: text,
@@ -135,10 +187,7 @@ class SessionManager {
     });
   }
 
-  /**
-   * Add OCR extracted text
-   */
-  addOCREvent(extractedText, metadata = {}) {
+  addOCREvent(extractedText: string, metadata: Record<string, unknown> = {}): string {
     return this.addConversationEvent({
       role: 'user',
       content: extractedText,
@@ -151,14 +200,17 @@ class SessionManager {
     });
   }
 
-  /**
-   * Create a conversation event with consistent structure
-   */
-  createConversationEvent({ role, content, skill, action, metadata = {} }) {
+  createConversationEvent({ role, content, skill, action, metadata = {} }: {
+    role: string;
+    content: string;
+    skill?: string;
+    action: string | null;
+    metadata?: Record<string, unknown>;
+  }): ConversationEvent {
     return {
       id: this.generateEventId(),
       timestamp: new Date().toISOString(),
-      role: role, // 'user', 'model', or 'system'
+      role: role as 'user' | 'model' | 'system',
       content,
       skill: skill || this.currentSkill,
       action,
@@ -167,19 +219,16 @@ class SessionManager {
         ...metadata,
         contentLength: content?.length || 0
       },
-      contextSummary: this.generateContextSummary(action, { 
-        role, 
-        content, 
+      contextSummary: this.generateContextSummary(action, {
+        role,
+        content,
         skill: skill || this.currentSkill,
-        ...metadata 
+        ...metadata
       })
     };
   }
 
-  /**
-   * Infer action from role
-   */
-  inferActionFromRole(role) {
+  inferActionFromRole(role: string): string {
     switch (role) {
       case 'user': return 'user_message';
       case 'model': return 'model_response';
@@ -188,15 +237,11 @@ class SessionManager {
     }
   }
 
-  /**
-   * Get conversation history for LLM context
-   */
-  getConversationHistory(maxEntries = 20) {
-    // Get recent conversation events (excluding system initialization)
+  getConversationHistory(maxEntries = 20): HistoryEntry[] {
     const conversationEvents = this.sessionMemory
-      .filter(event => event.role !== 'system' || !event.metadata?.isInitialization)
+      .filter(event => event.role !== 'system' || !(event.metadata as Record<string, unknown>)?.isInitialization)
       .slice(-maxEntries);
-    
+
     return conversationEvents.map(event => ({
       role: event.role,
       content: event.content,
@@ -206,13 +251,9 @@ class SessionManager {
     }));
   }
 
-  /**
-   * Get the entire conversation history (excluding initialization system messages)
-   * This is useful when the model needs complete context for each new message.
-   */
-  getFullConversationHistory() {
+  getFullConversationHistory(): HistoryEntry[] {
     const conversationEvents = this.sessionMemory
-      .filter(event => event.role !== 'system' || !event.metadata?.isInitialization);
+      .filter(event => event.role !== 'system' || !(event.metadata as Record<string, unknown>)?.isInitialization);
 
     return conversationEvents.map(event => ({
       role: event.role,
@@ -223,33 +264,24 @@ class SessionManager {
     }));
   }
 
-  /**
-   * Get skill-specific context with optional programming language support
-   * @param {string|null} skillName - Target skill name (defaults to current skill)
-   * @param {string|null} programmingLanguage - Optional programming language for injection
-   */
-  getSkillContext(skillName = null, programmingLanguage = null) {
+  getSkillContext(skillName: string | null = null, programmingLanguage: string | null = null): SkillContext {
     const targetSkill = skillName || this.currentSkill;
-    
-    // Get skill prompt with programming language injection if provided
-    let skillPrompt = null;
+
+    let skillPrompt: string | null = null;
     if (programmingLanguage && promptLoader.requiresProgrammingLanguage(targetSkill)) {
-      // Use prompt loader to get language-enhanced prompt
       skillPrompt = promptLoader.getSkillPrompt(targetSkill, programmingLanguage);
     } else {
-      // Find skill prompt from session memory (fallback)
-      const skillPromptEvent = this.sessionMemory.find(event => 
-        event.action === 'skill_prompt_initialization' && 
+      const skillPromptEvent = this.sessionMemory.find(event =>
+        event.action === 'skill_prompt_initialization' &&
         event.skill === targetSkill
       );
       skillPrompt = skillPromptEvent?.content || null;
     }
-    
-    // Get recent events for this skill
+
     const skillEvents = this.sessionMemory
-      .filter(event => event.skill === targetSkill && !event.metadata?.isInitialization)
+      .filter(event => event.skill === targetSkill && !(event.metadata as Record<string, unknown>)?.isInitialization)
       .slice(-10);
-    
+
     return {
       skillPrompt,
       recentEvents: skillEvents,
@@ -259,39 +291,36 @@ class SessionManager {
     };
   }
 
-  addEvent(action, details = {}) {
+  addEvent(action: string, details: EventDetails = {}): string {
     const event = this.createEvent(action, details);
     this.sessionMemory.push(event);
-    
-    logger.debug('Session event added', {
-      action,
-      eventId: event.id,
-      totalEvents: this.sessionMemory.length
-    });
 
     this.performMaintenanceIfNeeded();
     return event.id;
   }
 
-  createEvent(action, details) {
+  createEvent(action: string, details: EventDetails): ConversationEvent {
     return {
       id: this.generateEventId(),
       timestamp: new Date().toISOString(),
+      role: 'system',
+      content: '',
+      skill: this.currentSkill,
       action,
       category: this.categorizeAction(action),
       primaryContent: this.extractPrimaryContent(action, details),
-      metadata: this.extractMetadata(action, details),
+      metadata: this.extractMetadata(action, details) || {},
       contextSummary: this.generateContextSummary(action, details)
     };
   }
 
-  generateEventId() {
+  generateEventId(): string {
     return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
   }
 
-  categorizeAction(action) {
+  categorizeAction(action: string | null): string {
     const actionLower = (action || '').toLowerCase();
-    
+
     if (actionLower.includes('screenshot') || actionLower.includes('ocr')) {
       return 'capture';
     }
@@ -304,11 +333,11 @@ class SessionManager {
     if (actionLower.includes('skill') || actionLower.includes('switch')) {
       return 'navigation';
     }
-    
+
     return 'system';
   }
 
-  extractPrimaryContent(action, details) {
+  extractPrimaryContent(action: string, details: EventDetails): string | null {
     if (details.text && typeof details.text === 'string') {
       return details.text.substring(0, 200);
     }
@@ -318,27 +347,27 @@ class SessionManager {
     if (details.preview && typeof details.preview === 'string') {
       return details.preview;
     }
-    
+
     return null;
   }
 
-  extractMetadata(action, details) {
-    const metadata = {};
-    
+  extractMetadata(action: string, details: EventDetails): Record<string, unknown> | null {
+    const metadata: Record<string, unknown> = {};
+
     const metadataFields = ['skill', 'duration', 'size', 'textLength', 'processingTime'];
     metadataFields.forEach(field => {
-      if (details[field] !== undefined) {
-        metadata[field] = details[field];
+      if ((details as Record<string, unknown>)[field] !== undefined) {
+        metadata[field] = (details as Record<string, unknown>)[field];
       }
     });
-    
+
     return Object.keys(metadata).length > 0 ? metadata : null;
   }
 
-  generateContextSummary(action, details) {
+  generateContextSummary(action: string | null, details: EventDetails): string {
     const role = details.role;
     const skill = details.skill || this.currentSkill;
-    
+
     switch (action) {
       case 'speech_transcription':
         return `User spoke: "${details.content?.substring(0, 50)}..." (${skill} mode)`;
@@ -366,7 +395,7 @@ class SessionManager {
     }
   }
 
-  performMaintenanceIfNeeded() {
+  performMaintenanceIfNeeded(): void {
     if (this.sessionMemory.length > this.maxSize) {
       this.performMaintenance();
     } else if (this.compressionEnabled && this.sessionMemory.length > this.compressionThreshold) {
@@ -374,34 +403,24 @@ class SessionManager {
     }
   }
 
-  performMaintenance() {
-    const beforeCount = this.sessionMemory.length;
-    
+  performMaintenance(): void {
     this.removeOldSystemEvents();
     this.consolidateSimilarEvents();
-    
-    const afterCount = this.sessionMemory.length;
-    
-    logger.info('Session memory maintenance completed', {
-      beforeCount,
-      afterCount,
-      eventsRemoved: beforeCount - afterCount
-    });
   }
 
-  removeOldSystemEvents() {
-    const cutoffTime = Date.now() - (24 * 60 * 60 * 1000); // 24 hours
-    
+  removeOldSystemEvents(): void {
+    const cutoffTime = Date.now() - (24 * 60 * 60 * 1000);
+
     this.sessionMemory = this.sessionMemory.filter(event => {
       const eventTime = new Date(event.timestamp).getTime();
       return event.category !== 'system' || eventTime > cutoffTime;
     });
   }
 
-  consolidateSimilarEvents() {
+  consolidateSimilarEvents(): void {
     const groups = this.groupSimilarEvents();
-    const consolidated = [];
-    
+    const consolidated: ConversationEvent[] = [];
+
     for (const group of groups) {
       if (group.length === 1) {
         consolidated.push(group[0]);
@@ -409,49 +428,49 @@ class SessionManager {
         consolidated.push(this.createConsolidatedEvent(group));
       }
     }
-    
+
     this.sessionMemory = consolidated;
   }
 
-  groupSimilarEvents() {
-    const groups = [];
-    const processed = new Set();
-    
+  groupSimilarEvents(): ConversationEvent[][] {
+    const groups: ConversationEvent[][] = [];
+    const processed = new Set<number>();
+
     for (let i = 0; i < this.sessionMemory.length; i++) {
       if (processed.has(i)) continue;
-      
+
       const group = [this.sessionMemory[i]];
       processed.add(i);
-      
+
       for (let j = i + 1; j < this.sessionMemory.length; j++) {
         if (processed.has(j)) continue;
-        
+
         if (this.areEventsSimilar(this.sessionMemory[i], this.sessionMemory[j])) {
           group.push(this.sessionMemory[j]);
           processed.add(j);
         }
       }
-      
+
       groups.push(group);
     }
-    
+
     return groups;
   }
 
-  areEventsSimilar(event1, event2) {
+  areEventsSimilar(event1: ConversationEvent, event2: ConversationEvent): boolean {
     const timeDiff = Math.abs(
       new Date(event1.timestamp).getTime() - new Date(event2.timestamp).getTime()
     );
-    
-    return event1.category === event2.category && 
-           event1.action === event2.action && 
-           timeDiff < 60000; // Within 1 minute
+
+    return event1.category === event2.category &&
+           event1.action === event2.action &&
+           timeDiff < 60000;
   }
 
-  createConsolidatedEvent(events) {
+  createConsolidatedEvent(events: ConversationEvent[]): ConversationEvent {
     const firstEvent = events[0];
     const lastEvent = events[events.length - 1];
-    
+
     return {
       ...firstEvent,
       id: this.generateEventId(),
@@ -468,12 +487,12 @@ class SessionManager {
     };
   }
 
-  compressOldEvents() {
-    const cutoffTime = Date.now() - (2 * 60 * 60 * 1000); // 2 hours
-    
+  compressOldEvents(): void {
+    const cutoffTime = Date.now() - (2 * 60 * 60 * 1000);
+
     this.sessionMemory = this.sessionMemory.map(event => {
       const eventTime = new Date(event.timestamp).getTime();
-      
+
       if (eventTime < cutoffTime && event.primaryContent && event.primaryContent.length > 100) {
         return {
           ...event,
@@ -481,16 +500,16 @@ class SessionManager {
           compressed: true
         };
       }
-      
+
       return event;
     });
   }
 
-  getOptimizedHistory() {
+  getOptimizedHistory(): OptimizedHistory {
     const recent = this.getRecentEvents(10);
     const important = this.getImportantEvents(5);
     const summary = this.generateSessionSummary();
-    
+
     return {
       recent,
       important,
@@ -527,7 +546,7 @@ class SessionManager {
     const categoryStats = this.getCategoryStatistics();
     const timeSpan = this.getSessionTimeSpan();
     const primaryActivities = this.getPrimaryActivities();
-    
+
     return {
       duration: timeSpan,
       activities: categoryStats,
@@ -536,23 +555,23 @@ class SessionManager {
     };
   }
 
-  getCategoryStatistics() {
-    const stats = {};
-    
+  getCategoryStatistics(): Record<string, number> {
+    const stats: Record<string, number> = {};
+
     this.sessionMemory.forEach(event => {
       stats[event.category] = (stats[event.category] || 0) + 1;
     });
-    
+
     return stats;
   }
 
-  getSessionTimeSpan() {
+  getSessionTimeSpan(): { start: string; end: string; durationMs: number } | null {
     if (this.sessionMemory.length === 0) return null;
-    
+
     const timestamps = this.sessionMemory.map(e => new Date(e.timestamp).getTime());
     const start = Math.min(...timestamps);
     const end = Math.max(...timestamps);
-    
+
     return {
       start: new Date(start).toISOString(),
       end: new Date(end).toISOString(),
@@ -560,35 +579,32 @@ class SessionManager {
     };
   }
 
-  getPrimaryActivities() {
-    const activities = {};
-    
+  getPrimaryActivities(): Array<{ skill: string; count: number }> {
+    const activities: Record<string, number> = {};
+
     this.sessionMemory.forEach(event => {
       if (event.metadata?.skill) {
-        activities[event.metadata.skill] = (activities[event.metadata.skill] || 0) + 1;
+        const skill = event.metadata.skill as string;
+        activities[skill] = (activities[skill] || 0) + 1;
       }
     });
-    
+
     return Object.entries(activities)
       .sort(([,a], [,b]) => b - a)
       .slice(0, 3)
       .map(([skill, count]) => ({ skill, count }));
   }
 
-  clear() {
-    const eventCount = this.sessionMemory.length;
+  clear(): void {
     this.sessionMemory = [];
     this.isInitialized = false;
-    
-    logger.info('Session memory cleared', { eventCount });
-    
-    // Reinitialize with skill prompts
+
     this.initializeWithSkillPrompts();
   }
 
-  getMemoryUsage() {
+  getMemoryUsage(): MemoryUsage {
     const totalSize = JSON.stringify(this.sessionMemory).length;
-    
+
     return {
       eventCount: this.sessionMemory.length,
       approximateSize: `${(totalSize / 1024).toFixed(2)} KB`,
@@ -597,4 +613,4 @@ class SessionManager {
   }
 }
 
-module.exports = new SessionManager();
+export default new SessionManager();

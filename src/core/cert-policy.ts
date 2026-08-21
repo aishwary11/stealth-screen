@@ -15,9 +15,9 @@
  */
 
 /** Success, and skip Certificate Transparency enforcement. */
-const CERT_OK_SKIP_CT = 0;
+export const CERT_OK_SKIP_CT = 0;
 /** Defer to Chromium's own chain verification. This is the safe default. */
-const CERT_USE_CHROMIUM = -3;
+export const CERT_USE_CHROMIUM = -3;
 
 /**
  * Hosts permitted to bypass verification, and only when Chromium has already
@@ -26,19 +26,23 @@ const CERT_USE_CHROMIUM = -3;
  * matching, so `evil-generativelanguage.googleapis.com.attacker.test` does
  * not qualify.
  */
-const BYPASS_HOSTS = Object.freeze(['generativelanguage.googleapis.com']);
+export const BYPASS_HOSTS: readonly string[] = Object.freeze(['generativelanguage.googleapis.com']);
+
+export interface CertVerifyRequest {
+  hostname?: string;
+  errorCode?: number;
+}
+
+export interface CertVerdict {
+  code: number;
+  bypassed: boolean;
+  hostname: string;
+}
 
 /**
  * Decide the verification code for a single certificate check.
- *
- * @param {{hostname?: string, errorCode?: number}} request
- *   The request object Electron passes to the verify proc. `errorCode` is 0
- *   when Chromium's own verification succeeded.
- * @returns {{code: number, bypassed: boolean, hostname: string}}
- *   `code` is what to hand to Electron's callback. `bypassed` is true only
- *   when validation was actually overridden, so callers can log it.
  */
-function decideCertificateVerdict(request) {
+export function decideCertificateVerdict(request: CertVerifyRequest): CertVerdict {
   const hostname = String(request?.hostname ?? '').toLowerCase();
   const chromiumAccepted = request?.errorCode === 0;
 
@@ -57,10 +61,3 @@ function decideCertificateVerdict(request) {
   // Everything else keeps Chromium's rejection.
   return { code: CERT_USE_CHROMIUM, bypassed: false, hostname };
 }
-
-module.exports = {
-  decideCertificateVerdict,
-  BYPASS_HOSTS,
-  CERT_OK_SKIP_CT,
-  CERT_USE_CHROMIUM
-};

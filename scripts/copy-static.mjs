@@ -4,7 +4,7 @@
  * tsc emits compiled JavaScript into out/ mirroring the source tree. The app
  * also needs its HTML, CSS, prompts, icons and the Whisper worker script, and
  * it needs them at the SAME relative positions -- that is what lets every
- * `<script src="./src/ui/main-window.js">` and every
+ * `<script src="src/renderer/main-window/index.js">` and every
  * `path.join(__dirname, 'prompts')` keep working with no rewriting.
  *
  * Zero dependencies: node:fs/promises does all of it.
@@ -24,7 +24,8 @@ const OUT = join(ROOT, 'out');
 const DIRECTORIES = [
   ['prompts', 'prompts'],
   ['assets', 'assets'],
-  ['src/styles', 'src/styles']
+  ['src/styles', 'src/styles'],
+  ['src/python', 'scripts']  // Python worker goes to out/scripts/
 ];
 
 /** Individual files, source -> destination relative to out/. */
@@ -33,8 +34,7 @@ const FILES = [
   ['index.html', 'index.html'],
   ['llm-response.html', 'llm-response.html'],
   ['onboarding.html', 'onboarding.html'],
-  ['settings.html', 'settings.html'],
-  ['scripts/whisper_worker.py', 'scripts/whisper_worker.py']
+  ['settings.html', 'settings.html']
 ];
 
 /**
@@ -50,7 +50,7 @@ const PRISM_DEST = 'vendor/prism';
 const PRISM_FILES = [
   ['node_modules/prismjs/prism.js', 'prism.js'],
   ['node_modules/prismjs/themes/prism-tomorrow.min.css', 'prism-tomorrow.min.css'],
-  ...['c', 'cpp', 'python', 'java', 'typescript', 'go'].map((lang) => [
+  ...['c', 'cpp', 'csharp', 'python', 'java', 'typescript', 'go', 'rust', 'ruby', 'php', 'swift', 'kotlin', 'scala', 'r', 'dart', 'sql', 'matlab', 'perl', 'lua'].map((lang) => [
     `node_modules/prismjs/components/prism-${lang}.min.js`,
     `prism-${lang}.min.js`
   ])

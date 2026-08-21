@@ -1,4 +1,4 @@
-/* eslint-disable no-undef */
+ 
 /**
  * Onboarding wizard controller.
  *
@@ -14,6 +14,14 @@
 
 (function () {
   'use strict';
+  /* eslint-disable sonarjs/no-duplicate-string */
+  // Duplicate-string constants
+  const STR_MODEL_DOWNLOAD = 'model-download';
+  const STR_WHISPER_INSTALL_BTN = '<i class="fas fa-download"></i> Install Whisper now';
+  const WHISPER_TITLE = "We will create a project-local venv and install openai-whisper";
+  const WHISPER_SMALL_MODEL = 'First transcription downloads the <code>small</code> model (~461 MB).';
+  /* eslint-enable sonarjs/no-duplicate-string */
+  const SEL_MODEL_CHOICES = '#modelDownloadChoices .choice-card';
 
   // ── DOM refs ──────────────────────────────────────────────────────
   const $ = (sel) => document.querySelector(sel);
@@ -87,7 +95,7 @@
     refreshStepper();
     backBtn.style.visibility = state.step === 0 ? 'hidden' : 'visible';
     // Reset next button state unless we're actively downloading a model
-    if (name !== 'model-download' || !state.modelDownloading) {
+    if (name !== STR_MODEL_DOWNLOAD || !state.modelDownloading) {
       nextBtn.disabled = false;
       nextBtn.classList.remove('success');
       nextBtn.classList.add('primary');
@@ -109,7 +117,7 @@
   function computeScreenOrder() {
     const out = ['welcome', 'apikey', 'speech'];
     if (state.speechProvider === 'whisper') out.push('whisper');
-    if (state.speechProvider === 'whisper') out.push('model-download');
+    if (state.speechProvider === 'whisper') out.push(STR_MODEL_DOWNLOAD);
     out.push('finish');
     return out;
   }
@@ -136,7 +144,7 @@
       case 'whisper':
         // Allow advancing whether whisper is detected OR user skipped
         return state.whisperDetected || state.skippingWhisper;
-      case 'model-download':
+      case STR_MODEL_DOWNLOAD:
         return !!state.modelDownloadChoice && !state.modelDownloading;
       case 'finish':
         return true;
@@ -294,7 +302,7 @@
         // Restore the button so the user can retry.
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = btn.dataset.originalHtml || '<i class="fas fa-download"></i> Install Whisper now';
+          btn.innerHTML = btn.dataset.originalHtml || STR_WHISPER_INSTALL_BTN;
         }
       }
     } catch (e) {
@@ -302,7 +310,7 @@
       appendLog(`\n! ${e.message || e}`);
       if (btn) {
         btn.disabled = false;
-        btn.innerHTML = btn.dataset.originalHtml || '<i class="fas fa-download"></i> Install Whisper now';
+        btn.innerHTML = btn.dataset.originalHtml || STR_WHISPER_INSTALL_BTN;
       }
     } finally {
       if (progressHandler && window.electronAPI.removeAllListeners) {
@@ -318,7 +326,7 @@
     whisperInitialized = true;
     const hints = {
       win32: {
-        title: "We'll create a project-local venv and install openai-whisper",
+        title: WHISPER_TITLE,
         steps: [
           'Python 3.10+ must be on PATH (download from python.org if missing).',
           'A new <code>.venv-whisper\\</code> folder will be created in the app directory.',
@@ -327,7 +335,7 @@
         ],
       },
       darwin: {
-        title: "We'll create a project-local venv and install openai-whisper",
+        title: WHISPER_TITLE,
         steps: [
           'Uses your existing Python 3 (install via Homebrew if missing).',
           'A new <code>.venv-whisper/</code> folder is created in the app data directory.',
@@ -336,7 +344,7 @@
         ],
       },
       other: {
-        title: "We'll create a project-local venv and install openai-whisper",
+        title: WHISPER_TITLE,
         steps: [
           'Uses your system Python 3 (needs <code>python3-venv</code> on Debian/Ubuntu).',
           'A new <code>.venv-whisper/</code> folder is created in the app data directory.',
@@ -358,7 +366,6 @@
 
   // ── Wire up: Model Download screen ───────────────────────────────
   const modelDownloadLog = $('#modelDownloadLog');
-  const _modelDownloadChoices = $('#modelDownloadChoices');
 
   function appendModelLog(line) {
     modelDownloadLog.textContent += (modelDownloadLog.textContent ? '\n' : '') + line;
@@ -371,11 +378,11 @@
       modelDownloadInitialized = true;
 
       // Set up choice card click handlers once
-      $$('#modelDownloadChoices .choice-card').forEach((card) => {
+      $$(SEL_MODEL_CHOICES).forEach((card) => {
         card.addEventListener('click', () => {
           const value = card.dataset.value;
           state.modelDownloadChoice = value;
-          $$('#modelDownloadChoices .choice-card').forEach((c) => c.classList.remove('selected'));
+          $$(SEL_MODEL_CHOICES).forEach((c) => c.classList.remove('selected'));
           card.classList.add('selected');
 
           if (value === 'now') {
@@ -389,7 +396,7 @@
     }
 
     // Restore selection state when navigating back
-    $$('#modelDownloadChoices .choice-card').forEach((card) => {
+    $$(SEL_MODEL_CHOICES).forEach((card) => {
       card.classList.toggle('selected', card.dataset.value === state.modelDownloadChoice);
     });
 
@@ -501,6 +508,7 @@
   }
 
   // ── Wire up: nav buttons ──────────────────────────────────────────
+  /* eslint-disable sonarjs/cognitive-complexity */
   nextBtn.addEventListener('click', async () => {
     const name = currentScreenName();
     if (!canAdvance()) {
@@ -540,22 +548,18 @@
     }
 
     // Whisper screen "Continue" — if user wants to skip install, mark and proceed
-    if (name === 'whisper') {
-      // Persist whatever whisper command we found (could be empty if skipped)
-      if (window.electronAPI && state.whisperCmd) {
-        try {
-          await window.electronAPI.saveSettings({ whisperCommand: quoteCommandIfNeeded(state.whisperCmd) });
-        } catch (_) { /* ignore */ }
-      }
+    // Persist whatever whisper command we found (could be empty if skipped)
+    if (name === 'whisper' && window.electronAPI && state.whisperCmd) {
+      try {
+        await window.electronAPI.saveSettings({ whisperCommand: quoteCommandIfNeeded(state.whisperCmd) });
+      } catch (_) { /* ignore */ }
     }
 
     // Model download screen: persist choice
-    if (name === 'model-download') {
-      if (window.electronAPI && state.modelDownloadChoice) {
-        try {
-          await window.electronAPI.saveSettings({ whisperModelDownload: state.modelDownloadChoice });
-        } catch (_) { /* ignore */ }
-      }
+    if (name === STR_MODEL_DOWNLOAD && window.electronAPI && state.modelDownloadChoice) {
+      try {
+        await window.electronAPI.saveSettings({ whisperModelDownload: state.modelDownloadChoice });
+      } catch (_) { /* ignore */ }
     }
 
     // Finish: close onboarding
@@ -580,12 +584,13 @@
     state.step = orderScreenToStep(nextName);
     showScreen(nextName);
     if (nextName === 'whisper') enterWhisperScreen();
-    if (nextName === 'model-download') enterModelDownloadScreen();
+    if (nextName === STR_MODEL_DOWNLOAD) enterModelDownloadScreen();
     if (nextName === 'finish') populateSummary();
 
     // Re-render stepper with new total
     refreshStepper();
   });
+  /* eslint-enable sonarjs/cognitive-complexity */
 
   backBtn.addEventListener('click', () => {
     const name = currentScreenName();
@@ -631,7 +636,7 @@
     btn.type = 'button';
     btn.className = 'btn primary';
     btn.style.marginTop = '12px';
-    btn.innerHTML = '<i class="fas fa-download"></i> Install Whisper now';
+    btn.innerHTML = STR_WHISPER_INSTALL_BTN;
     btn.addEventListener('click', runWhisperInstall);
     document.querySelector('[data-screen="whisper"]').appendChild(btn);
   }

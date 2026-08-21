@@ -1,19 +1,119 @@
-const fs = require('node:fs');
-const path = require('node:path');
+/* eslint-disable no-console */
+// eslint-disable-next-line sonarjs/no-duplicate-string
+const SKILL_DATA_SCIENCE = 'data-science';
+// eslint-disable-next-line sonarjs/no-duplicate-string
+const SKILL_SYSTEM_DESIGN = 'system-design';
+const SKILL_PROGRAMMING = 'programming';
+const SKILL_DEVOPS = 'devops';
+const SKILL_BEHAVIORAL = 'behavioral';
+const SKILL_SALES = 'sales';
+const SKILL_PRESENTATION = 'presentation';
 
-const PROGRAMMING_LANGUAGE_META = Object.freeze({
+import fs from 'node:fs';
+import path from 'node:path';
+
+interface ProgrammingLanguageMeta {
+  label: string;
+  fenceTag: string;
+}
+
+interface LanguageMetaResult {
+  key: string;
+  label: string;
+  fenceTag: string;
+}
+
+interface GeminiRequestConfig {
+  model: string;
+  contents: Array<{ role: string; parts: Array<{ text: string }> }>;
+  systemInstruction: { parts: Array<{ text: string }> } | null;
+  generationConfig: {
+    temperature: number;
+    maxOutputTokens: number;
+  };
+  isUsingModelMemory?: boolean;
+  skillUsed?: string;
+  programmingLanguage?: string | null;
+}
+
+interface RequestComponents {
+  skillName: string;
+  userMessage: string;
+  skillPrompt: string | null;
+  shouldUseModelMemory: boolean;
+  isFirstTime: boolean;
+  modelMemory: string | null;
+  messageContent: string;
+  programmingLanguage?: string | null;
+  requiresProgrammingLanguage: boolean;
+}
+
+interface MemoryEntry {
+  timestamp: string;
+  skillUsed: string;
+  promptSentAsMemory: boolean;
+  userMessage: string;
+  aiResponse: string | null;
+  action: string;
+  programmingLanguage?: string | null;
+}
+
+interface StoredMemoryEvent {
+  skillUsed: string;
+  promptSentAsMemory: boolean;
+  [key: string]: unknown;
+}
+
+interface ProcessResult {
+  requestReady: boolean;
+  geminiRequest?: GeminiRequestConfig;
+  components?: RequestComponents;
+  needsMemoryUpdate?: boolean;
+  programmingLanguage?: string | null;
+  error?: string;
+}
+
+interface SessionStats {
+  totalPrompts: number;
+  skillsUsedInSession: number;
+  availableSkills: string[];
+  skillsUsed: string[];
+  skillsRequiringProgrammingLanguage: string[];
+}
+
+const PROGRAMMING_LANGUAGE_META: Record<string, ProgrammingLanguageMeta> = Object.freeze({
   cpp: { label: 'C++', fenceTag: 'cpp' },
   c: { label: 'C', fenceTag: 'c' },
+  csharp: { label: 'C#', fenceTag: 'csharp' },
+  'c#': { label: 'C#', fenceTag: 'csharp' },
+  dotnet: { label: 'C#', fenceTag: 'csharp' },
   python: { label: 'Python', fenceTag: 'python' },
+  py: { label: 'Python', fenceTag: 'python' },
   java: { label: 'Java', fenceTag: 'java' },
   javascript: { label: 'JavaScript', fenceTag: 'javascript' },
   js: { label: 'JavaScript', fenceTag: 'javascript' },
   typescript: { label: 'TypeScript', fenceTag: 'typescript' },
   ts: { label: 'TypeScript', fenceTag: 'typescript' },
-  go: { label: 'Go', fenceTag: 'go' }
+  go: { label: 'Go', fenceTag: 'go' },
+  golang: { label: 'Go', fenceTag: 'go' },
+  rust: { label: 'Rust', fenceTag: 'rust' },
+  rs: { label: 'Rust', fenceTag: 'rust' },
+  ruby: { label: 'Ruby', fenceTag: 'ruby' },
+  rb: { label: 'Ruby', fenceTag: 'ruby' },
+  php: { label: 'PHP', fenceTag: 'php' },
+  swift: { label: 'Swift', fenceTag: 'swift' },
+  kotlin: { label: 'Kotlin', fenceTag: 'kotlin' },
+  kt: { label: 'Kotlin', fenceTag: 'kotlin' },
+  scala: { label: 'Scala', fenceTag: 'scala' },
+  r: { label: 'R', fenceTag: 'r' },
+  dart: { label: 'Dart', fenceTag: 'dart' },
+  sql: { label: 'SQL', fenceTag: 'sql' },
+  matlab: { label: 'MATLAB', fenceTag: 'matlab' },
+  perl: { label: 'Perl', fenceTag: 'perl' },
+  lua: { label: 'Lua', fenceTag: 'lua' }
 });
 
-const normalizeProgrammingLanguage = (programmingLanguage = '') => {
+const normalizeProgrammingLanguage = (programmingLanguage = ''): string | null => {
   const rawValue = String(programmingLanguage || '').trim();
   if (!rawValue) {
     return null;
@@ -24,17 +124,27 @@ const normalizeProgrammingLanguage = (programmingLanguage = '') => {
     return normalized;
   }
 
-  const aliases = {
+  const aliases: Record<string, string> = {
     nodejs: 'javascript',
     node: 'javascript',
     tscript: 'typescript',
-    'type-script': 'typescript'
+    'type-script': 'typescript',
+    '.net': 'csharp',
+    'c-sharp': 'csharp',
+    dotnet: 'csharp',
+    golang: 'go',
+    rubyrails: 'ruby',
+    rails: 'ruby',
+    'objective-c': 'cpp',
+    objc: 'cpp',
+    tsx: 'typescript',
+    jsx: 'javascript'
   };
 
   return aliases[normalized] || normalized;
 };
 
-const getProgrammingLanguageMeta = (programmingLanguage = '') => {
+const getProgrammingLanguageMeta = (programmingLanguage = ''): LanguageMetaResult => {
   const normalized = normalizeProgrammingLanguage(programmingLanguage);
 
   if (!normalized) {
@@ -54,25 +164,24 @@ const getProgrammingLanguageMeta = (programmingLanguage = '') => {
 };
 
 class PromptLoader {
-  constructor () {
+  private prompts: Map<string, string>;
+  private promptsLoaded: boolean;
+  private skillPromptSent: Set<string>;
+  private skillsRequiringProgrammingLanguage: string[];
+
+  constructor() {
     this.prompts = new Map();
     this.promptsLoaded = false;
     this.skillPromptSent = new Set();
-    // Focus only on DSA
     this.skillsRequiringProgrammingLanguage = ['dsa'];
   }
 
-  /**
-   * Load all skill prompts from the prompts directory
-   */
-  loadPrompts() {
+  loadPrompts(): void {
     if (this.promptsLoaded) {
       return;
     }
 
-    // In packaged builds asar-unpacked files are still reachable through
-    // their original path thanks to Electron's fs patching.
-    const promptsDir = path.join(__dirname, 'prompts');
+    const promptsDir = path.join(__dirname, '../../prompts');
 
     try {
       const files = fs.readdirSync(promptsDir);
@@ -80,7 +189,7 @@ class PromptLoader {
       for (const file of files) {
         if (file.endsWith('.md')) {
           const skillName = path.basename(file, '.md');
-          if (skillName !== 'dsa') continue; // only keep DSA
+          if (skillName !== 'dsa') continue;
           const filePath = path.join(promptsDir, file);
           const promptContent = fs.readFileSync(filePath, 'utf8');
 
@@ -92,29 +201,22 @@ class PromptLoader {
 
     } catch (error) {
       console.error('Error loading skill prompts:', error);
-      throw new Error(`Failed to load skill prompts: ${error.message}`);
+      throw new Error(`Failed to load skill prompts: ${(error as Error).message}`);
     }
   }
 
-  /**
-   * Get the system prompt for a specific skill with optional programming language injection
-   * @param {string} skillName - The name of the skill
-   * @param {string|null} programmingLanguage - Optional programming language to inject
-   * @returns {string|null} The system prompt content or null if not found
-   */
-  getSkillPrompt(skillName, programmingLanguage = null) {
+  getSkillPrompt(skillName: string, programmingLanguage: string | null = null): string | null {
     if (!this.promptsLoaded) {
       this.loadPrompts();
     }
 
     const normalizedSkillName = this.normalizeSkillName(skillName);
-    let promptContent = this.prompts.get(normalizedSkillName);
+    let promptContent = this.prompts.get(normalizedSkillName) || null;
 
     if (!promptContent) {
       return null;
     }
 
-    // Inject programming language if provided and skill requires it
     if (programmingLanguage && this.skillsRequiringProgrammingLanguage.includes(normalizedSkillName)) {
       promptContent = this.injectProgrammingLanguage(promptContent, programmingLanguage, normalizedSkillName);
     }
@@ -122,14 +224,7 @@ class PromptLoader {
     return promptContent;
   }
 
-  /**
-   * Inject programming language context into skill prompts
-   * @param {string} promptContent - Original prompt content
-   * @param {string} programmingLanguage - Programming language to inject
-   * @param {string} skillName - Normalized skill name
-   * @returns {string} Modified prompt with programming language context
-   */
-  injectProgrammingLanguage(promptContent, programmingLanguage, skillName) {
+  injectProgrammingLanguage(promptContent: string, programmingLanguage: string, skillName: string): string {
     const normalizedLanguage = normalizeProgrammingLanguage(programmingLanguage);
     const languageMeta = getProgrammingLanguageMeta(normalizedLanguage || programmingLanguage);
     const norm = normalizedLanguage || (String(programmingLanguage || '').toLowerCase() || '');
@@ -175,30 +270,17 @@ STRICT REQUIREMENTS:
     return promptContent + languageInjection;
   }
 
-  /**
-   * Check if stored memory is empty (first time interaction)
-   * @param {Array} storedMemory - Current stored memory from your system
-   * @returns {boolean} True if memory is empty
-   */
-  isFirstTimeInteraction(storedMemory) {
+  isFirstTimeInteraction(storedMemory: StoredMemoryEvent[]): boolean {
     return !storedMemory || storedMemory.length === 0;
   }
 
-  /**
-   * Check if skill prompt should be sent as model memory
-   * @param {string} skillName - The name of the skill
-   * @param {Array} storedMemory - Current stored memory
-   * @returns {boolean} True if skill prompt should be sent as model memory
-   */
-  shouldSendAsModelMemory(skillName, storedMemory) {
+  shouldSendAsModelMemory(skillName: string, storedMemory: StoredMemoryEvent[]): boolean {
     const normalizedSkillName = this.normalizeSkillName(skillName);
 
-    // If stored memory is empty, this is the first time - send as model memory
     if (this.isFirstTimeInteraction(storedMemory)) {
       return true;
     }
 
-    // Check if we've already sent this skill's prompt as model memory
     const hasSkillInMemory = storedMemory.some(event =>
       event.skillUsed === normalizedSkillName && event.promptSentAsMemory === true
     );
@@ -210,20 +292,17 @@ STRICT REQUIREMENTS:
     return false;
   }
 
-  /**
-   * Prepare Gemini API request with model memory or regular message
-   * @param {string} skillName - The active skill
-   * @param {string} userMessage - The user's message/query
-   * @param {Array} storedMemory - Current stored memory
-   * @param {string|null} programmingLanguage - Optional programming language
-   * @returns {Object} Gemini API request configuration
-   */
-  prepareGeminiRequest(skillName, userMessage, storedMemory, programmingLanguage = null) {
+  prepareGeminiRequest(
+    skillName: string,
+    userMessage: string,
+    storedMemory: StoredMemoryEvent[],
+    programmingLanguage: string | null = null
+  ): GeminiRequestConfig {
     const normalizedSkillName = this.normalizeSkillName(skillName);
     const skillPrompt = this.getSkillPrompt(normalizedSkillName, programmingLanguage);
 
-    const requestConfig = {
-      model: 'gemini-pro', // or your preferred Gemini model
+    const requestConfig: GeminiRequestConfig = {
+      model: 'gemini-pro',
       contents: [],
       systemInstruction: null,
       generationConfig: {
@@ -232,21 +311,17 @@ STRICT REQUIREMENTS:
       }
     };
 
-    // If stored memory is empty or skill prompt not sent, use model memory
     if (this.shouldSendAsModelMemory(skillName, storedMemory)) {
       if (skillPrompt) {
-        // Send skill prompt as system instruction (model memory)
         requestConfig.systemInstruction = {
           parts: [{ text: skillPrompt }]
         };
 
-        // Add user message as regular content
         requestConfig.contents.push({
           role: 'user',
           parts: [{ text: userMessage }]
         });
 
-        // Mark that we're sending this as model memory
         this.skillPromptSent.add(normalizedSkillName);
 
         return {
@@ -260,7 +335,6 @@ STRICT REQUIREMENTS:
       }
     }
 
-    // Regular message (stored memory not empty, prompt already sent)
     requestConfig.contents.push({
       role: 'user',
       parts: [{ text: userMessage }]
@@ -274,15 +348,12 @@ STRICT REQUIREMENTS:
     };
   }
 
-  /**
-   * Alternative method: Get separate components for manual API construction
-   * @param {string} skillName - The active skill
-   * @param {string} userMessage - The user's message/query
-   * @param {Array} storedMemory - Current stored memory
-   * @param {string|null} programmingLanguage - Optional programming language
-   * @returns {Object} Separated components for manual request building
-   */
-  getRequestComponents(skillName, userMessage, storedMemory, programmingLanguage = null) {
+  getRequestComponents(
+    skillName: string,
+    userMessage: string,
+    storedMemory: StoredMemoryEvent[],
+    programmingLanguage: string | null = null
+  ): RequestComponents {
     const normalizedSkillName = this.normalizeSkillName(skillName);
     const shouldUseModelMemory = this.shouldSendAsModelMemory(skillName, storedMemory);
     const skillPrompt = this.getSkillPrompt(normalizedSkillName, programmingLanguage);
@@ -300,26 +371,23 @@ STRICT REQUIREMENTS:
     };
   }
 
-  /**
-   * Update stored memory after successful API call
-   * @param {Array} storedMemory - Current stored memory array
-   * @param {string} skillName - The skill that was used
-   * @param {boolean} wasModelMemoryUsed - Whether model memory was used
-   * @param {string} userMessage - The user message
-   * @param {string} aiResponse - The AI response
-   * @param {string|null} programmingLanguage - Programming language used
-   * @returns {Array} Updated stored memory
-   */
-  updateStoredMemory(storedMemory, skillName, wasModelMemoryUsed, userMessage, aiResponse, programmingLanguage = null) {
+  updateStoredMemory(
+    storedMemory: StoredMemoryEvent[],
+    skillName: string,
+    wasModelMemoryUsed: boolean,
+    userMessage: string,
+    aiResponse: string,
+    programmingLanguage: string | null = null
+  ): MemoryEntry[] {
     const normalizedSkillName = this.normalizeSkillName(skillName);
-    const updatedMemory = [...(storedMemory || [])];
+    const updatedMemory = [...(storedMemory || [])] as unknown as MemoryEntry[];
 
-    const memoryEntry = {
+    const memoryEntry: MemoryEntry = {
       timestamp: new Date().toISOString(),
       skillUsed: normalizedSkillName,
       promptSentAsMemory: wasModelMemoryUsed,
       userMessage,
-      aiResponse: aiResponse ? aiResponse.substring(0, 200) + '...' : null, // Truncated for storage
+      aiResponse: aiResponse ? aiResponse.substring(0, 200) + '...' : null,
       action: wasModelMemoryUsed ? 'MODEL_MEMORY_SENT' : 'REGULAR_MESSAGE',
       programmingLanguage: programmingLanguage || null
     };
@@ -329,20 +397,14 @@ STRICT REQUIREMENTS:
     return updatedMemory;
   }
 
-  /**
-   * Example usage method showing complete flow
-   * @param {string} skillName - The active skill
-   * @param {string} userMessage - User's message
-   * @param {Array} storedMemory - Current stored memory
-   * @param {string|null} programmingLanguage - Optional programming language
-   * @returns {Object} Complete flow result
-   */
-  async processUserRequest(skillName, userMessage, storedMemory, programmingLanguage = null) {
+  async processUserRequest(
+    skillName: string,
+    userMessage: string,
+    storedMemory: StoredMemoryEvent[],
+    programmingLanguage: string | null = null
+  ): Promise<ProcessResult> {
     try {
-      // Get request components
       const components = this.getRequestComponents(skillName, userMessage, storedMemory, programmingLanguage);
-
-      // Prepare the actual API request
       const geminiRequest = this.prepareGeminiRequest(skillName, userMessage, storedMemory, programmingLanguage);
 
       return {
@@ -357,68 +419,52 @@ STRICT REQUIREMENTS:
       console.error('Error processing user request:', error);
       return {
         requestReady: false,
-        error: error.message,
+        error: (error as Error).message,
         programmingLanguage
       };
     }
   }
 
-  /**
-   * Check if a skill requires programming language context
-   * @param {string} skillName - The skill name to check
-   * @returns {boolean} True if skill requires programming language
-   */
-  requiresProgrammingLanguage(skillName) {
+  requiresProgrammingLanguage(skillName: string): boolean {
     const normalizedSkillName = this.normalizeSkillName(skillName);
     return this.skillsRequiringProgrammingLanguage.includes(normalizedSkillName);
   }
 
-  /**
-   * Get list of skills that require programming language context
-   * @returns {Array<string>} Array of skill names that require programming language
-   */
-  getSkillsRequiringProgrammingLanguage() {
+  getSkillsRequiringProgrammingLanguage(): string[] {
     return [...this.skillsRequiringProgrammingLanguage];
   }
 
-  /**
-   * Normalize skill names to match file names
-   * @param {string} skillName - Raw skill name
-   * @returns {string} Normalized skill name
-   */
-  normalizeSkillName(skillName) {
+  normalizeSkillName(skillName: string): string {
     if (!skillName) return 'general';
 
-    // Convert to lowercase and handle common variations
     const normalized = skillName.toLowerCase().trim();
 
-    // Map common variations to standard names
-    const skillMap = {
+    const skillMap: Record<string, string> = {
       'dsa': 'dsa',
       'data-structures': 'dsa',
       'algorithms': 'dsa',
       'data-structures-algorithms': 'dsa',
-      'behavioral': 'behavioral',
+      [SKILL_BEHAVIORAL]: SKILL_BEHAVIORAL,
       'behavioral-interview': 'behavioral',
       'behavior': 'behavioral',
-      'sales': 'sales',
+      [SKILL_SALES]: SKILL_SALES,
       'selling': 'sales',
       'business-development': 'sales',
-      'presentation': 'presentation',
+      [SKILL_PRESENTATION]: SKILL_PRESENTATION,
       'presentations': 'presentation',
       'public-speaking': 'presentation',
-      'data-science': 'data-science',
+      [SKILL_DATA_SCIENCE]: SKILL_DATA_SCIENCE,
       'datascience': 'data-science',
       'machine-learning': 'data-science',
       'ml': 'data-science',
-      'programming': 'programming',
+      [SKILL_PROGRAMMING]: SKILL_PROGRAMMING,
       'coding': 'programming',
       'software-development': 'programming',
       'development': 'programming',
-      'devops': 'devops',
+      [SKILL_DEVOPS]: SKILL_DEVOPS,
       'dev-ops': 'devops',
       'infrastructure': 'devops',
-      'system-design': 'system-design',
+      [SKILL_SYSTEM_DESIGN]: SKILL_SYSTEM_DESIGN,
       'systems-design': 'system-design',
       'architecture': 'system-design',
       'distributed-systems': 'system-design',
@@ -430,49 +476,36 @@ STRICT REQUIREMENTS:
     return skillMap[normalized] || normalized;
   }
 
-  /**
-   * Get list of available skills
-   * @returns {Array<string>} Array of available skill names
-   */
-  getAvailableSkills() {
+  getAvailableSkills(): string[] {
     if (!this.promptsLoaded) {
       this.loadPrompts();
     }
     return ['dsa'];
   }
 
-  /**
-   * Reset the prompt sent tracking and clear stored memory
-   */
-  resetSession() {
+  resetSession(): void {
     this.skillPromptSent.clear();
   }
 
-  /**
-   * Get current session statistics
-   * @returns {Object} Statistics about current session
-   */
-  getSessionStats() {
+  getSessionStats(): SessionStats {
     if (!this.promptsLoaded) {
       this.loadPrompts();
     }
 
-    const stats = {
+    return {
       totalPrompts: this.prompts.size,
       skillsUsedInSession: this.skillPromptSent.size,
       availableSkills: this.getAvailableSkills(),
       skillsUsed: Array.from(this.skillPromptSent),
       skillsRequiringProgrammingLanguage: this.skillsRequiringProgrammingLanguage
     };
-
-    return stats;
   }
 }
 
 // Export singleton instance
 const promptLoader = new PromptLoader();
 
-module.exports = {
+export {
   PromptLoader,
   promptLoader,
   PROGRAMMING_LANGUAGE_META,

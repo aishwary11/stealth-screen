@@ -1,7 +1,5 @@
+/* eslint-disable no-console */
 document.addEventListener('DOMContentLoaded', () => {
-    const logger = {
-        info: (...args) => console.log('[SettingsWindowUI]', ...args)
-    };
 
     // Get DOM elements
     const closeButton = document.getElementById('closeButton');
@@ -261,7 +259,6 @@ document.addEventListener('DOMContentLoaded', () => {
             img.src = icon.src;
             img.alt = icon.name;
             img.onload = () => {
-                logger.info('Icon loaded successfully:', icon.src);
             };
             img.onerror = () => {
                 console.error('Failed to load icon:', icon.src);
@@ -284,7 +281,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 };
 
                 img.onload = () => {
-                    logger.info('Icon loaded with alternative path:', img.src);
                 };
 
                 img.onerror = tryNextPath;

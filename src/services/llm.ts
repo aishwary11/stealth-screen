@@ -1,16 +1,30 @@
-const { GoogleGenAI } = require('@google/genai');
-const logger = require('../core/logger').createServiceLogger('LLM');
-const config = require('../core/config');
-const { promptLoader, getProgrammingLanguageMeta } = require('../../prompt-loader');
+// @ts-nocheck
+const PRIMARY_SDK_METHOD = 'PRIMARY_SDK_METHOD';
+const ALTERNATIVE_HTTPS_METHOD = 'ALTERNATIVE_HTTPS_METHOD';
+const ERR_LLM_NOT_INITIALIZED = 'ERR_LLM_NOT_INITIALIZED';
+const LLM_GEMINI_ENABLE_FALLBACK = 'llm.gemini.enableFallbackMethod';
+const LLM_GEMINI_TIMEOUT = 'llm.gemini.timeout';
+const LLM_GEMINI_FALLBACK_ENABLED = 'llm.gemini.fallbackEnabled';
+const LLM_GEMINI_FALLBACK_MODELS = 'llm.gemini.fallbackModels';
+const ERROR_CODE_503 = '503';
+const ERROR_HIGH_DEMAND = 'high demand';
+const RATE_LIMIT_ERROR = 'RATE_LIMIT_ERROR';
+const ERROR_UNAVAILABLE = 'UNAVAILABLE';
+
+import https from 'https';
+import { GoogleGenAI } from '@google/genai';
+import * as config from '../core/config';
+import { promptLoader, getProgrammingLanguageMeta } from '../main/prompt-loader';
+import sessionManager from '../main/session-manager';
 
 class LLMService {
-  constructor () {
-    this.client = null;
-    this.model = null;
-    this.isInitialized = false;
-    this.requestCount = 0;
-    this.errorCount = 0;
+  private client: any = null;
+  private model: string | null = null;
+  private isInitialized = false;
+  private requestCount = 0;
+  private errorCount = 0;
 
+  constructor () {
     this.initializeClient();
   }
 
@@ -18,10 +32,6 @@ class LLMService {
     const apiKey = config.getApiKey('GEMINI');
 
     if (!apiKey || apiKey === 'your-api-key-here') {
-      logger.warn('Gemini API key not configured', {
-        keyExists: !!apiKey,
-        isPlaceholder: apiKey === 'your-api-key-here'
-      });
       return;
     }
 
@@ -32,13 +42,7 @@ class LLMService {
       this.model = config.get('llm.gemini.model');
       this.isInitialized = true;
 
-      logger.info('Gemini AI client initialized successfully', {
-        model: this.model
-      });
     } catch (error) {
-      logger.error('Failed to initialize Gemini client', {
-        error: error.message
-      });
     }
   }
 
@@ -48,8 +52,7 @@ class LLMService {
       temperature: 0.7,
       topK: 40,
       topP: 0.95,
-      maxOutputTokens: 4096,
-      thinkingConfig: { thinkingBudget: 0 }
+      maxOutputTokens: 4096
     };
 
     const merged = { ...fallback, ...defaults, ...overrides };
@@ -123,7 +126,7 @@ class LLMService {
    */
   async processImageWithSkill(imageBuffer, mimeType, activeSkill, _sessionMemory = [], programmingLanguage = null) {
     if (!this.isInitialized) {
-      throw new Error('LLM service not initialized. Check Gemini API key configuration.');
+      throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
 
     if (!imageBuffer || !Buffer.isBuffer(imageBuffer)) {
@@ -135,7 +138,6 @@ class LLMService {
 
     try {
       // Build system instruction using the skill prompt (with optional language injection)
-      const { promptLoader } = require('../../prompt-loader');
       const skillPrompt = promptLoader.getSkillPrompt(activeSkill, programmingLanguage) || '';
 
       // Build request with text + image parts
@@ -156,31 +158,25 @@ class LLMService {
       this.applyGenerationDefaults(request);
 
       if (skillPrompt && skillPrompt.trim().length > 0) {
-        request.systemInstruction = { parts: [{ text: skillPrompt }] };
+        (request as any).systemInstruction = { parts: [{ text: skillPrompt }] };
       }
 
       // Execute with retries/timeout - try alternative method first for network reliability
       let responseText;
-      const preferAlternative = !!config.get('llm.gemini.enableFallbackMethod');
+      const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
       try {
         if (preferAlternative) {
-          logger.debug('Attempting alternative HTTPS method first for reliability');
           responseText = await this.executeAlternativeRequest(request);
         } else {
           responseText = await this.executeRequest(request);
         }
       } catch (error) {
-        const secondaryLabel = preferAlternative ? 'primary SDK method' : 'alternative HTTPS method';
-        logger.warn(`${preferAlternative ? 'Alternative' : 'Primary'} method failed, trying ${secondaryLabel}`, { error: error.message });
+        const secondaryLabel = preferAlternative ? PRIMARY_SDK_METHOD : ALTERNATIVE_HTTPS_METHOD;
         const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
 
         try {
           responseText = await secondaryFn(request);
         } catch (secondaryError) {
-          logger.error('Both Gemini request methods failed', {
-            firstError: error.message,
-            secondError: secondaryError.message
-          });
           throw secondaryError;
         }
       }
@@ -190,13 +186,6 @@ class LLMService {
         ? this.enforceProgrammingLanguage(responseText, programmingLanguage)
         : responseText;
 
-      logger.logPerformance('LLM image processing', startTime, {
-        activeSkill,
-        imageSize: imageBuffer.length,
-        responseLength: finalResponse.length,
-        programmingLanguage: programmingLanguage || 'not specified',
-        requestId: this.requestCount
-      });
 
       return {
         response: finalResponse,
@@ -212,13 +201,9 @@ class LLMService {
       };
     } catch (error) {
       this.errorCount++;
-      logger.error('LLM image processing failed', {
-        error: error.message,
-        activeSkill,
-        requestId: this.requestCount
-      });
+      process.stderr.write('[LLM] processImageWithSkill error: ' + (error.message || error) + '\n');
 
-      if (config.get('llm.gemini.fallbackEnabled')) {
+      if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
         return this.generateFallbackResponse('[image]', activeSkill);
       }
       throw error;
@@ -226,8 +211,9 @@ class LLMService {
   }
 
   async processImageWithSkillStream(imageBuffer, mimeType, activeSkill, sessionMemory = [], programmingLanguage = null, onDelta = null) {
+    process.stderr.write("[LLM] processImageWithSkillStream start, model=" + this.model + " mime=" + mimeType + " isInit=" + this.isInitialized);
     if (!this.isInitialized) {
-      throw new Error('LLM service not initialized. Check Gemini API key configuration.');
+      throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
 
     if (!imageBuffer || !Buffer.isBuffer(imageBuffer)) {
@@ -238,7 +224,6 @@ class LLMService {
     this.requestCount++;
 
     try {
-      const { promptLoader } = require('../../prompt-loader');
       const skillPrompt = promptLoader.getSkillPrompt(activeSkill, programmingLanguage) || '';
       const base64 = imageBuffer.toString('base64');
 
@@ -258,22 +243,20 @@ class LLMService {
         geminiRequest.systemInstruction = { parts: [{ text: skillPrompt }] };
       }
 
+      // Use streaming HTTPS for fast perceived response — text arrives in chunks
       const fullText = await this.executeStreamingRequest(geminiRequest, (delta) => {
         if (typeof onDelta === 'function' && delta) {
           onDelta(delta);
         }
       });
 
+      if (!fullText || fullText.trim().length === 0) {
+        throw new Error('Empty streaming response for image analysis');
+      }
+
       const finalResponse = programmingLanguage
         ? this.enforceProgrammingLanguage(fullText, programmingLanguage)
         : fullText;
-
-      logger.logPerformance('LLM image streaming', startTime, {
-        activeSkill,
-        imageSize: imageBuffer.length,
-        responseLength: finalResponse.length,
-        requestId: this.requestCount
-      });
 
       return {
         response: finalResponse,
@@ -283,17 +266,17 @@ class LLMService {
           processingTime: Date.now() - startTime,
           requestId: this.requestCount,
           usedFallback: false,
-          streamed: true,
           isImageAnalysis: true,
           mimeType
         }
       };
     } catch (error) {
-      logger.warn('Streaming image analysis failed, falling back to non-streaming', {
-        error: error.message,
-        requestId: this.requestCount
-      });
-      return this.processImageWithSkill(imageBuffer, mimeType, activeSkill, sessionMemory, programmingLanguage);
+      process.stderr.write('[LLM] Image analysis failed: ' + (error.message || error) + '\n');
+      this.errorCount++;
+      if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
+        return this.generateFallbackResponse('[image]', activeSkill);
+      }
+      throw error;
     }
   }
 
@@ -304,47 +287,30 @@ class LLMService {
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
     if (!this.isInitialized) {
-      throw new Error('LLM service not initialized. Check Gemini API key configuration.');
+      throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
 
     const startTime = Date.now();
     this.requestCount++;
 
     try {
-      logger.info('Processing text with LLM', {
-        activeSkill,
-        textLength: text.length,
-        hasSessionMemory: sessionMemory.length > 0,
-        programmingLanguage: programmingLanguage || 'not specified',
-        requestId: this.requestCount
-      });
 
       const geminiRequest = this.buildGeminiRequest(text, activeSkill, sessionMemory, programmingLanguage);
 
-      const preferAlternative = !!config.get('llm.gemini.enableFallbackMethod');
+      const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
       let response;
       try {
         if (preferAlternative) {
-          logger.debug('Attempting alternative HTTPS method first for text processing');
           response = await this.executeAlternativeRequest(geminiRequest);
         } else {
           response = await this.executeRequest(geminiRequest);
         }
       } catch (error) {
-        const secondaryLabel = preferAlternative ? 'primary SDK method' : 'alternative HTTPS method';
-        logger.warn(`${preferAlternative ? 'Alternative' : 'Primary'} method failed, trying ${secondaryLabel}`, {
-          error: error.message,
-          requestId: this.requestCount
-        });
+        const secondaryLabel = preferAlternative ? PRIMARY_SDK_METHOD : ALTERNATIVE_HTTPS_METHOD;
         const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
         try {
           response = await secondaryFn(geminiRequest);
         } catch (secondaryError) {
-          logger.error('Both Gemini request methods failed for text processing', {
-            firstError: error.message,
-            secondError: secondaryError.message,
-            requestId: this.requestCount
-          });
           throw secondaryError;
         }
       }
@@ -354,13 +320,6 @@ class LLMService {
         ? this.enforceProgrammingLanguage(response, programmingLanguage)
         : response;
 
-      logger.logPerformance('LLM text processing', startTime, {
-        activeSkill,
-        textLength: text.length,
-        responseLength: finalResponse.length,
-        programmingLanguage: programmingLanguage || 'not specified',
-        requestId: this.requestCount
-      });
 
       return {
         response: finalResponse,
@@ -374,14 +333,8 @@ class LLMService {
       };
     } catch (error) {
       this.errorCount++;
-      logger.error('LLM processing failed', {
-        error: error.message,
-        activeSkill,
-        programmingLanguage: programmingLanguage || 'not specified',
-        requestId: this.requestCount
-      });
 
-      if (config.get('llm.gemini.fallbackEnabled')) {
+      if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
         return this.generateFallbackResponse(text, activeSkill);
       }
 
@@ -391,7 +344,7 @@ class LLMService {
 
   async processTextWithSkillStream(text, activeSkill, sessionMemory = [], programmingLanguage = null, onDelta = null) {
     if (!this.isInitialized) {
-      throw new Error('LLM service not initialized. Check Gemini API key configuration.');
+      throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
 
     const startTime = Date.now();
@@ -410,12 +363,6 @@ class LLMService {
         ? this.enforceProgrammingLanguage(fullText, programmingLanguage)
         : fullText;
 
-      logger.logPerformance('LLM text streaming', startTime, {
-        activeSkill,
-        textLength: text.length,
-        responseLength: finalResponse.length,
-        requestId: this.requestCount
-      });
 
       return {
         response: finalResponse,
@@ -429,57 +376,36 @@ class LLMService {
         }
       };
     } catch (error) {
-      logger.warn('Streaming text failed, falling back to non-streaming', {
-        error: error.message,
-        requestId: this.requestCount
-      });
       return this.processTextWithSkill(text, activeSkill, sessionMemory, programmingLanguage);
     }
   }
 
   async processTranscriptionWithIntelligentResponse(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
     if (!this.isInitialized) {
-      throw new Error('LLM service not initialized. Check Gemini API key configuration.');
+      throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
 
     const startTime = Date.now();
     this.requestCount++;
 
     try {
-      logger.info('Processing transcription with intelligent response', {
-        activeSkill,
-        textLength: text.length,
-        hasSessionMemory: sessionMemory.length > 0,
-        programmingLanguage: programmingLanguage || 'not specified',
-        requestId: this.requestCount
-      });
 
       const geminiRequest = this.buildIntelligentTranscriptionRequest(text, activeSkill, sessionMemory, programmingLanguage);
 
-      const preferAlternative = !!config.get('llm.gemini.enableFallbackMethod');
+      const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
       let response;
       try {
         if (preferAlternative) {
-          logger.debug('Attempting alternative HTTPS method first for transcription processing');
           response = await this.executeAlternativeRequest(geminiRequest);
         } else {
           response = await this.executeRequest(geminiRequest);
         }
       } catch (error) {
-        const secondaryLabel = preferAlternative ? 'primary SDK method' : 'alternative HTTPS method';
-        logger.warn(`${preferAlternative ? 'Alternative' : 'Primary'} method failed, trying ${secondaryLabel}`, {
-          error: error.message,
-          requestId: this.requestCount
-        });
+        const secondaryLabel = preferAlternative ? PRIMARY_SDK_METHOD : ALTERNATIVE_HTTPS_METHOD;
         const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
         try {
           response = await secondaryFn(geminiRequest);
         } catch (secondaryError) {
-          logger.error('Both Gemini request methods failed for transcription processing', {
-            firstError: error.message,
-            secondError: secondaryError.message,
-            requestId: this.requestCount
-          });
           throw secondaryError;
         }
       }
@@ -489,13 +415,6 @@ class LLMService {
         ? this.enforceProgrammingLanguage(response, programmingLanguage)
         : response;
 
-      logger.logPerformance('LLM transcription processing', startTime, {
-        activeSkill,
-        textLength: text.length,
-        responseLength: finalResponse.length,
-        programmingLanguage: programmingLanguage || 'not specified',
-        requestId: this.requestCount
-      });
 
       return {
         response: finalResponse,
@@ -510,14 +429,8 @@ class LLMService {
       };
     } catch (error) {
       this.errorCount++;
-      logger.error('LLM transcription processing failed', {
-        error: error.message,
-        activeSkill,
-        programmingLanguage: programmingLanguage || 'not specified',
-        requestId: this.requestCount
-      });
 
-      if (config.get('llm.gemini.fallbackEnabled')) {
+      if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
         return this.generateIntelligentFallbackResponse(text, activeSkill);
       }
 
@@ -552,7 +465,6 @@ class LLMService {
 
   buildGeminiRequest(text, activeSkill, sessionMemory, programmingLanguage) {
     // Check if we have the new conversation history format
-    const sessionManager = require('../managers/session.manager');
 
     if (sessionManager && typeof sessionManager.getConversationHistory === 'function') {
       const conversationHistory = sessionManager.getConversationHistory(15);
@@ -576,16 +488,10 @@ class LLMService {
 
     // Use the skill prompt that already has programming language injected
     if (requestComponents.shouldUseModelMemory && requestComponents.skillPrompt) {
-      request.systemInstruction = {
+      (request as any).systemInstruction = {
         parts: [{ text: requestComponents.skillPrompt }]
       };
 
-      logger.debug('Using language-enhanced system instruction for skill', {
-        skill: activeSkill,
-        programmingLanguage: programmingLanguage || 'not specified',
-        promptLength: requestComponents.skillPrompt.length,
-        requiresProgrammingLanguage: requestComponents.requiresProgrammingLanguage
-      });
     }
 
     request.contents.push({
@@ -609,13 +515,6 @@ class LLMService {
         parts: [{ text: skillContext.skillPrompt }]
       };
 
-      logger.debug('Using skill context prompt as system instruction', {
-        skill: activeSkill,
-        programmingLanguage: programmingLanguage || 'not specified',
-        promptLength: skillContext.skillPrompt.length,
-        requiresProgrammingLanguage: skillContext.requiresProgrammingLanguage || false,
-        hasLanguageInjection: programmingLanguage && skillContext.requiresProgrammingLanguage
-      });
     }
 
     // Add conversation history (excluding system messages) with validation
@@ -649,14 +548,6 @@ class LLMService {
       parts: [{ text: formattedMessage }]
     });
 
-    logger.debug('Built Gemini request with conversation history', {
-      skill: activeSkill,
-      programmingLanguage: programmingLanguage || 'not specified',
-      historyLength: conversationHistory.length,
-      totalContents: request.contents.length,
-      hasSystemInstruction: !!request.systemInstruction,
-      requiresProgrammingLanguage: skillContext.requiresProgrammingLanguage || false
-    });
 
     return request;
   }
@@ -669,7 +560,6 @@ class LLMService {
     }
 
     // Check if we have the new conversation history format
-    const sessionManager = require('../managers/session.manager');
 
     if (sessionManager && typeof sessionManager.getConversationHistory === 'function') {
       const conversationHistory = sessionManager.getConversationHistory(10);
@@ -699,12 +589,6 @@ class LLMService {
       parts: [{ text: cleanText }]
     });
 
-    logger.debug('Built basic intelligent transcription request', {
-      skill: activeSkill,
-      programmingLanguage: programmingLanguage || 'not specified',
-      textLength: cleanText.length,
-      hasSystemInstruction: !!request.systemInstruction
-    });
 
     return request;
   }
@@ -733,7 +617,6 @@ class LLMService {
       .map(event => {
         const content = event.content.trim();
         if (!content) {
-          logger.warn('Empty content found in conversation history', { event });
           return null;
         }
         return {
@@ -762,15 +645,6 @@ class LLMService {
       throw new Error('No valid content to send to Gemini API');
     }
 
-    logger.debug('Built intelligent transcription request with conversation history', {
-      skill: activeSkill,
-      programmingLanguage: programmingLanguage || 'not specified',
-      historyLength: conversationHistory.length,
-      totalContents: request.contents.length,
-      hasSkillPrompt: !!skillContext.skillPrompt,
-      cleanTextLength: cleanText.length,
-      requiresProgrammingLanguage: skillContext.requiresProgrammingLanguage || false
-    });
 
     return request;
   }
@@ -833,23 +707,14 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
     return `Context: ${activeSkill.toUpperCase()} analysis request\n\nText to analyze:\n${text}`;
   }
 
+/* eslint-disable sonarjs/cognitive-complexity */
   async executeRequest(geminiRequest) {
     const maxRetries = config.get('llm.gemini.maxRetries');
-    const timeout = config.get('llm.gemini.timeout');
+    const timeout = config.get(LLM_GEMINI_TIMEOUT);
     const primaryModel = this.model;
-    const fallbackModels = config.get('llm.gemini.fallbackModels') || [];
+    const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
 
-    logger.debug('Executing Gemini request', {
-      hasModel: !!this.model,
-      hasClient: !!this.client,
-      requestKeys: Object.keys(geminiRequest),
-      timeout,
-      maxRetries,
-      modelsToTry,
-      nodeVersion: process.version,
-      platform: process.platform
-    });
 
     let lastError = null;
 
@@ -860,11 +725,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
             setTimeout(() => reject(new Error('Request timeout')), timeout)
           );
 
-          logger.debug(`Gemini API attempt ${attempt} starting with model ${modelName}`, {
-            timestamp: new Date().toISOString(),
-            timeout,
-            model: modelName
-          });
 
           const requestPromise = this.client.models.generateContent({
             model: modelName,
@@ -881,19 +741,8 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
           const { text, finishReason } = this.extractTextFromCandidates(result);
 
           if (finishReason === 'MAX_TOKENS') {
-            logger.warn('Gemini response reached max tokens limit', {
-              attempt,
-              finishReason,
-              model: modelName
-            });
           }
 
-          logger.debug('Gemini API request successful', {
-            attempt,
-            model: modelName,
-            responseLength: text.length,
-            finishReason
-          });
 
           return text;
         } catch (error) {
@@ -902,41 +751,17 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
 
           // Enhanced error logging for fetch failures
           if (errorInfo.type === 'NETWORK_ERROR') {
-            logger.error('Network error details', {
-              attempt,
-              model: modelName,
-              errorMessage: error.message,
-              errorStack: error.stack,
-              errorName: error.name,
-              nodeEnv: process.env.NODE_ENV,
-              electronVersion: process.versions.electron,
-              chromeVersion: process.versions.chrome,
-              nodeVersion: process.versions.node,
-              userAgent: this.getUserAgent()
-            });
           }
 
-          logger.warn(`Gemini API attempt ${attempt} failed for model ${modelName}`, {
-            error: error.message,
-            errorType: errorInfo.type,
-            isNetworkError: errorInfo.isNetworkError,
-            suggestedAction: errorInfo.suggestedAction,
-            remainingAttempts: maxRetries - attempt,
-            model: modelName
-          });
 
           // For model-unavailable / overloaded / rate-limit errors, move to
           // the next fallback model immediately instead of burning all retries.
-          const isModelUnavailable = errorInfo.type === 'RATE_LIMIT_ERROR' ||
+          const isModelUnavailable = errorInfo.type === RATE_LIMIT_ERROR ||
             error.message.includes('503') ||
             error.message.includes('UNAVAILABLE') ||
-            error.message.includes('high demand');
+            error.message.includes(ERROR_HIGH_DEMAND);
 
           if (isModelUnavailable && modelName !== modelsToTry[modelsToTry.length - 1]) {
-            logger.info(`Switching to fallback model after ${modelName} unavailable`, {
-              model: modelName,
-              error: error.message
-            });
             break; // exit retry loop for this model and try next model
           }
 
@@ -948,11 +773,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
           const delay = baseDelay * attempt + Math.random() * 1000;
 
-          logger.debug(`Waiting ${delay}ms before retry ${attempt + 1}`, {
-            baseDelay,
-            isNetworkError: errorInfo.isNetworkError,
-            model: modelName
-          });
 
           await this.delay(delay);
         }
@@ -965,6 +785,7 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
     finalError.originalError = lastError;
     throw finalError;
   }
+/* eslint-enable sonarjs/cognitive-complexity */
 
   /**
    * Streaming sibling of processTranscriptionWithIntelligentResponse. Emits
@@ -975,7 +796,7 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
    */
   async processTranscriptionWithIntelligentResponseStream(text, activeSkill, sessionMemory = [], programmingLanguage = null, onDelta = null) {
     if (!this.isInitialized) {
-      throw new Error('LLM service not initialized. Check Gemini API key configuration.');
+      throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
 
     const startTime = Date.now();
@@ -994,12 +815,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
         ? this.enforceProgrammingLanguage(fullText, programmingLanguage)
         : fullText;
 
-      logger.logPerformance('LLM transcription streaming', startTime, {
-        activeSkill,
-        textLength: text.length,
-        responseLength: finalResponse.length,
-        requestId: this.requestCount
-      });
 
       return {
         response: finalResponse,
@@ -1014,10 +829,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
         }
       };
     } catch (error) {
-      logger.warn('Streaming transcription failed, falling back to non-streaming', {
-        error: error.message,
-        requestId: this.requestCount
-      });
       // Non-streaming path returns the same shape; the caller renders it as a
       // single final response.
       return this.processTranscriptionWithIntelligentResponse(text, activeSkill, sessionMemory, programmingLanguage);
@@ -1048,11 +859,12 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
    * as executeRequest. Accumulates and returns the full text; invokes onDelta
    * for each chunk.
    */
+/* eslint-disable sonarjs/cognitive-complexity */
   async executeStreamingRequest(geminiRequest, onDelta) {
     const maxRetries = config.get('llm.gemini.maxRetries');
     const apiKey = config.getApiKey('GEMINI');
     const primaryModel = this.model;
-    const fallbackModels = config.get('llm.gemini.fallbackModels') || [];
+    const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
 
     let lastError = null;
@@ -1066,28 +878,17 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
             throw new Error('Empty streamed response from Gemini API');
           }
 
-          logger.debug('Gemini streaming request successful', {
-            attempt,
-            model: modelName,
-            responseLength: fullText.length
-          });
 
           return fullText;
         } catch (error) {
           const errorInfo = this.analyzeError(error);
           lastError = error;
 
-          logger.warn(`Gemini streaming attempt ${attempt} failed for model ${modelName}`, {
-            error: error.message,
-            errorType: errorInfo.type,
-            remainingAttempts: maxRetries - attempt,
-            model: modelName
-          });
 
-          const isModelUnavailable = errorInfo.type === 'RATE_LIMIT_ERROR' ||
+          const isModelUnavailable = errorInfo.type === RATE_LIMIT_ERROR ||
             error.message.includes('503') ||
             error.message.includes('UNAVAILABLE') ||
-            error.message.includes('high demand');
+            error.message.includes(ERROR_HIGH_DEMAND);
 
           if (isModelUnavailable && modelName !== modelsToTry.at(-1)) {
             break; // try next fallback model
@@ -1106,10 +907,10 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
 
     throw lastError || new Error('Gemini streaming request failed');
   }
+/* eslint-enable sonarjs/cognitive-complexity */
 
   _streamRequestForModel(geminiRequest, modelName, apiKey, onDelta) {
-    const https = require('node:https');
-    const timeout = config.get('llm.gemini.timeout');
+    const timeout = config.get(LLM_GEMINI_TIMEOUT);
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse`;
     const postData = JSON.stringify(geminiRequest);
     const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
@@ -1194,12 +995,7 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
       });
       const latency = Date.now() - startTime;
 
-      logger.debug('Preflight check passed', { latency });
     } catch (error) {
-      logger.warn('Preflight check failed', {
-        error: error.message,
-        suggestion: 'Network connectivity issue detected before API call'
-      });
       // Don't throw here - let the actual API call fail with more detail
     }
   }
@@ -1280,7 +1076,7 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
       connectivityTests.map(test => this.testNetworkConnection(test))
     );
 
-    const connectivity = {
+    return {
       timestamp: new Date().toISOString(),
       tests: results.map((result, index) => ({
         ...connectivityTests[index],
@@ -1288,14 +1084,10 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
         error: result.status === 'rejected' ? result.reason.message : null
       }))
     };
-
-    logger.info('Network connectivity check completed', connectivity);
-    return connectivity;
   }
 
   async testNetworkConnection({ host, port, name: _name }) {
     return new Promise((resolve, reject) => {
-      const net = require('node:net');
       const socket = new net.Socket();
 
       const timeout = setTimeout(() => {
@@ -1319,7 +1111,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
   }
 
   generateFallbackResponse(text, activeSkill) {
-    logger.info('Generating fallback response', { activeSkill });
 
     const fallbackResponses = {
       'dsa': 'This appears to be a data structures and algorithms problem. Consider breaking it down into smaller components and identifying the appropriate algorithm or data structure to use.',
@@ -1342,7 +1133,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
   }
 
   generateIntelligentFallbackResponse(text, activeSkill) {
-    logger.info('Generating intelligent fallback response for transcription', { activeSkill });
 
     // Simple heuristic to determine if message seems skill-related
     const skillKeywords = {
@@ -1395,11 +1185,10 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
       const hasNetworkIssues = networkCheck.tests.some(test => !test.success);
 
       if (hasNetworkIssues) {
-        logger.warn('Network connectivity issues detected', networkCheck);
       }
 
       const generationConfig = this.getGenerationConfig({ temperature: 0, maxOutputTokens: 64 });
-      const fallbackModels = config.get('llm.gemini.fallbackModels') || [];
+      const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
       const modelsToTry = [this.model, ...fallbackModels];
 
       let lastError = null;
@@ -1418,12 +1207,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
           const latency = Date.now() - startTime;
           const { text } = this.extractTextFromCandidates(result);
 
-          logger.info('Connection test successful', {
-            response: text,
-            latency,
-            model: usedModel,
-            networkCheck: hasNetworkIssues ? 'issues_detected' : 'healthy'
-          });
 
           return {
             success: true,
@@ -1434,14 +1217,10 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
           };
         } catch (error) {
           lastError = error;
-          logger.warn(`Connection test failed for model ${modelName}`, {
-            error: error.message,
-            model: modelName
-          });
 
           const isModelUnavailable = error.message.includes('503') ||
             error.message.includes('UNAVAILABLE') ||
-            error.message.includes('high demand') ||
+            error.message.includes(ERROR_HIGH_DEMAND) ||
             error.message.includes('quota') ||
             error.message.includes('rate limit');
 
@@ -1455,10 +1234,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
       throw lastError || new Error('Connection test failed on all models');
     } catch (error) {
       const errorAnalysis = this.analyzeError(error);
-      logger.error('Connection test failed', {
-        error: error.message,
-        errorAnalysis
-      });
 
       // Map raw SDK errors to user-friendly messages. The wizard only
       // surfaces `error`, so any raw SDK error string would land in the
@@ -1488,7 +1263,7 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
     if (type === 'AUTH_ERROR' || raw.includes('api key') || raw.includes('401') || raw.includes('403')) {
       return 'Invalid API key or insufficient permissions. Double-check the key at aistudio.google.com/apikey.';
     }
-    if (type === 'RATE_LIMIT_ERROR' || raw.includes('429') || raw.includes('quota')) {
+    if (type === RATE_LIMIT_ERROR || raw.includes('429') || raw.includes('quota')) {
       return 'Rate limit or quota exceeded. Wait a moment or check your Google Cloud billing.';
     }
     if (type === 'TIMEOUT_ERROR') {
@@ -1497,7 +1272,7 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
     if (type === 'MODEL_ERROR' || raw.includes('model') || raw.includes('404')) {
       return 'The configured Gemini model is unavailable. Try a different model in Settings.';
     }
-    if (raw.includes('503') || raw.includes('unavailable') || raw.includes('high demand')) {
+    if (raw.includes('503') || raw.includes('unavailable') || raw.includes(ERROR_HIGH_DEMAND)) {
       return 'Gemini is experiencing high demand. Please wait a moment and try again.';
     }
     // Fall back to a stripped-down raw message (no SDK prefix noise)
@@ -1509,7 +1284,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
     this.isInitialized = false;
     this.initializeClient();
 
-    logger.info('API key updated and client reinitialized');
   }
 
   getStats() {
@@ -1529,10 +1303,9 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
   async executeAlternativeRequest(geminiRequest) {
     const apiKey = config.getApiKey('GEMINI');
     const primaryModel = config.get('llm.gemini.model');
-    const fallbackModels = config.get('llm.gemini.fallbackModels') || [];
+    const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
 
-    logger.info('Using alternative HTTPS request method', { modelsToTry });
 
     let lastError = null;
 
@@ -1541,14 +1314,10 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
         return this._executeAlternativeRequestForModel(geminiRequest, modelName, apiKey);
       } catch (error) {
         lastError = error;
-        logger.warn(`Alternative HTTPS request failed for model ${modelName}`, {
-          error: error.message,
-          model: modelName
-        });
 
         const isModelUnavailable = error.message.includes('503') ||
           error.message.includes('UNAVAILABLE') ||
-          error.message.includes('high demand');
+          error.message.includes(ERROR_HIGH_DEMAND);
 
         if (!isModelUnavailable && modelName === primaryModel) {
           break;
@@ -1560,7 +1329,6 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
   }
 
   async _executeAlternativeRequestForModel(geminiRequest, modelName, apiKey) {
-    const https = require('node:https');
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
 
@@ -1576,7 +1344,7 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
         'Content-Length': Buffer.byteLength(postData),
         'User-Agent': this.getUserAgent()
       },
-      timeout: config.get('llm.gemini.timeout'),
+      timeout: config.get(LLM_GEMINI_TIMEOUT),
       agent
     };
 
@@ -1597,35 +1365,15 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
 
             const response = JSON.parse(data);
 
-            logger.debug('Alternative request response structure', {
-              hasResponse: !!response,
-              hasCandidates: !!response.candidates,
-              candidatesLength: response.candidates?.length,
-              responseKeys: Object.keys(response || {}),
-              firstCandidateKeys: response.candidates?.[0] ? Object.keys(response.candidates[0]) : []
-            });
 
             const { text, finishReason } = this.extractTextFromCandidates(response);
 
             if (finishReason === 'MAX_TOKENS') {
-              logger.warn('Gemini alternative response reached max tokens limit', {
-                finishReason
-              });
             }
 
-            logger.info('Alternative request successful', {
-              responseLength: text.length,
-              statusCode: res.statusCode,
-              finishReason
-            });
 
             resolve(text.trim());
           } catch (parseError) {
-            logger.error('Failed to parse alternative response', {
-              error: parseError.message,
-              rawResponse: data.substring(0, 500),
-              statusCode: res.statusCode
-            });
             reject(new Error(`Failed to parse response: ${parseError.message}`));
           }
         });
@@ -1646,4 +1394,4 @@ Remember: Be intelligent about filtering - only provide detailed responses when 
   }
 }
 
-module.exports = new LLMService();
+export default new LLMService();

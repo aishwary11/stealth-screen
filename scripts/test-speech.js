@@ -1,6 +1,7 @@
+/* eslint-disable no-console */
 require('dotenv').config();
 
-const speechService = require('../src/services/speech.service');
+const speechService = require('../src/services/speech');
 
 async function main() {
   const status = speechService.getStatus();

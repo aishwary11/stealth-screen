@@ -6,7 +6,7 @@
  *
  * This file is deliberately an AMBIENT script, not a module: it has no
  * top-level `import` or `export`. That matters because the renderer entry
- * points (src/ui/*.ts, onboarding.ts, lib/*.ts) are loaded by plain
+ * points (src/renderer/ .ts) are loaded by plain
  * `<script src>` tags. A single top-level import would make those files ES
  * modules, and tsc would emit `require`/`exports` calls that throw in a
  * browser context. Keeping the shared contract global means renderer code can

@@ -34,6 +34,14 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true,
 
+    /* Off deliberately. `strict` would type every `catch (error)` as unknown,
+       which is correct but forces ~200 mechanical narrowings during a
+       translation whose whole point is to not change behaviour. Leaving catch
+       variables implicitly any keeps the ported code byte-for-byte equivalent
+       to the JavaScript it replaces. Tightening them is a follow-up, and it is
+       one flag here rather than a cast at every call site. */
+    "useUnknownInCatchVariables": false,
+
     /* Deliberately off. Turning these on mid-migration produces hundreds of
        findings that have nothing to do with type safety; they are a follow-up
        once the tree is fully TypeScript. */

@@ -198,6 +198,10 @@ def action_transcribe(request: dict) -> dict:
     loaded_model, device = ensure_model(request)
     request_id = request.get('id')
 
+    audio_path = request.get('audio_path')
+    if not audio_path or not isinstance(audio_path, str):
+        raise ValueError('Missing or invalid audio_path in transcribe request')
+
     language: Optional[str] = request.get('language') or None
     if language in ('auto', 'detect'):
         language = None
@@ -222,8 +226,12 @@ def action_transcribe(request: dict) -> dict:
     )
 
     # Add progress_callback only if supported by this whisper build
-    import inspect as _inspect
-    if 'progress_callback' in _inspect.signature(loaded_model.transcribe).parameters:
+    if not hasattr(action_transcribe, '_progress_supported'):
+        import inspect as _inspect
+        action_transcribe._progress_supported = (
+            'progress_callback' in _inspect.signature(loaded_model.transcribe).parameters
+        )
+    if action_transcribe._progress_supported:
         transcribe_kwargs['progress_callback'] = _progress_callback
 
     result = loaded_model.transcribe(
@@ -259,7 +267,11 @@ def action_detect_language(request: dict) -> dict:
     """
     loaded_model, device = ensure_model(request)
 
-    audio = load_audio_input(request['audio_path'])
+    audio_path = request.get('audio_path')
+    if not audio_path or not isinstance(audio_path, str):
+        raise ValueError('Missing or invalid audio_path in detect request')
+
+    audio = load_audio_input(audio_path)
 
     # Whisper's detect_language works on a mel spectrogram of the first 30 s
     audio_tensor = whisper.load_audio(audio) if isinstance(audio, str) else audio
@@ -267,6 +279,14 @@ def action_detect_language(request: dict) -> dict:
     mel = whisper.log_mel_spectrogram(audio_tensor).to(loaded_model.device)
 
     _, probs = loaded_model.detect_language(mel)
+    if not probs:
+        return {
+            'language': 'unknown',
+            'probabilities': {},
+            'device': device,
+            'model': model_name,
+            **_cuda_info(),
+        }
     detected = max(probs, key=probs.get)
 
     # Return the top-10 probabilities for diagnostics

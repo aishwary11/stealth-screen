@@ -17,19 +17,77 @@
  * install output instead of a frozen spinner.
  */
 
-const { spawn } = require('child_process');
-const fs = require('fs');
-const path = require('path');
+import { spawn, spawnSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
 
-const PROBE_TIMEOUT_MS = 30000; // first `import whisper` (torch) is slow on a cold cache
-const INSTALL_TIMEOUT_MS = 300000; // pip downloads can be slow on cold cache
+const PROBE_TIMEOUT_MS = 30000;
+const INSTALL_TIMEOUT_MS = 300000;
+
+interface ExecResult {
+  ok: boolean;
+  code: number | null;
+  signal?: NodeJS.Signals | null;
+  stdout: string;
+  stderr: string;
+  error?: string;
+  timeout?: boolean;
+}
+
+interface ExecOptions {
+  timeout?: number;
+  onProgress?: (line: string) => void;
+}
+
+interface DetectResult {
+  found: boolean;
+  command: string | null;
+  version: string | null;
+  source: string;
+}
+
+interface InstallResult {
+  ok: boolean;
+  command: string | null;
+  message: string;
+  logs: string;
+  ffmpegDetected?: boolean;
+}
+
+interface DownloadResult {
+  ok: boolean;
+  message: string;
+  path?: string;
+}
+
+interface ProbeResult {
+  ok: boolean;
+  version?: string | null;
+}
+
+interface FfmpegResult {
+  found: boolean;
+  path: string | null;
+}
+
+interface InstallHints {
+  title: string;
+  steps: string[];
+}
+
+interface WhisperInstallerOptions {
+  cwd?: string;
+  dataDir?: string;
+  platform?: string;
+  runExec?: (cmd: string, args: string[], options?: ExecOptions) => Promise<ExecResult>;
+}
 
 /**
  * Run a command, streaming stdout/stderr lines to `onProgress` as they
  * arrive. Resolves with the full result once the process exits.
  */
-function runExec(cmd, args, { timeout = PROBE_TIMEOUT_MS, onProgress } = {}) {
-  const log = (line) => {
+function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onProgress }: ExecOptions = {}): Promise<ExecResult> {
+  const log = (line: string) => {
     if (typeof onProgress === 'function' && line) {
       try { onProgress(line); } catch (_) { /* swallow handler errors */ }
     }
@@ -37,14 +95,12 @@ function runExec(cmd, args, { timeout = PROBE_TIMEOUT_MS, onProgress } = {}) {
 
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (result) => {
+    const finish = (result: ExecResult) => {
       if (settled) return;
       settled = true;
       resolve(result);
     };
 
-    // Use `spawn` (not `execFile`) so we can stream stdout/stderr line
-    // by line instead of buffering the entire pip run.
     let child;
     try {
       child = spawn(cmd, args, {
@@ -52,14 +108,14 @@ function runExec(cmd, args, { timeout = PROBE_TIMEOUT_MS, onProgress } = {}) {
         env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1' },
       });
     } catch (e) {
-      finish({ ok: false, error: e.message, stderr: e.message, stdout: '', code: null });
+      finish({ ok: false, error: (e as Error).message, stderr: (e as Error).message, stdout: '', code: null });
       return;
     }
 
     let stdoutBuf = '';
     let stderrBuf = '';
 
-    const handleChunk = (buf, isErr) => {
+    const handleChunk = (buf: { data: string; chunk: string }, isErr: boolean) => {
       buf.data += buf.chunk;
       const lines = buf.data.split(/\r?\n/);
       buf.data = lines.pop() ?? '';
@@ -73,8 +129,8 @@ function runExec(cmd, args, { timeout = PROBE_TIMEOUT_MS, onProgress } = {}) {
 
     const outBuf = { data: '', chunk: '' };
     const errBuf = { data: '', chunk: '' };
-    child.stdout.on('data', (chunk) => { outBuf.chunk = chunk.toString('utf8'); handleChunk(outBuf, false); });
-    child.stderr.on('data', (chunk) => { errBuf.chunk = chunk.toString('utf8'); handleChunk(errBuf, true); });
+    child.stdout.on('data', (chunk: Buffer) => { outBuf.chunk = chunk.toString('utf8'); handleChunk(outBuf, false); });
+    child.stderr.on('data', (chunk: Buffer) => { errBuf.chunk = chunk.toString('utf8'); handleChunk(errBuf, true); });
 
     const killTimer = setTimeout(() => {
       log(`! Command timed out after ${timeout}ms — killing`);
@@ -89,7 +145,7 @@ function runExec(cmd, args, { timeout = PROBE_TIMEOUT_MS, onProgress } = {}) {
       });
     }, timeout);
 
-    child.on('error', (err) => {
+    child.on('error', (err: Error & { code?: string }) => {
       clearTimeout(killTimer);
       log(`! Spawn error: ${err.message}`);
       finish({
@@ -97,13 +153,12 @@ function runExec(cmd, args, { timeout = PROBE_TIMEOUT_MS, onProgress } = {}) {
         stdout: stdoutBuf,
         stderr: stderrBuf || err.message,
         error: err.message,
-        code: err.code ?? null,
+        code: err.code ? parseInt(err.code, 10) : null,
       });
     });
 
-    child.on('close', (code, signal) => {
+    child.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
       clearTimeout(killTimer);
-      // Flush any trailing partial line
       if (outBuf.data) { stdoutBuf += (stdoutBuf ? '\n' : '') + outBuf.data; log(outBuf.data); }
       if (errBuf.data) { stderrBuf += (stderrBuf ? '\n' : '') + errBuf.data; log(errBuf.data); }
 
@@ -116,49 +171,39 @@ function runExec(cmd, args, { timeout = PROBE_TIMEOUT_MS, onProgress } = {}) {
           signal,
           stdout: stdoutBuf,
           stderr: stderrBuf,
-          error: `Exited with code ${code}${signal ? ` (signal ${signal})` : ''}`,
+          error: `Exited with code ${code}${signal ? (' (signal ' + signal + ')') : ''}`,
         });
       }
     });
   });
 }
 
+const WHISPER_VENV_TITLE = 'Install via a project-local Python venv';
+
+const WHISPER_SMALL_MODEL = 'A small model (~1 GB) will be downloaded on first transcription.';
+
 class WhisperInstaller {
-  constructor(options = {}) {
+  private cwd: string;
+  private dataDir: string;
+  private platform: string;
+  private runExecFn: (cmd: string, args: string[], options?: ExecOptions) => Promise<ExecResult>;
+
+  constructor(options: WhisperInstallerOptions = {}) {
     this.cwd = options.cwd || process.cwd();
-    // Persistent data directory for the virtual environment. In packaged
-    // builds process.cwd() is not stable (AppImage mount dirs change,
-    // system install dirs may be read-only), so we default to userData.
     this.dataDir = options.dataDir || this.cwd;
     this.platform = options.platform || process.platform;
-    this.runExec = options.runExec || runExec;
+    this.runExecFn = options.runExec || runExec;
   }
 
-  // ─────────────────────────────────────────────────────────────────
-  // Paths
-  // ─────────────────────────────────────────────────────────────────
-
-  get venvPath() {
+  get venvPath(): string {
     return path.join(this.dataDir, '.venv-whisper');
   }
 
-  /**
-   * Stable, absolute directory for downloaded model weights. Lives alongside
-   * the venv under the persistent data dir (userData in packaged builds) so
-   * the download location and the transcription `--model_dir` always agree.
-   * A relative WHISPER_MODEL_DIR resolved against an unstable cwd was the
-   * cause of models being "downloaded" but not found at transcribe time.
-   */
-  get modelDir() {
+  get modelDir(): string {
     return path.join(this.dataDir, '.whisper-models');
   }
 
-  /**
-   * Inside the venv:
-   *   - macOS/Linux: bin/whisper, bin/python, bin/pip
-   *   - Windows:     Scripts\whisper.exe, Scripts\python.exe, Scripts\pip.exe
-   */
-  get venvPaths() {
+  get venvPaths(): { dir: string; python: string; pip: string; whisper: string } {
     const bin = this.platform === 'win32' ? 'Scripts' : 'bin';
     const ext = this.platform === 'win32' ? '.exe' : '';
     const dir = path.join(this.venvPath, bin);
@@ -170,33 +215,25 @@ class WhisperInstaller {
     };
   }
 
-  // ─────────────────────────────────────────────────────────────────
-  // Detection
-  // ─────────────────────────────────────────────────────────────────
-
-  async detect() {
-    // 1. Honor WHISPER_COMMAND env if user has it set already
+  async detect(): Promise<DetectResult> {
     const fromEnv = (process.env.WHISPER_COMMAND || '').trim();
     if (fromEnv) {
       const parsed = this._parseCommandString(fromEnv);
       if (parsed && parsed.length > 0) {
-        // eslint-disable-next-line no-await-in-loop
         const probe = await this._probe(parsed);
         if (probe.ok) {
           return {
             found: true,
             command: fromEnv,
-            version: probe.version,
+            version: probe.version || null,
             source: 'env',
           };
         }
       }
     }
 
-    // 2. Probe a list of likely candidates
     const candidates = this._candidateCommands();
     for (const candidate of candidates) {
-      // eslint-disable-next-line no-await-in-loop
       const probe = await this._probe(candidate);
       if (probe.ok) {
         const joined = candidate.join(' ');
@@ -205,7 +242,7 @@ class WhisperInstaller {
           command: joined.includes(' ') && !joined.startsWith('"')
             ? `"${candidate[0]}" ${candidate.slice(1).join(' ')}`
             : joined,
-          version: probe.version,
+          version: probe.version || null,
           source: 'probe',
         };
       }
@@ -214,26 +251,9 @@ class WhisperInstaller {
     return { found: false, command: null, version: null, source: 'none' };
   }
 
-  // ─────────────────────────────────────────────────────────────────
-  // Install
-  // ─────────────────────────────────────────────────────────────────
-
-  /**
-   * Install whisper into a project-local venv. Works on every platform
-   * without admin rights and without hitting PEP 668.
-   *
-   * Steps:
-   *   1. Find Python on the system (py / python3 / python)
-   *   2. Create .venv-whisper/ if missing
-   *   3. pip install openai-whisper into it (live progress)
-   *   4. Verify the resulting whisper CLI works
-   *
-   * @param {object} options
-   * @param {(line: string) => void} [options.onProgress] Live output
-   * @returns {Promise<{ok: boolean, command: string|null, message: string, logs: string}>}
-   */
-  async install({ onProgress } = {}) {
-    const log = (line) => {
+  // eslint-disable-next-line sonarjs/cognitive-complexity
+  async install({ onProgress }: { onProgress?: (line: string) => void } = {}): Promise<InstallResult> {
+    const log = (line: string) => {
       if (typeof onProgress === 'function') onProgress(line);
     };
 
@@ -248,9 +268,6 @@ class WhisperInstaller {
     }
     log(`✓ Found Python: ${python}`);
 
-    // openai-whisper requires Python 3.9+ (3.10+ recommended for best
-    // performance). Catch version mismatch BEFORE attempting pip
-    // install — the pip error is cryptic and confusing.
     const version = await this._getPythonVersion(python);
     if (!version) {
       log('! Could not determine Python version');
@@ -267,13 +284,8 @@ class WhisperInstaller {
     const vp = this.venvPaths;
     const venvExists = fs.existsSync(vp.python);
 
-    // Step 2: create venv if needed
     if (!venvExists) {
-      // Preflight: on Debian/Ubuntu (and minimal systems / AppImage hosts)
-      // python3 exists but the stdlib `venv`/`ensurepip` modules ship
-      // separately as python3-venv. Detect this explicitly so the user gets an
-      // actionable apt hint instead of a cryptic "ensurepip is not available".
-      const preflight = await this.runExec(python, ['-c', 'import ensurepip, venv'], {
+      const preflight = await this.runExecFn(python, ['-c', 'import ensurepip, venv'], {
         timeout: 15000,
       });
       if (!preflight.ok) {
@@ -285,7 +297,7 @@ class WhisperInstaller {
       }
 
       log(`→ Creating venv at ${this.venvPath}…`);
-      const venvResult = await this.runExec(python, ['-m', 'venv', this.venvPath], {
+      const venvResult = await this.runExecFn(python, ['-m', 'venv', this.venvPath], {
         timeout: 60000,
         onProgress: log,
       });
@@ -299,17 +311,14 @@ class WhisperInstaller {
       log(`✓ Venv already exists at ${this.venvPath}`);
     }
 
-    // Confirm the venv's python actually exists now (venv creation can
-    // partially fail on Windows without admin rights to symlink).
     if (!fs.existsSync(vp.python)) {
       const msg = `Venv created but ${vp.python} is missing. Try deleting ${this.venvPath} and retrying.`;
       log(`! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
 
-    // Step 3: pip install into the venv
     log(`→ Installing openai-whisper into venv (this can take a few minutes)…`);
-    const pipResult = await this.runExec(vp.python, ['-m', 'pip', 'install', '--upgrade', 'openai-whisper'], {
+    const pipResult = await this.runExecFn(vp.python, ['-m', 'pip', 'install', '--upgrade', 'openai-whisper'], {
       timeout: INSTALL_TIMEOUT_MS,
       onProgress: log,
     });
@@ -320,7 +329,6 @@ class WhisperInstaller {
     }
     log('✓ openai-whisper installed');
 
-    // Step 4: verify the resulting CLI
     log(`→ Verifying whisper CLI at ${vp.whisper}…`);
     if (!fs.existsSync(vp.whisper)) {
       const msg = `Install reported success but ${vp.whisper} was not created. Check your pip output above.`;
@@ -335,8 +343,6 @@ class WhisperInstaller {
       return { ok: false, command: null, message: msg, logs: msg };
     }
 
-    // Check for ffmpeg — whisper needs it for any non-WAV audio.
-    // We log a warning but don't fail; user can install it later.
     const ffmpeg = await this._probeFfmpeg();
     if (ffmpeg.found) {
       log(`✓ ffmpeg detected (${ffmpeg.path})`);
@@ -349,8 +355,6 @@ class WhisperInstaller {
       log(`! ${ffmpegMsg}`);
     }
 
-    // Quote the python path if it contains spaces (common on Windows
-    // user profiles like "C:\Users\CANDAN SINGH\...").
     const pythonPath = vp.python.includes(' ') ? `"${vp.python}"` : vp.python;
     const commandStr = `${pythonPath} -m whisper`;
     log(`✓ Whisper CLI ready: ${commandStr} (v${verify.version || '?'})`);
@@ -364,75 +368,59 @@ class WhisperInstaller {
     };
   }
 
-  /**
-   * Probe for ffmpeg on PATH. Returns { found, path }.
-   */
-  async _probeFfmpeg() {
+  async _probeFfmpeg(): Promise<FfmpegResult> {
     try {
-      const { spawnSync } = require('child_process');
       const r = spawnSync(
         this.platform === 'win32' ? 'where' : 'which',
         ['ffmpeg'],
         { windowsHide: true },
       );
       if (r.status === 0) {
-        const path = (r.stdout || '').toString().split(/\r?\n/)[0].trim();
-        return { found: true, path };
+        const ffmpegPath = (r.stdout || '').toString().split(/\r?\n/)[0].trim();
+        return { found: true, path: ffmpegPath };
       }
     } catch (_) { /* ignore */ }
     return { found: false, path: null };
   }
 
-  /**
-   * Short platform-tailored hints to show the user in the wizard.
-   */
-  installHints() {
+  installHints(): InstallHints {
     switch (this.platform) {
       case 'win32':
         return {
-          title: 'Install via a project-local Python venv',
+          title: WHISPER_VENV_TITLE,
           steps: [
             'Python 3.10+ must be on PATH (download from python.org if missing).',
             "We'll create <code>.venv-whisper\\</code> in the app directory — no admin needed.",
             'openai-whisper installs into the venv via pip (live progress shown below).',
-            'First transcription downloads the <code>small</code> model (~461 MB).',
+            WHISPER_SMALL_MODEL,
           ],
         };
       case 'darwin':
         return {
-          title: 'Install via a project-local Python venv',
+          title: WHISPER_VENV_TITLE,
           steps: [
             'Uses your existing Python 3 (install via Homebrew if missing).',
             "We'll create <code>.venv-whisper/</code> in the app directory.",
             'openai-whisper installs into the venv — no <code>sudo</code> required.',
-            'First transcription downloads the <code>small</code> model (~461 MB).',
+            WHISPER_SMALL_MODEL,
           ],
         };
       default:
         return {
-          title: 'Install via a project-local Python venv',
+          title: WHISPER_VENV_TITLE,
           steps: [
             'Uses your system Python 3.',
             "We'll create <code>.venv-whisper/</code> in the app directory.",
             'This avoids the "externally-managed-environment" pip error on Ubuntu 23.04+, Debian 12+, Fedora 38+.',
-            'First transcription downloads the <code>small</code> model (~461 MB).',
+            WHISPER_SMALL_MODEL,
           ],
         };
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────
-  // Internals
-  // ─────────────────────────────────────────────────────────────────
-
-  /**
-   * List of [cmd, ...args] candidates to probe. Always uses array form
-   * so paths with spaces survive intact.
-   */
-  _candidateCommands() {
+  _candidateCommands(): string[][] {
     const vp = this.venvPaths;
-    const out = [
-      // Project-local venv — the canonical location we install into.
+    const out: string[][] = [
       [vp.whisper],
       [vp.python, '-m', 'whisper'],
     ];
@@ -441,7 +429,6 @@ class WhisperInstaller {
       out.push(
         ['whisper'],
         ['whisper.exe'],
-        // System Python via the launcher `py` (canonical Windows invocation)
         ['py', '-m', 'whisper'],
         ['python', '-m', 'whisper'],
       );
@@ -463,12 +450,7 @@ class WhisperInstaller {
     return out;
   }
 
-  /**
-   * Parse a user-supplied command string (e.g. from WHISPER_COMMAND env)
-   * into a `[cmd, ...args]` tuple. Respects double-quoted segments so
-   * paths-with-spaces survive intact.
-   */
-  _parseCommandString(cmdString) {
+  _parseCommandString(cmdString: string): string[] | null {
     if (!cmdString) return null;
     const trimmed = String(cmdString).trim();
     if (!trimmed) return null;
@@ -476,31 +458,27 @@ class WhisperInstaller {
     return parts.map((p) => p.replace(/^"|"$/g, ''));
   }
 
-  async _probe(candidate) {
+  async _probe(candidate: string[]): Promise<ProbeResult> {
     const cmd = candidate[0];
     const args = [...candidate.slice(1), '--help'];
-    const r = await this.runExec(cmd, args);
+    const r = await this.runExecFn(cmd, args);
     if (!r.ok) return { ok: false };
     const version = this._extractVersion(r.stdout + r.stderr);
     return { ok: true, version };
   }
 
-  _extractVersion(text) {
+  _extractVersion(text: string): string | null {
     const m = text && text.match(/whisper\s+v?(\d+\.\d+\.\d+)/i);
     return m ? m[1] : null;
   }
 
-  /**
-   * Find a Python interpreter. Returns the resolved command name (which
-   * may be a full path) or null if nothing usable is on PATH.
-   */
-  _detectPython() {
+  _detectPython(): string | null {
     const candidates = this.platform === 'win32'
       ? ['py', 'python', 'python3']
       : ['python3', 'python'];
     for (const c of candidates) {
       try {
-        const which = require('child_process').spawnSync(
+        const which = spawnSync(
           this.platform === 'win32' ? 'where' : 'which',
           [c],
           { windowsHide: true, encoding: 'utf8' },
@@ -511,14 +489,10 @@ class WhisperInstaller {
             .split(/\r?\n/)
             .map((l) => l.trim())
             .filter(Boolean)
-            // Skip the Microsoft Store python stub (…\WindowsApps\python.exe):
-            // it's a launcher that opens the Store and fails `-m venv` with a
-            // cryptic error, so prefer any real interpreter instead.
             .filter((l) => !/WindowsApps/i.test(l));
           if (lines.length > 0) {
             return lines[0];
           }
-          // `py` is a valid launcher even when `where` prints no usable path.
           if (c === 'py') return c;
         }
       } catch (_) { /* ignore */ }
@@ -526,12 +500,8 @@ class WhisperInstaller {
     return null;
   }
 
-  /**
-   * Resolve Python's `--version` string into a `major.minor` tuple
-   * (e.g. '3.11'). Returns null if it can't be determined.
-   */
-  async _getPythonVersion(pythonCmd) {
-    const r = await this.runExec(pythonCmd, ['-c', 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'], {
+  async _getPythonVersion(pythonCmd: string): Promise<string | null> {
+    const r = await this.runExecFn(pythonCmd, ['-c', 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'], {
       timeout: 10000,
     });
     if (!r.ok) return null;
@@ -539,11 +509,7 @@ class WhisperInstaller {
     return m ? `${m[1]}.${m[2]}` : null;
   }
 
-  /**
-   * openai-whisper requires Python 3.9+. We warn below 3.10 and refuse
-   * below 3.9. Returns false if the version is too old.
-   */
-  _isPythonVersionOk(version) {
+  _isPythonVersionOk(version: string): boolean {
     const m = (version || '').match(/^(\d+)\.(\d+)/);
     if (!m) return false;
     const major = parseInt(m[1], 10);
@@ -553,8 +519,8 @@ class WhisperInstaller {
     return false;
   }
 
-  async downloadModel(modelName = 'small', { onProgress } = {}) {
-    const log = (line) => {
+  async downloadModel(modelName = 'small', { onProgress }: { onProgress?: (line: string) => void } = {}): Promise<DownloadResult> {
+    const log = (line: string) => {
       if (typeof onProgress === 'function' && line) {
         try { onProgress(line); } catch (_) { /* ignore */ }
       }
@@ -566,13 +532,13 @@ class WhisperInstaller {
       if (!detectResult.found) {
         return { ok: false, message: 'Whisper CLI not found. Install Whisper first.' };
       }
-      pythonCmd = this._pythonFromCommand(detectResult.command);
+      pythonCmd = this._pythonFromCommand(detectResult.command!);
     }
 
     const downloadRoot = this.modelDir;
     try { fs.mkdirSync(downloadRoot, { recursive: true }); } catch (_) { /* best effort */ }
     log(`→ Downloading ${modelName} weights to ${downloadRoot} (this may take a minute)…`);
-    const loadResult = await this.runExec(pythonCmd, [
+    const loadResult = await this.runExecFn(pythonCmd, [
       '-c',
       `import whisper; whisper.load_model(${JSON.stringify(modelName)}, download_root=${JSON.stringify(downloadRoot)}); print('model_loaded')`
     ], {
@@ -581,7 +547,7 @@ class WhisperInstaller {
     });
 
     if (!loadResult.ok) {
-      return { ok: false, message: loadResult.stderr || loadResult.error };
+      return { ok: false, message: loadResult.stderr || loadResult.error || 'Download failed' };
     }
 
     const modelPath = this._getModelPath(modelName);
@@ -589,7 +555,7 @@ class WhisperInstaller {
     return { ok: true, message: `Model ${modelName} downloaded successfully`, path: modelPath };
   }
 
-  _resolveWhisperPython() {
+  _resolveWhisperPython(): string | null {
     const vp = this.venvPaths;
     if (fs.existsSync(vp.python)) return vp.python;
 
@@ -598,7 +564,7 @@ class WhisperInstaller {
     return null;
   }
 
-  _pythonFromCommand(command) {
+  _pythonFromCommand(command: string): string {
     if (!command) return this.platform === 'win32' ? 'python' : 'python3';
     const tokens = (String(command).match(/(?:[^\s"]+|"[^"]*")+/g) || [])
       .map((p) => p.replace(/^"|"$/g, ''))
@@ -613,14 +579,9 @@ class WhisperInstaller {
     return this.platform === 'win32' ? 'python' : 'python3';
   }
 
-  /**
-   * Get the expected model cache path inside our unified model dir.
-   */
-  _getModelPath(modelName) {
+  _getModelPath(modelName: string): string {
     return path.join(this.modelDir, `${modelName}.pt`);
   }
 }
 
-module.exports = WhisperInstaller;
-module.exports.WhisperInstaller = WhisperInstaller;
-module.exports.runExec = runExec;
+export { WhisperInstaller, runExec };

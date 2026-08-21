@@ -13,18 +13,18 @@
  * `src/core/stealth.js` does the capturing and calls in here.
  */
 
-const BYTES_PER_PIXEL = 4;
+export const BYTES_PER_PIXEL = 4;
 
 /** Below this fraction of differing pixels, the capture could not see us. */
-const PROTECTED_MAX_DIFF_RATIO = 0.02;
+export const PROTECTED_MAX_DIFF_RATIO = 0.02;
 /** Above this, an opaque UI panel is plainly present in the frame. */
-const UNPROTECTED_MIN_DIFF_RATIO = 0.2;
+export const UNPROTECTED_MIN_DIFF_RATIO = 0.2;
 
 /**
  * Per-channel slack. Screen captures go through scaling and colour conversion,
  * so identical pixels rarely arrive byte-identical.
  */
-const CHANNEL_TOLERANCE = 8;
+export const CHANNEL_TOLERANCE = 8;
 
 /** A channel value at or below this counts as black. */
 const NEAR_BLACK_CHANNEL_MAX = 24;
@@ -36,7 +36,7 @@ const HIDDEN_NEAR_BLACK_MAX_RATIO = 0.5;
 /** Mask alpha at or below this means "the overlay paints nothing here". */
 const MASK_MIN_ALPHA = 16;
 
-const VERDICT = Object.freeze({
+export const VERDICT = Object.freeze({
   /** Capture cannot see the overlay. */
   PROTECTED: 'protected',
   /** Overlay is in the frame but unreadable -- the black-box fallback. */
@@ -47,9 +47,39 @@ const VERDICT = Object.freeze({
   UNCERTAIN: 'uncertain',
   /** Measurement could not be taken at all. Not a pass. */
   UNKNOWN: 'unknown'
-});
+} as const);
 
-function assertBitmap(value, name) {
+export type CaptureVerdictType = typeof VERDICT[keyof typeof VERDICT];
+
+type BitmapLike = Buffer | Uint8Array;
+
+interface CompareOptions {
+  mask?: BitmapLike;
+  channelTolerance?: number;
+  nearBlackChannelMax?: number;
+  maskMinAlpha?: number;
+}
+
+export interface CompareStats {
+  pixels: number;
+  comparedPixels: number;
+  differingPixels: number;
+  differingRatio: number;
+  shownNearBlackRatio: number;
+  hiddenNearBlackRatio: number;
+  maskApplied: boolean;
+}
+
+export interface CaptureVerdictResult {
+  verdict: CaptureVerdictType;
+  reason: string | null;
+}
+
+export interface VerifyResult extends CaptureVerdictResult {
+  stats: CompareStats;
+}
+
+function assertBitmap(value: BitmapLike, name: string): void {
   const isBytes = Buffer.isBuffer(value) || value instanceof Uint8Array;
   if (!isBytes) {
     throw new TypeError(`${name} must be a Buffer of BGRA bytes`);
@@ -61,7 +91,7 @@ function assertBitmap(value, name) {
   }
 }
 
-function isNearBlack(bitmap, offset, threshold) {
+function isNearBlack(bitmap: BitmapLike, offset: number, threshold: number): boolean {
   return (
     bitmap[offset] <= threshold &&
     bitmap[offset + 1] <= threshold &&
@@ -71,21 +101,13 @@ function isNearBlack(bitmap, offset, threshold) {
 
 /**
  * Count how many pixels differ between two crops of the same rect.
- *
- * @param {Buffer|Uint8Array} shown  crop captured with the overlay visible
- * @param {Buffer|Uint8Array} hidden crop captured with the overlay hidden
- * @param {{mask?: Buffer|Uint8Array, channelTolerance?: number,
- *          nearBlackChannelMax?: number, maskMinAlpha?: number}} [options]
- *   `mask` is the overlay's own rendered bitmap. Its alpha channel restricts
- *   the comparison to pixels the overlay actually paints, which matters
- *   because the overlay window is mostly transparent -- an unprotected panel
- *   covering a quarter of the window would otherwise read as a 25% diff and
- *   land in the uncertain band instead of failing outright.
- * @returns {{pixels: number, comparedPixels: number, differingPixels: number,
- *            differingRatio: number, shownNearBlackRatio: number,
- *            hiddenNearBlackRatio: number, maskApplied: boolean}}
  */
-function compareFrames(shown, hidden, options = {}) {
+// eslint-disable-next-line sonarjs/cognitive-complexity
+export function compareFrames(
+  shown: BitmapLike,
+  hidden: BitmapLike,
+  options: CompareOptions = {}
+): CompareStats {
   assertBitmap(shown, 'shown');
   assertBitmap(hidden, 'hidden');
 
@@ -97,18 +119,18 @@ function compareFrames(shown, hidden, options = {}) {
   }
 
   const tolerance = Number.isFinite(options.channelTolerance)
-    ? options.channelTolerance
+    ? options.channelTolerance!
     : CHANNEL_TOLERANCE;
   const nearBlackMax = Number.isFinite(options.nearBlackChannelMax)
-    ? options.nearBlackChannelMax
+    ? options.nearBlackChannelMax!
     : NEAR_BLACK_CHANNEL_MAX;
   const maskMinAlpha = Number.isFinite(options.maskMinAlpha)
-    ? options.maskMinAlpha
+    ? options.maskMinAlpha!
     : MASK_MIN_ALPHA;
 
   const pixels = shown.length / BYTES_PER_PIXEL;
 
-  let mask = null;
+  let mask: BitmapLike | null = null;
   if (options.mask) {
     assertBitmap(options.mask, 'mask');
     if (options.mask.length === shown.length) {
@@ -156,7 +178,7 @@ function compareFrames(shown, hidden, options = {}) {
     }
   }
 
-  const ratio = (n) => (comparedPixels === 0 ? 0 : n / comparedPixels);
+  const ratio = (n: number): number => (comparedPixels === 0 ? 0 : n / comparedPixels);
 
   return {
     pixels,
@@ -175,11 +197,8 @@ function compareFrames(shown, hidden, options = {}) {
  * Every ambiguous or malformed input resolves to `uncertain` or `unknown`,
  * never `protected`. The operator is about to decide whether to share their
  * screen on the strength of this answer.
- *
- * @param {ReturnType<typeof compareFrames>} stats
- * @returns {{verdict: string, reason: string | null}}
  */
-function classifyCaptureVerdict(stats) {
+export function classifyCaptureVerdict(stats: CompareStats): CaptureVerdictResult {
   const comparedPixels = Number(stats?.comparedPixels);
   const differingRatio = Number(stats?.differingRatio);
   const shownNearBlackRatio = Number(stats?.shownNearBlackRatio ?? 0);
@@ -248,25 +267,12 @@ function classifyCaptureVerdict(stats) {
 
 /**
  * Compare two crops and classify the result in one call.
- *
- * @param {Buffer|Uint8Array} shown
- * @param {Buffer|Uint8Array} hidden
- * @param {Parameters<typeof compareFrames>[2]} [options]
- * @returns {{verdict: string, reason: string | null, stats: ReturnType<typeof compareFrames>}}
  */
-function verifyFrames(shown, hidden, options = {}) {
+export function verifyFrames(
+  shown: BitmapLike,
+  hidden: BitmapLike,
+  options: CompareOptions = {}
+): VerifyResult {
   const stats = compareFrames(shown, hidden, options);
   return { ...classifyCaptureVerdict(stats), stats };
 }
-
-module.exports = {
-  compareFrames,
-  classifyCaptureVerdict,
-  verifyFrames,
-  VERDICT,
-  BYTES_PER_PIXEL,
-  PROTECTED_MAX_DIFF_RATIO,
-  UNPROTECTED_MIN_DIFF_RATIO,
-  CHANNEL_TOLERANCE,
-  NEAR_BLACK_CHANNEL_MAX
-};
