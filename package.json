@@ -156,7 +156,6 @@
     "compile": "tsc",
     "dev": "npm run build:app && electron . --no-sandbox --disable-gpu",
     "dist": "npm run build:win",
-    "generate-icons": "electron scripts/generate-icons.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "pack": "npm run clean && npm run build:app && electron-builder --dir",
@@ -165,7 +164,6 @@
     "release": "npm run build:all",
     "start": "npm run build:app && electron .",
     "test": "npm run compile && node --test \"out/test/**/*.test.js\"",
-    "test-speech": "node scripts/test-speech.js",
     "typecheck": "tsc --noEmit",
     "watch": "tsc --watch"
   },
