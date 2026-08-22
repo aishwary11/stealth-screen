@@ -1,15 +1,11 @@
 // @ts-nocheck
-const PRIMARY_SDK_METHOD = 'PRIMARY_SDK_METHOD';
-const ALTERNATIVE_HTTPS_METHOD = 'ALTERNATIVE_HTTPS_METHOD';
 const ERR_LLM_NOT_INITIALIZED = 'ERR_LLM_NOT_INITIALIZED';
 const LLM_GEMINI_ENABLE_FALLBACK = 'llm.gemini.enableFallbackMethod';
 const LLM_GEMINI_TIMEOUT = 'llm.gemini.timeout';
 const LLM_GEMINI_FALLBACK_ENABLED = 'llm.gemini.fallbackEnabled';
 const LLM_GEMINI_FALLBACK_MODELS = 'llm.gemini.fallbackModels';
-const ERROR_CODE_503 = '503';
 const ERROR_HIGH_DEMAND = 'high demand';
 const RATE_LIMIT_ERROR = 'RATE_LIMIT_ERROR';
-const ERROR_UNAVAILABLE = 'UNAVAILABLE';
 
 import https from 'https';
 import { GoogleGenAI } from '@google/genai';

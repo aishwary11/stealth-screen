@@ -1,11 +1,11 @@
 {
   "author": {
-    "email": "info@techycsr.dev",
-    "name": "TechyCSR",
-    "url": "https://techycsr.dev"
+    "email": "info@aishwary11.github.io",
+    "name": "aishwary11",
+    "url": "https://aishwary11.github.io"
   },
   "build": {
-    "appId": "com.opencluely.app",
+    "appId": "com.stealthscreen.app",
     "asarUnpack": [
       "out/assets/icons/**/*",
       "out/prompts/**/*",
@@ -37,7 +37,7 @@
     },
     "dmg": {
       "backgroundColor": "#000000",
-      "title": "OpenCluely Interview Assistant",
+      "title": "Stealth Screen Interview Assistant",
       "window": {
         "height": 400,
         "width": 600
@@ -72,9 +72,9 @@
       "darkModeSupport": true,
       "icon": "assets/icons/app-icon.png",
       "extendInfo": {
-        "NSCameraUsageDescription": "OpenCluely does not record video; this entitlement is only present for media-capture compatibility.",
-        "NSMicrophoneUsageDescription": "OpenCluely uses the microphone to transcribe your speech locally with Whisper.",
-        "NSScreenCaptureUsageDescription": "OpenCluely captures the screen to read on-screen content for AI assistance."
+        "NSCameraUsageDescription": "Stealth Screen does not record video; this entitlement is only present for media-capture compatibility.",
+        "NSMicrophoneUsageDescription": "Stealth Screen uses the microphone to transcribe your speech locally with Whisper.",
+        "NSScreenCaptureUsageDescription": "Stealth Screen captures the screen to read on-screen content for AI assistance."
       },
       "gatekeeperAssess": false,
       "hardenedRuntime": false,
@@ -97,7 +97,7 @@
     },
     "nsis": {
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "OpenCluely-Setup-${version}.${ext}",
+      "artifactName": "StealthScreen-Setup-${version}.${ext}",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false,
@@ -109,9 +109,9 @@
       "perMachine": false
     },
     "portable": {
-      "artifactName": "OpenCluely-Portable-${version}.${ext}"
+      "artifactName": "StealthScreen-Portable-${version}.${ext}"
     },
-    "productName": "OpenCluely",
+    "productName": "Stealth Screen",
     "win": {
       "icon": "assets/icons/app-icon.ico",
       "target": "nsis"
@@ -138,10 +138,10 @@
   },
   "license": "ISC",
   "main": "out/src/main/index.js",
-  "name": "opencluely",
+  "name": "stealth-screen",
   "repository": {
     "type": "git",
-    "url": "https://github.com/TechyCSR/OpenCluely"
+    "url": "https://github.com/aishwary11/stealth-screen"
   },
   "scripts": {
     "build": "npm run clean && npm run build:app && electron-builder",

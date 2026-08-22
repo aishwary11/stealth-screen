@@ -33,7 +33,7 @@ export type CaptureStealthLevel = typeof CAPTURE_STEALTH[keyof typeof CAPTURE_ST
 
 const LINUX_REASON =
   'Electron does not implement window content protection on Linux, and no ' +
-  'package supplies it. Every OpenCluely window is visible to screen shares, ' +
+  'package supplies it. Every Stealth Screen window is visible to screen shares, ' +
   'recordings and screenshots. Use the panic-hide shortcut before you share.';
 
 /**

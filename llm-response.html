@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>OpenCluely</title>
+    <title>Stealth Screen</title>
     <script src="src/renderer/shared/markdown.js"></script>
     <script src="src/renderer/shared/mathrender.js"></script>
     <style>
@@ -152,7 +152,7 @@
         /* Split layout improvements */
         .split-layout {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-template-columns: 1.6fr 1fr;
             gap: 0.75rem;
             height: 100vh;
             padding: 0;
@@ -545,7 +545,8 @@
         <!-- Loading State -->
         <div id="loading" class="loading">
             <div class="loading-compact">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4CAF50" stroke-width="2" style="animation: spin 1.5s linear infinite; margin-right: 10px;"><path d="M12 2a4 4 0 0 1 4 4v1a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M16 11v1a4 4 0 0 1-8 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/><path d="M8 22h8"/></svg><span style="color: rgba(255,255,255,0.85); font-size: 13px; font-weight: 600; letter-spacing: 0.5px;">Analyzing</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4CAF50" stroke-width="2" style="animation: spin 1.5s linear infinite; margin-right: 10px;"><path d="M12 2a4 4 0 0 1 4 4v1a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M16 11v1a4 4 0 0 1-8 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/><path d="M8 22h8"/></svg>                    <span style="color: rgba(255,255,255,0.85); font-size: 13px; font-weight: 600; letter-spacing: 0.5px;">Analyzing</span>
+                    <span id="elapsed-timer" style="color: rgba(255,255,255,0.5); font-size: 11px; margin-left: 6px; font-weight: 400;"></span>
                 <div class="dots-container">
                     <div class="bouncing-dot"></div>
                     <div class="bouncing-dot"></div>
@@ -558,17 +559,17 @@
         <div id="response-content" class="content-area hidden">
             <!-- Split Layout -->
             <div id="split-layout" class="split-layout hidden">
-                <!-- Text Panel -->
-                <div class="text-panel">
-                    <div class="panel-content" tabIndex={0}>
-                        <div id="text-content" class="markdown-content"></div>
-                    </div>
-                </div>
-
-                <!-- Code Panel -->
+                <!-- Code Panel (left, wider) -->
                 <div class="code-panel">
                     <div class="panel-content" tabIndex={0}>
                         <div id="code-content"></div>
+                    </div>
+                </div>
+
+                <!-- Text Panel (right) -->
+                <div class="text-panel">
+                    <div class="panel-content" tabIndex={0}>
+                        <div id="text-content" class="markdown-content"></div>
                     </div>
                 </div>
             </div>
@@ -584,7 +585,7 @@
 
     <script>
         // Global variables
-        let currentLayout = 'split';
+        let _currentLayout = 'split';
         let hasCode = false;
         let currentSkill = 'dsa';
         let isInteractive = false;
@@ -669,7 +670,7 @@
                                     hideLoadingState();
                                     displayResponse({ content: _streamBuf });
                                 }
-                            }, 80);
+                            }, 10);
                         }
                     }
                 });
@@ -718,27 +719,48 @@
             }
         } // end initLLMResponseWindow
 
+        let _elapsedInterval = null;
+        let _elapsedStart = 0;
+
+        function startElapsedTimer() {
+            _elapsedStart = Date.now();
+            const timerEl = document.getElementById('elapsed-timer');
+            if (timerEl) timerEl.textContent = '0.0s';
+            _elapsedInterval = setInterval(() => {
+                const secs = ((Date.now() - _elapsedStart) / 1000).toFixed(1);
+                if (timerEl) timerEl.textContent = secs + 's';
+            }, 200);
+        }
+
+        function stopElapsedTimer() {
+            if (_elapsedInterval) { clearInterval(_elapsedInterval); _elapsedInterval = null; }
+            const timerEl = document.getElementById('elapsed-timer');
+            if (timerEl) timerEl.textContent = '';
+        }
+
         function showLoadingState() {
             const loadingElement = document.getElementById('loading');
             const responseElement = document.getElementById('response-content');
 
             if (loadingElement) {
                 loadingElement.classList.remove('hidden');
-                loadingElement.style.display = ''; // Remove any forced display styles
+                loadingElement.style.display = '';
             }
 
             if (responseElement) {
                 responseElement.classList.add('hidden');
             }
 
+            startElapsedTimer();
             console.log('Loading state shown - should see Analyzing...');
         }
 
         function hideLoadingState() {
+            stopElapsedTimer();
             const loadingElement = document.getElementById('loading');
             if (loadingElement) {
                 loadingElement.classList.add('hidden');
-                loadingElement.style.display = 'none'; // Force hide
+                loadingElement.style.display = 'none';
                 console.log('Loading state hidden');
             } else {
                 console.error('Loading element not found!');
@@ -811,7 +833,7 @@
             const contentMetrics = calculateContentMetrics(response, codeBlocks);
 
             if (hasCode) {
-                // Split layout: text on left, code on right
+                // Split layout: code on left, text on right
                 displaySplitLayout(response, codeBlocks);
             } else {
                 // Full layout: all content in one panel

@@ -17,7 +17,7 @@ const commonRules = {
   // Standard JS hygiene
   'no-unused-vars':  'off', // handled by @typescript-eslint/no-unused-vars for TS
   'no-undef':        'off', // TypeScript handles this
-  'no-console':      'warn',
+  'no-console':      ['warn', { allow: ['error'] }],
   'eqeqeq':          ['error', 'always'],
   'no-var':          'error',
   'prefer-const':    'error',

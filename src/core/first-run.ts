@@ -19,7 +19,7 @@ class FirstRunManager {
   constructor(options: FirstRunOptions = {}) {
     this.cwd = options.cwd || process.cwd();
     this.envPath = options.envPath || path.join(this.cwd, '.env');
-    this.sentinelPath = options.sentinelPath || path.join(this.cwd, '.opencluely-firstrun-completed');
+    this.sentinelPath = options.sentinelPath || path.join(this.cwd, '.stealth-screen-firstrun-completed');
   }
 
   needsOnboarding(): boolean {
@@ -102,7 +102,7 @@ class FirstRunManager {
       try { return fs.readFileSync(candidate, 'utf8'); } catch (_) { /* try next */ }
     }
     return [
-      '# OpenCluely configuration',
+      '# Stealth Screen configuration',
       'GEMINI_API_KEY=your_gemini_api_key_here',
       'SPEECH_PROVIDER=whisper',
       'WHISPER_COMMAND=whisper',

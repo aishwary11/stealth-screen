@@ -57,7 +57,7 @@ export class CaptureService {
     try {
       const sources = await desktopCapturer.getSources({
         types: ['screen'],
-        thumbnailSize: { width: 1280, height: 720 }
+        thumbnailSize: { width: 640, height: 480 }
       });
 
     process.stderr.write('[Capture] Starting capture, sources found: ' + sources.length + '\n');
@@ -78,7 +78,7 @@ export class CaptureService {
         throw new Error('Failed to capture screen');
       }
 
-      const imageBuffer = thumbnail.toJPEG(80);
+      const imageBuffer = thumbnail.toJPEG(50);
       process.stderr.write('[Capture] Screenshot captured: ' + imageBuffer.length + ' bytes, display=' + source.display_id + '\n');
       return {
         imageBuffer,

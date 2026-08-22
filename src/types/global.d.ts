@@ -1,5 +1,5 @@
 /**
- * OpenCluely — Global TypeScript declarations
+ * Stealth Screen — Global TypeScript declarations
  *
  * Covers the IPC bridge exposed via contextBridge in preload.ts, app settings,
  * and the payload shapes shared between the main process and the renderers.

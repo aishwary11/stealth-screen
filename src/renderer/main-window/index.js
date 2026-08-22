@@ -979,7 +979,7 @@ class MainWindowUI {
             menu.remove();
         });
 
-        const quitOption = this.createMenuItem('Quit OpenCluely', 'fa-power-off', () => {
+        const quitOption = this.createMenuItem('Quit Stealth Screen', 'fa-power-off', () => {
             if (window.electronAPI?.quit) {
                 window.electronAPI.quit();
             }

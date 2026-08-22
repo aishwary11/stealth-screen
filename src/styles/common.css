@@ -1,4 +1,4 @@
-/* Common Styles for OpenCluely UI Components */
+/* Common Styles for Stealth Screen UI Components */
 
 /* Font imports — the vendored FontAwesome subset under assets/, not the npm
    package. An @import reaching into node_modules does not resolve once the app

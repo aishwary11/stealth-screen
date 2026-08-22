@@ -7,7 +7,7 @@ const { BrowserWindow, screen, desktopCapturer, shell } = require('electron');
 import * as config from '../core/config';
 
 class WindowManager {
-  constructor() {
+  constructor () {
     this.windows = new Map();
     this.activeWindow = 'main';
     this.isInteractive = true; // default to interactive so windows are clickable/drag-able
@@ -28,24 +28,24 @@ class WindowManager {
     this.isInitialized = false;
     this.isInitializing = false;
     this.isRecording = false;
-    
+
     // Add debouncing to prevent excessive operations
     this.lastEnforceTime = 0;
     this.enforceDebounceMs = 1000; // Only enforce once per second
     this.focusLocked = false; // Prevent focus loops
-    
+
     // Window binding properties
     this.bindWindows = true; // Enable window binding by default
     this.windowGap = 10; // Small gap between windows
     this.boundWindowsPosition = { x: 0, y: 0 }; // Track position of bound windows
-    
+
     this.windowConfigs = {
       main: {
         width: 520,
         height: 35,
         useContentSize: true,
         file: 'index.html',
-        title: 'OpenCluely'
+        title: 'Stealth Screen'
       },
       chat: {
         width: 500,
@@ -81,7 +81,7 @@ class WindowManager {
         width: 560,
         height: 680,
         file: 'onboarding.html',
-        title: 'Welcome to OpenCluely',
+        title: 'Welcome to Stealth Screen',
         frame: false,
         titleBarStyle: 'hidden',
         transparent: true,
@@ -110,7 +110,7 @@ class WindowManager {
     }
 
     this.isInitializing = true;
-    
+
     try {
       // Pass autoShow so the main window doesn't flash visible during
       // first-run onboarding before the user has configured API keys.
@@ -118,19 +118,19 @@ class WindowManager {
       await this.createChatWindow();
       await this.createLLMResponseWindow();
       await this.createSettingsWindow();
-      
+
       this.setupWindowEventHandlers();
       this.setupScreenTracking();
       this.setupScreenCaptureAvailabilityWatcher();
 
       // Make windows interactive by default so they are not click-through
       this.setInteractive(true);
-      
+
       // Optionally show the main window (deferred during onboarding)
       if (showMainWindow) {
         await this.showMainWindow();
       }
-      
+
       this.isInitialized = true;
       this.isInitializing = false;
     } catch (error) {
@@ -142,7 +142,7 @@ class WindowManager {
   async showMainWindow() {
     const mainWindow = this.windows.get('main');
     if (!mainWindow) return;
-    
+
     // Immediate always-on-top enforcement for main window
     if (process.platform === 'darwin') {
       try {
@@ -153,11 +153,11 @@ class WindowManager {
     } else {
       mainWindow.setAlwaysOnTop(true);
     }
-    
+
     // Wait for app to fully initialize and detect current desktop
     await new Promise((resolve) => setTimeout(resolve, 100));
     this.showOnCurrentDesktop(mainWindow);
-    
+
     // Additional enforcement after showing
     await new Promise((resolve) => setTimeout(resolve, 200));
     if (!mainWindow.isDestroyed()) {
@@ -171,7 +171,7 @@ class WindowManager {
         mainWindow.setAlwaysOnTop(true);
       }
     }
-    
+
     this.isVisible = true;
     // Notify renderer to refresh speech availability
     mainWindow.webContents.send('main-window-shown', {});
@@ -240,7 +240,7 @@ class WindowManager {
     }
     const window = await this.createWindow('llmResponse');
     this.windows.set('llmResponse', window);
-    
+
     window.hide();
     return window;
   }
@@ -288,7 +288,7 @@ class WindowManager {
 
     // Type-specific window configurations
     let browserWindowOptions;
-    
+
     if (type === 'settings') {
       // Completely minimal settings window - no decorations at all
       browserWindowOptions = {
@@ -310,7 +310,7 @@ class WindowManager {
           disableAutoHideCursor: true
         })
       };
-  } else if (type === 'onboarding') {
+    } else if (type === 'onboarding') {
       // First-run onboarding wizard — same frameless/panel style as
       // settings, but closable (X button) and slightly larger.
       browserWindowOptions = {
@@ -331,7 +331,7 @@ class WindowManager {
           disableAutoHideCursor: true
         })
       };
-  } else if (type === 'main') {
+    } else if (type === 'main') {
       // Main window configuration - fit to content, completely frameless
       browserWindowOptions = {
         ...baseOptions,
@@ -340,11 +340,11 @@ class WindowManager {
         titleBarOverlay: false,
         transparent: true,
         backgroundColor: COLOR_TRANSPARENT,
-  // Allow resizing so users can adjust width; we will lock height in handlers
-  resizable: true,
-    // Keep the original max width as cap; allow small min width so it can collapse to one icon
-    minWidth: 60,
-    maxWidth: this.windowConfigs.main.width,
+        // Allow resizing so users can adjust width; we will lock height in handlers
+        resizable: true,
+        // Keep the original max width as cap; allow small min width so it can collapse to one icon
+        minWidth: 60,
+        maxWidth: this.windowConfigs.main.width,
         minimizable: false,
         maximizable: false,
         closable: false,
@@ -437,7 +437,7 @@ class WindowManager {
     browserWindowOptions.kiosk = false;
     browserWindowOptions.simpleFullscreen = false;
 
-  const window = new BrowserWindow(browserWindowOptions);
+    const window = new BrowserWindow(browserWindowOptions);
 
     // Mute all audio output from every window
     window.webContents.setAudioMuted(true);
@@ -459,16 +459,16 @@ class WindowManager {
       }
     });
 
-  // Load the HTML file
+    // Load the HTML file
     await window.loadFile(windowConfig.file);
-    
-  // Position the window
+
+    // Position the window
     this.positionWindow(window, type);
-    
-  // Apply simplified stealth measures
+
+    // Apply simplified stealth measures
     this.applyStealthMeasures(window, type);
-    
-  // Initialize interaction mode based on current state for ALL windows
+
+    // Initialize interaction mode based on current state for ALL windows
     if (this.isInteractive) {
       window.setIgnoreMouseEvents(false);
     } else {
@@ -517,7 +517,7 @@ class WindowManager {
         });
       } catch { /* ignore */ }
     }
-    
+
     // Show window on current desktop if requested
     if (showOnCreate) {
       this.showOnCurrentDesktop(window);
@@ -527,7 +527,7 @@ class WindowManager {
     return window;
   }
 
-  applyStealthMeasures(window, type) {
+  applyStealthMeasures(window: Electron.BrowserWindow) {
     // Enhanced always-on-top enforcement for all platforms
     if (process.platform === 'darwin') {
       // macOS: Use native window level constants for maximum effectiveness
@@ -540,27 +540,25 @@ class WindowManager {
           'floating',        // Floating level
           'normal'           // Fallback to normal with alwaysOnTop
         ];
-        
+
         let levelSet = false;
         for (const level of levels) {
           try {
             window.setAlwaysOnTop(true, level, 1);
             levelSet = true;
             break;
-          } catch (levelError) {
+          } catch (error) {
+            console.error("Error", error);
           }
         }
-        
+
         if (!levelSet) {
-          // Final fallback
           window.setAlwaysOnTop(true);
         }
-        
-        // Additional macOS-specific enforcement
+
         setTimeout(() => {
           if (!window.isDestroyed()) {
             try {
-              // Force re-application of always-on-top
               window.setAlwaysOnTop(false);
               setTimeout(() => {
                 if (!window.isDestroyed()) {
@@ -568,34 +566,32 @@ class WindowManager {
                 }
               }, 50);
             } catch (error) {
+              console.error("Error", error);
             }
           }
         }, 200);
-        
+
       } catch (error) {
-        // Absolute fallback
+        console.error("Error setting always-on-top level:", error);
         window.setAlwaysOnTop(true);
       }
     } else if (process.platform === 'win32') {
-      // Windows: Multiple enforcement attempts
       window.setAlwaysOnTop(true);
-      
       setTimeout(() => {
         if (!window.isDestroyed()) {
           window.setAlwaysOnTop(true);
         }
       }, 100);
-      
+
       setTimeout(() => {
         if (!window.isDestroyed()) {
           window.setAlwaysOnTop(true);
         }
       }, 500);
-      
+
     } else {
-      // Linux and other platforms
       window.setAlwaysOnTop(true);
-      
+
       setTimeout(() => {
         if (!window.isDestroyed()) {
           window.setAlwaysOnTop(true);
@@ -605,21 +601,20 @@ class WindowManager {
 
     // Ensure window appears on all workspaces/desktops initially
     window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    
+
     // Hide from taskbar to maintain stealth
     window.setSkipTaskbar(true);
-    
+
     // Make window undetectable by screen capture (if supported)
     try {
       window.setContentProtection(true);
       if (process.platform === 'linux' && !this._warnedNoContentProtection) {
         this._warnedNoContentProtection = true;
-        console.warn('[Stealth] contentProtection is NOT supported on Linux. OpenCluely windows WILL be visible to screen sharing. Use the panic-hide shortcut (Ctrl+Shift+V) before sharing your screen.');
       }
-    } catch (_error) {
-      // contentProtection not supported on this platform
+    } catch (error) {
+      console.error("Error setting content protection:", error);
     }
-    
+
     // More aggressive event listeners to maintain always-on-top behavior
     const enforceAlwaysOnTop = () => {
       if (!window.isDestroyed()) {
@@ -636,30 +631,31 @@ class WindowManager {
             window.setAlwaysOnTop(true);
           }
         } catch (error) {
+          console.error("Error setting always-on-top level:", error);
         }
       }
     };
-    
+
     // Event-based enforcement
     window.on('blur', () => {
       setTimeout(enforceAlwaysOnTop, 50);
       setTimeout(enforceAlwaysOnTop, 200);
       setTimeout(enforceAlwaysOnTop, 500);
     });
-    
+
     window.on('show', () => {
       setTimeout(enforceAlwaysOnTop, 50);
       setTimeout(enforceAlwaysOnTop, 200);
     });
-    
+
     window.on('focus', () => {
       setTimeout(enforceAlwaysOnTop, 50);
     });
-    
+
     window.on('restore', () => {
       setTimeout(enforceAlwaysOnTop, 50);
     });
-    
+
     // Periodic enforcement every 3 seconds (more frequent)
     const periodicEnforcement = setInterval(() => {
       if (window.isDestroyed()) {
@@ -668,23 +664,23 @@ class WindowManager {
       }
       enforceAlwaysOnTop();
     }, 3000);
-    
+
   }
 
   positionWindow(window, type) {
     const display = this.currentDisplay || screen.getPrimaryDisplay();
     const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
-    
+
     if (this.bindWindows && (type === 'main' || type === 'llmResponse')) {
       // Position bound windows together
       this.positionBoundWindows();
       return;
     }
-    
+
     // All windows positioned at top of screen with small margin
     const topMargin = 20;
     const [windowWidth] = window.getSize();
-    
+
     const positions = {
       main: { x: displayX + 50, y: displayY + topMargin },
       chat: { x: displayX + screenWidth - windowWidth - 50, y: displayY + topMargin },
@@ -694,91 +690,88 @@ class WindowManager {
 
     const position = positions[type] || { x: displayX + 100, y: displayY + topMargin };
     window.setPosition(position.x, position.y);
-    
+
   }
 
   // New method to position bound windows (vertical column layout) - Always at top
   positionBoundWindows() {
     const mainWindow = this.windows.get('main');
     const llmWindow = this.windows.get('llmResponse');
-    
+
     if (!mainWindow || !llmWindow) return;
-    
+
     const display = this.currentDisplay || screen.getPrimaryDisplay();
     const { x: displayX, y: displayY, width: screenWidth } = display.workArea;
-    
+
     const [mainWidth, mainHeight] = mainWindow.getSize();
     const [llmWidth] = llmWindow.getSize();
-    
+
     // Always position at the top of the screen with small margin
     const topMargin = 20;
     const startY = displayY + topMargin;
-    
+
     // Use the wider window for horizontal centering
     const maxWidth = Math.max(mainWidth, llmWidth);
-    
+
     // Center horizontally on the display
     const xPosition = displayX + Math.round((screenWidth - maxWidth) / 2);
-    
+
     // Ensure windows don't go outside screen bounds horizontally
     const adjustedMainX = Math.max(displayX, Math.min(displayX + screenWidth - mainWidth, xPosition));
     const adjustedLlmX = Math.max(displayX, Math.min(displayX + screenWidth - llmWidth, xPosition));
-    
+
     // Position main window (top)
     const mainX = adjustedMainX;
     const mainY = startY;
     mainWindow.setPosition(mainX, mainY);
-    
+
     // Position LLM response window below with gap
     const llmX = adjustedLlmX;
     const llmY = startY + mainHeight + this.windowGap;
     llmWindow.setPosition(llmX, llmY);
-    
+
     // Update stored position (use main window position as reference)
     this.boundWindowsPosition = { x: adjustedMainX, y: startY };
-    
+
   }
 
   // New method to move bound windows (column layout) - Maintains top positioning preference
   moveBoundWindows(deltaX, deltaY) {
     if (!this.bindWindows) return;
-    
+
     const mainWindow = this.windows.get('main');
     const llmWindow = this.windows.get('llmResponse');
-    
+
     if (!mainWindow || !llmWindow) return;
-    
+
     const display = this.currentDisplay || screen.getPrimaryDisplay();
     const { x: displayX, y: displayY, width: screenWidth, height: screenHeight } = display.workArea;
-    
+
     // Get current positions and sizes
     const [mainX, mainY] = mainWindow.getPosition();
     const [llmX] = llmWindow.getPosition();
     const [mainWidth, mainHeight] = mainWindow.getSize();
     const [llmWidth, llmHeight] = llmWindow.getSize();
-    
+
     // Calculate total height for bounds checking
     const totalHeight = mainHeight + this.windowGap + llmHeight;
     const topMargin = 20;
     const minY = displayY + topMargin;
-    
-    // Calculate new positions with bounds checking
+
     const newMainX = Math.max(displayX, Math.min(displayX + screenWidth - mainWidth, mainX + deltaX));
-    // Ensure we don't go above the top margin or below screen bounds
     const newMainY = Math.max(minY, Math.min(displayY + screenHeight - totalHeight, mainY + deltaY));
-    
-    // LLM window follows the same horizontal movement but maintains vertical relationship
+
     const newLlmX = Math.max(displayX, Math.min(displayX + screenWidth - llmWidth, llmX + deltaX));
     const newLlmY = newMainY + mainHeight + this.windowGap;
-    
+
     // Move both windows
     mainWindow.setPosition(newMainX, newMainY);
     llmWindow.setPosition(newLlmX, newLlmY);
-    
+
     // Update stored position (use main window as reference)
     this.boundWindowsPosition.x = newMainX;
     this.boundWindowsPosition.y = newMainY;
-    
+
   }
 
   showOnCurrentDesktop(win) {
@@ -798,8 +791,10 @@ class WindowManager {
           win.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
         } catch {
           try { win.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 2); }
-          catch { try { win.setAlwaysOnTop(true, 'floating', 2); }
-          catch { win.setAlwaysOnTop(true); }}
+          catch {
+            try { win.setAlwaysOnTop(true, 'floating', 2); }
+            catch { win.setAlwaysOnTop(true); }
+          }
         }
       };
 
@@ -836,7 +831,7 @@ class WindowManager {
     }
 
   }
-  
+
   setupWindowEventHandlers() {
     this.windows.forEach((window, type) => {
       window.on('closed', () => {
@@ -893,7 +888,6 @@ class WindowManager {
     }
 
     this.isCheckingScreenCaptureStatus = true;
-    const previousAvailability = this.screenCaptureStatus.available;
     const checkedAt = new Date().toISOString();
 
     try {
@@ -907,24 +901,12 @@ class WindowManager {
         lastError: null,
         lastCheckedAt: checkedAt
       };
-
-      if (previousAvailability === false) {
-      }
     } catch (error) {
       this.screenCaptureStatus = {
         available: false,
         lastError: error.message,
         lastCheckedAt: checkedAt
       };
-
-      const logContext = {
-        error: error.message,
-        isScreenBeingShared: this.isScreenBeingShared
-      };
-
-      if (previousAvailability === false) {
-      } else {
-      }
     } finally {
       this.isCheckingScreenCaptureStatus = false;
     }
@@ -946,7 +928,7 @@ class WindowManager {
   }
 
   handleScreenSharingStarted() {
-    
+
     this.windows.forEach((window, _type) => {
       if (!window.isDestroyed()) {
         window.hide();
@@ -956,7 +938,7 @@ class WindowManager {
   }
 
   handleScreenSharingStopped() {
-    
+
     if (this.wasVisibleBeforeSharing) {
       this.moveWindowsToActiveScreen();
       this.showAllWindows();
@@ -982,7 +964,7 @@ class WindowManager {
       this.showOnCurrentDesktop(targetWindow);
 
       this.activeWindow = windowType;
-      
+
     }
   }
 
@@ -996,13 +978,13 @@ class WindowManager {
         this.showOnCurrentDesktop(window);
       }
     });
-    
+
     this.isVisible = true;
     const activeWindow = this.windows.get(this.activeWindow);
     if (activeWindow) {
       activeWindow.focus();
     }
-    
+
   }
 
   hideAllWindows() {
@@ -1011,7 +993,7 @@ class WindowManager {
         window.hide();
       }
     });
-    
+
     this.isVisible = false;
   }
 
@@ -1025,13 +1007,13 @@ class WindowManager {
     } else {
       this.showAllWindows();
     }
-    
+
     return this.isVisible;
   }
 
   setInteractive(interactive) {
     this.isInteractive = interactive;
-    
+
     this.windows.forEach((window, _type) => {
       if (!window.isDestroyed()) {
         if (interactive) {
@@ -1044,33 +1026,33 @@ class WindowManager {
         window.webContents.send('interaction-mode-changed', interactive);
       }
     });
-    
+
   }
 
   toggleInteraction() {
     this.setInteractive(!this.isInteractive);
-    
+
     // Ensure all windows remain always-on-top after interaction mode change
     this.enforceAlwaysOnTopForAllWindows();
-    
+
     return this.isInteractive;
   }
 
   // New method to enforce always-on-top for all windows
   enforceAlwaysOnTopForAllWindows() {
-    this.windows.forEach((window, type) => {
+    this.windows.forEach((window: BrowserWindow) => {
       if (!window.isDestroyed()) {
         try {
           if (process.platform === 'darwin') {
             // Try multiple levels for macOS
             window.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 1);
-            
+
             setTimeout(() => {
               if (!window.isDestroyed()) {
                 window.setAlwaysOnTop(true, 'floating', 1);
               }
             }, 100);
-            
+
             setTimeout(() => {
               if (!window.isDestroyed()) {
                 window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
@@ -1079,7 +1061,7 @@ class WindowManager {
           } else {
             // Windows and Linux
             window.setAlwaysOnTop(true);
-            
+
             // Additional enforcement after a short delay
             setTimeout(() => {
               if (!window.isDestroyed()) {
@@ -1088,15 +1070,16 @@ class WindowManager {
             }, 100);
           }
         } catch (error) {
-          // Fallback to basic always-on-top
+          console.error("Error occurred while setting always-on-top:", error);
           try {
             window.setAlwaysOnTop(true);
-          } catch (fallbackError) {
+          } catch (error) {
+            console.error("Error occurred while setting always-on-top:", error);
           }
         }
       }
     });
-    
+
   }
 
   // Public method to manually enforce always-on-top for all windows
@@ -1107,14 +1090,13 @@ class WindowManager {
   // Debug method to test and verify always-on-top functionality
   testAlwaysOnTopForAllWindows() {
     const results = {};
-    
-    this.windows.forEach((window, type) => {
+
+    this.windows.forEach((window: BrowserWindow, type: string) => {
       if (!window.isDestroyed()) {
         try {
           const isAlwaysOnTop = window.isAlwaysOnTop();
-          
+
           if (process.platform === 'darwin') {
-            // Test different levels on macOS
             window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
             setTimeout(() => {
               if (!window.isDestroyed()) {
@@ -1135,14 +1117,14 @@ class WindowManager {
               }
             }, 50);
           }
-          
+
           results[type] = {
             success: true,
             isAlwaysOnTop: isAlwaysOnTop,
             isVisible: window.isVisible(),
             isDestroyed: window.isDestroyed()
           };
-          
+
         } catch (error) {
           results[type] = {
             success: false,
@@ -1157,8 +1139,8 @@ class WindowManager {
         };
       }
     });
-    
-    
+
+
     return results;
   }
 
@@ -1183,14 +1165,14 @@ class WindowManager {
       metadata,
       timestamp: new Date().toISOString()
     });
-    
+
     this.showOnCurrentDesktop(llmWindow);
-    
+
     // Position bound windows when LLM response is shown
     if (this.bindWindows) {
       this.positionBoundWindows();
     }
-        
+
   }
 
   showLLMLoading() {
@@ -1202,13 +1184,11 @@ class WindowManager {
     if (llmWindow) {
       llmWindow.webContents.send('show-loading');
       this.showOnCurrentDesktop(llmWindow);
-      
+
       // Position bound windows when LLM loading is shown
       if (this.bindWindows) {
         this.positionBoundWindows();
       }
-      
-    } else {
     }
   }
 
@@ -1226,12 +1206,12 @@ class WindowManager {
     if (settingsWindow) {
       this.showOnCurrentDesktop(settingsWindow);
       this.centerWindow(settingsWindow); // This now positions at top-center
-      
+
       // Notify that settings window is shown
       setTimeout(() => {
         settingsWindow.webContents.send('settings-window-shown');
       }, 50);
-      
+
     }
   }
 
@@ -1282,40 +1262,40 @@ class WindowManager {
     if (!llmWindow || this.isScreenBeingShared) return;
 
     const optimalSize = this.calculateOptimalWindowSize(contentMetrics);
-    
+
     // Ensure we have valid numbers for setSize
     const width = Math.round(Number(optimalSize.width)) || 840;
     const height = Math.round(Number(optimalSize.height)) || 480;
-    
+
     llmWindow.setSize(width, height);
-    
+
     // If windows are bound, position them together; otherwise center the LLM window
     if (this.bindWindows) {
       this.positionBoundWindows();
     } else {
       this.centerWindow(llmWindow);
     }
-    
+
   }
 
   calculateOptimalWindowSize(contentMetrics) {
     const display = this.currentDisplay || screen.getPrimaryDisplay();
     const { width: screenWidth, height: screenHeight } = display.workArea || display.workAreaSize;
-    
+
     let width = 840; // Default LLM window width
     let height = 480; // Default LLM window height
-    
+
     if (contentMetrics && typeof contentMetrics === 'object') {
       const lineCount = Number(contentMetrics.lineCount) || 20;
       const avgLineLength = Number(contentMetrics.avgLineLength) || 80;
-      
+
       width = Math.min(Math.max(avgLineLength * 8, 500), screenWidth * 0.8);
       height = Math.min(Math.max(lineCount * 25 + 100, 300), screenHeight * 0.8);
     }
-    
-    return { 
-      width: Math.round(Number(width)) || 840, 
-      height: Math.round(Number(height)) || 480 
+
+    return {
+      width: Math.round(Number(width)) || 840,
+      height: Math.round(Number(height)) || 480
     };
   }
 
@@ -1323,18 +1303,18 @@ class WindowManager {
     const display = this.currentDisplay || screen.getPrimaryDisplay();
     const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
     const [windowWidth] = window.getSize();
-    
+
     // Center horizontally but position at top
     const topMargin = 20;
     const x = displayX + Math.round((screenWidth - windowWidth) / 2);
     const y = displayY + topMargin;
-    
+
     window.setPosition(x, y);
-    
+
   }
 
   broadcastToAllWindows(channel, data) {
-    this.windows.forEach((window, type) => {
+    this.windows.forEach((window: BrowserWindow) => {
       try {
         if (!window.isDestroyed() && window.webContents && !window.webContents.isDestroyed()) {
           window.webContents.send(channel, data);
@@ -1343,7 +1323,7 @@ class WindowManager {
         // Window frame disposed — skip silently
       }
     });
-    
+
   }
 
   sendToWindow(type: string, channel: string, data: unknown): void {
@@ -1352,10 +1332,12 @@ class WindowManager {
       if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
         win.webContents.send(channel, data);
       }
-    } catch (_) { /* disposed frame */ }
+    } catch (error) {
+      console.error("Error sending message to window:", error);
+    }
   }
 
-    getWindow(type) {
+  getWindow(type) {
     return this.windows.get(type);
   }
 
@@ -1365,7 +1347,7 @@ class WindowManager {
 
   getWindowStats() {
     const stats = {};
-    
+
     this.windows.forEach((window, type) => {
       stats[type] = {
         isVisible: window.isVisible(),
@@ -1374,7 +1356,7 @@ class WindowManager {
         size: window.getSize()
       };
     });
-    
+
     return {
       windows: stats,
       activeWindow: this.activeWindow,
@@ -1386,20 +1368,20 @@ class WindowManager {
   }
 
   destroyAllWindows() {
-    this.windows.forEach((window, type) => {
+    this.windows.forEach((window) => {
       if (!window.isDestroyed()) {
         window.destroy();
       }
     });
-    
+
     this.windows.clear();
-    
+
     // Clean up all watchers
     if (this.screenWatcher) {
       clearInterval(this.screenWatcher);
       this.screenWatcher = null;
     }
-    
+
     if (this.desktopWatcher) {
       clearInterval(this.desktopWatcher);
       this.desktopWatcher = null;
@@ -1409,14 +1391,14 @@ class WindowManager {
       clearInterval(this.screenCaptureAvailabilityWatcher);
       this.screenCaptureAvailabilityWatcher = null;
     }
-    
+
   }
 
   setupScreenTracking() {
     // Initialize with current cursor position to get the active display
     const cursorPoint = screen.getCursorScreenPoint();
     this.currentDisplay = screen.getDisplayNearestPoint(cursorPoint);
-    
+
     screen.on('display-added', () => {
       this.handleDisplayChange();
     });
@@ -1450,11 +1432,11 @@ class WindowManager {
 
     const cursorPoint = screen.getCursorScreenPoint();
     const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
-    
+
     if (!this.currentDisplay || activeDisplay.id !== this.currentDisplay.id) {
       this.currentDisplay = activeDisplay;
       this.moveWindowsToActiveScreen();
-      
+
     }
   }
 
@@ -1462,12 +1444,12 @@ class WindowManager {
     if (!this.currentDisplay || this.isScreenBeingShared) return;
 
     const { x: displayX, y: displayY, width: displayWidth } = this.currentDisplay.workArea;
-    
+
     // Handle bound windows specially
     if (this.bindWindows) {
       const mainWindow = this.windows.get('main');
       const llmWindow = this.windows.get('llmResponse');
-      
+
       if (mainWindow && llmWindow && !mainWindow.isDestroyed() && !llmWindow.isDestroyed()) {
         // Position bound windows on the new screen and ensure they appear on current desktop
         this.positionBoundWindows();
@@ -1475,21 +1457,21 @@ class WindowManager {
         if (llmWindow.isVisible()) this.showOnCurrentDesktop(llmWindow);
       }
     }
-    
+
     this.windows.forEach((window, type) => {
       if (window && !window.isDestroyed()) {
         // Skip main and llmResponse if they're bound (already handled above)
         if (this.bindWindows && (type === 'main' || type === 'llmResponse')) {
           return;
         }
-        
+
         const [windowWidth] = window.getSize();
-        
+
         let newX, newY;
-        
+
         // All windows positioned at top of screen
         const topMargin = 20;
-        
+
         switch (type) {
           case 'main':
             newX = displayX + 50;
@@ -1515,21 +1497,21 @@ class WindowManager {
             newX = displayX + 100;
             newY = displayY + topMargin;
         }
-        
+
         window.setPosition(Math.round(newX), Math.round(newY));
-        
+
         // Ensure always-on-top is maintained after moving
         if (process.platform === 'darwin') {
           window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
         } else {
           window.setAlwaysOnTop(true);
         }
-        
+
         // Ensure window appears on current desktop if it's visible
         if (window.isVisible()) {
           this.showOnCurrentDesktop(window);
         }
-        
+
       }
     });
   }
@@ -1549,21 +1531,9 @@ class WindowManager {
     if (process.platform === 'darwin') {
       const cursorPoint = screen.getCursorScreenPoint();
       const currentSpaceSignature = `${cursorPoint.x}_${cursorPoint.y}`;
-      
-      if (this.lastActiveSpace && this.lastActiveSpace !== currentSpaceSignature) {
-      }
-      
       this.lastActiveSpace = currentSpaceSignature;
     }
   }
-
-  // REMOVED all the aggressive enforcement methods that were causing flickering:
-  // - handlePossibleSpaceChange()
-  // - handleSpaceChange() 
-  // - ensureWindowVisibility()
-  // - enforceWindowProperties()
-  // - enforceAllWindowProperties()
-  // - enforceAlwaysOnTop()
 
   // Public methods for manual screen sharing control
   enableScreenSharingMode() {
@@ -1581,19 +1551,16 @@ class WindowManager {
   // Window binding management methods
   setWindowBinding(enabled) {
     this.bindWindows = enabled;
-    
+
     if (enabled) {
       // Position bound windows when binding is enabled
       const mainWindow = this.windows.get('main');
       const llmWindow = this.windows.get('llmResponse');
-      
+
       if (mainWindow && llmWindow) {
         this.positionBoundWindows();
       }
-      
-    } else {
     }
-    
     return this.bindWindows;
   }
 
@@ -1611,12 +1578,12 @@ class WindowManager {
 
   setWindowGap(gap) {
     this.windowGap = Math.max(0, gap);
-    
+
     // Re-position if currently bound
     if (this.bindWindows) {
       this.positionBoundWindows();
     }
-    
+
     return this.windowGap;
   }
 
@@ -1653,8 +1620,8 @@ class WindowManager {
         window.webContents.send('skill-changed', { skill });
       }
     });
-    
-    }
+
+  }
 }
 
 module.exports = new WindowManager();

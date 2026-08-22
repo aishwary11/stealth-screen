@@ -2,16 +2,16 @@ import path from 'path';
 import os from 'os';
 
 const env = process.env.NODE_ENV || 'development';
-const appDataDir = path.join(os.homedir(), '.OpenCluely');
+const appDataDir = path.join(os.homedir(), '.Stealth Screen');
 
 let config: Record<string, any>;
 
 function loadConfiguration(): void {
   config = {
     app: {
-      name: 'OpenCluely',
+      name: 'Stealth Screen',
       version: '1.0.0',
-      processTitle: 'OpenCluely',
+      processTitle: 'Stealth Screen',
       dataDir: appDataDir,
       isDevelopment: env === 'development',
       isProduction: env === 'production'
@@ -46,7 +46,7 @@ function loadConfiguration(): void {
         enableFallbackMethod: true,
         generation: {
           temperature: 0.7,
-          topK: 32,
+          topK: 16,
           topP: 0.9,
           maxOutputTokens: 2048
         }
