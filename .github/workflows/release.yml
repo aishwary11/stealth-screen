@@ -185,7 +185,7 @@ jobs:
 
           > **macOS:** no pre-built build is shipped. The app is unsigned/un-notarized, so macOS Gatekeeper blocks it as "damaged". Run Stealth Screen from source instead:
           > ```bash
-          > git clone https://github.com/aishwary11/stealth-screen && cd Stealth Screen && ./setup.sh
+          > git clone https://github.com/aishwary11/stealth-screen && cd stealth-screen && ./setup.sh
           > ```
           > Requires Node.js 18+. See the [README](https://github.com/aishwary11/stealth-screen#quick-start) for details.
 
