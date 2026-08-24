@@ -69,7 +69,7 @@ export function getSettings(
 ): Settings {
   return {
     codingLanguage: state.codingLanguage || "javascript",
-    activeSkill: state.activeSkill || "dsa",
+    activeSkill: state.activeSkill || "capture",
     appIcon: state.appIcon || "terminal",
     selectedIcon: state.appIcon || "terminal",
     windowGap: windowManager.windowGap,

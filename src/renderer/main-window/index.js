@@ -19,7 +19,7 @@ class MainWindowUI {
     _mediaStream = null;
     _scriptNode = null;
     _captureInterval = null;
-    availableSkills = ['capture', 'dsa'];
+    availableSkills = ['dsa'];
     isInteractive = true;
     isHidden = false;
     currentSkill = 'dsa';
@@ -229,8 +229,7 @@ class MainWindowUI {
 
         // Skill indicator click — cycles through available skills
         this.skillIndicator.addEventListener('click', () => {
-        const idx = this.availableSkills.indexOf(this.currentSkill);
-        const newSkill = this.availableSkills[(idx + 1) % this.availableSkills.length];
+        const newSkill = 'dsa';
             if (window.electronAPI?.updateActiveSkill) {
                 window.electronAPI.updateActiveSkill(newSkill).then(() => {
                     this.handleSkillActivated(newSkill);

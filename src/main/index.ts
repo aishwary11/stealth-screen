@@ -113,7 +113,7 @@ class ApplicationController {
   constructor () {
     this.isReady = false;
     this.starting = false;
-    this.activeSkill = "dsa";
+    this.activeSkill = "capture";
     // Default to JavaScript so the app opens with the expected language
     this.codingLanguage = "javascript";
     this.speechAvailable = false;
@@ -426,6 +426,7 @@ class ApplicationController {
 
   setupIPCHandlers() {
     ipcMain.handle("take-screenshot", () => this.triggerScreenshotOCR());
+    ipcMain.handle("take-screenshot-dsa", () => this.triggerScreenshotOCRWithSkill("dsa"));
     ipcMain.handle("list-displays", () => captureService.listDisplays());
     ipcMain.handle("capture-area", (_event, options) => captureService.captureAndProcess(options));
 
@@ -1008,6 +1009,31 @@ class ApplicationController {
       });
     }
   }
+
+  async triggerScreenshotOCRWithSkill(skillOverride) {
+    if (!this.isReady) return;
+    const prevSkill = this.activeSkill;
+    this.activeSkill = skillOverride;
+    const deps = {
+      captureService, llmService, sessionManager, windowManager,
+      broadcast: (ch, data) => windowManager.broadcastToAllWindows(ch, data),
+    };
+    try {
+      await llmOrchestrator.processScreenshotOCR(deps, this);
+    } catch (error) {
+      windowManager.hideLLMResponse();
+      this.broadcastOCRError(error.message);
+      sessionManager.addConversationEvent({
+        role: "system",
+        content: "Screenshot OCR failed: " + error.message,
+        action: "ocr_error",
+        metadata: { error: error.message },
+      });
+    } finally {
+      this.activeSkill = prevSkill;
+    }
+  }
+
 
   async processWithLLM(text, sessionHistory) {
     const deps = {
