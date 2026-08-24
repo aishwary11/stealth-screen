@@ -41,7 +41,7 @@ class MainWindowUI {
 
             this.updateSkillIndicator();
             this.updateAllElementStates(); // Update all elements with current state
-            this.resizeWindowToContent();
+            // resizeWindowToContent disabled
 
 
             // Notify the main process that the overlay renderer is ready
@@ -101,7 +101,7 @@ class MainWindowUI {
                 this.micButton.style.display = 'none';
             }
             // Resize to reflect layout change
-            setTimeout(() => this.resizeWindowToContent(), 50);
+            // resizeWindowToContent disabled — window stays at fixed width
         }
     }
 
@@ -1050,13 +1050,13 @@ class MainWindowUI {
             this._popoverHideTimeout = null;
         }
         this.shortcutsPopover.classList.add('is-open');
-        setTimeout(() => this.resizeWindowToContent(), 50);
+        // resizeWindowToContent disabled — window stays at fixed width
     }
 
     hideShortcutsPopover() {
         if (!this.shortcutsPopover) return;
         this.shortcutsPopover.classList.remove('is-open');
-        setTimeout(() => this.resizeWindowToContent(), 130);
+        // resizeWindowToContent disabled — window stays at fixed width
     }
 
     queueHideShortcutsPopover() {
