@@ -161,6 +161,7 @@
     "build:installer": "npm run clean && npm run build:app && electron-builder --win nsis",
     "build:linux": "npm run clean && npm run build:app && electron-builder --linux",
     "build:mac": "npm run clean && npm run build:app && electron-builder --mac",
+    "build:portable": "npm run clean && npm run build:app && electron-builder --win portable",
     "build:win": "npm run clean && npm run build:app && electron-builder --win",
     "clean": "node -e \"for (const d of ['dist', 'out']) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }\"",
     "compile": "tsc",
