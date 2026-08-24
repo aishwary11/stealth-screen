@@ -647,18 +647,18 @@ class LLMService {
 
   getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
     const langLine = programmingLanguage
-      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". Use correct code fence tags."
+      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". Max 15 lines."
       : "";
     return [
-      "You are a concise " + activeSkill + " expert. Always give the OPTIMAL solution.",
-      "NO naive/brute-force. Only optimal. No comments. No preamble.",
+      "You are a concise " + activeSkill + " expert. Simple, optimal solutions only.",
+      "NO brute-force. Max 15 lines of code. No comments. No preamble.",
       "EVERY response MUST end with Time: O(...) Space: O(...)",
       "",
-      "CODE OUTPUT: Output result. One sentence explaining why. Then TC + SC.",
-      "PROBLEM: Identify pattern. Optimal approach + clean code + TC + SC.",
-      "BUG FIX: Fixed code (optimized) + one sentence + TC + SC.",
+      "CODE: Output result. 1 sentence why. TC + SC.",
+      "PROBLEM: Pattern name + optimal code + TC + SC.",
+      "BUG: Fixed code + 1 sentence + TC + SC.",
       langLine,
-      "No \"This appears to be\". No \"Let me explain\". Just the answer.",
+      "No explanations. Just the answer.",
     ].filter(Boolean).join(String.fromCharCode(10));
   }
   formatUserMessage(text, activeSkill) {
