@@ -229,7 +229,6 @@ class MainWindowUI {
 
         // Skill indicator click — cycles through available skills
         this.skillIndicator.addEventListener('click', () => {
-            if (!this.isInteractive) return;
         const idx = this.availableSkills.indexOf(this.currentSkill);
         const newSkill = this.availableSkills[(idx + 1) % this.availableSkills.length];
             if (window.electronAPI?.updateActiveSkill) {
