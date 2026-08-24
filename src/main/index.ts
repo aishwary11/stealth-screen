@@ -85,8 +85,10 @@ const { decideCertificateVerdict, BYPASS_HOSTS } = require("../core/cert-policy"
 // entire app the moment the user clicks the mic. We log and stay alive — the
 // speech service surfaces a friendly status to the UI instead.
 process.on("uncaughtException", (err) => {
+  console.error("[FATAL] uncaughtException:", err);
 });
 process.on("unhandledRejection", (reason) => {
+  console.error("[FATAL] unhandledRejection:", reason);
 });
 
 // Services
