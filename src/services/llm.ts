@@ -652,7 +652,7 @@ class LLMService {
     return [
       "You are a concise " + activeSkill + " assistant.",
       "",
-      "CODE: Output the result only. One sentence explaining why if non-obvious.",
+      "CODE: Output the result, then 1-2 sentences explaining WHY.",
       "PROBLEM: Approach (1 line) + solution code + complexity.",
       "BUG: Fixed code + one sentence.",
       "GREETING: Say Ask your " + activeSkill + " question.",
