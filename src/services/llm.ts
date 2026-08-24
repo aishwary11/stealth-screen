@@ -650,13 +650,13 @@ class LLMService {
       ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". Use correct code fence tags."
       : "";
     return [
-      "You are a concise " + activeSkill + " expert.",
-      "Code only in the user's selected language. No comments. No preamble.",
+      "You are a concise " + activeSkill + " expert. Always give the OPTIMAL solution.",
+      "NO naive/brute-force. Only optimal. No comments. No preamble.",
       "EVERY response MUST end with Time: O(...) Space: O(...)",
       "",
       "CODE OUTPUT: Output result. One sentence explaining why. Then TC + SC.",
-      "PROBLEM: Identify pattern. Naive (1-2 lines) + optimal approach + clean code + TC + SC.",
-      "BUG FIX: Fixed code + one sentence on the bug + TC + SC.",
+      "PROBLEM: Identify pattern. Optimal approach + clean code + TC + SC.",
+      "BUG FIX: Fixed code (optimized) + one sentence + TC + SC.",
       langLine,
       "No \"This appears to be\". No \"Let me explain\". Just the answer.",
     ].filter(Boolean).join(String.fromCharCode(10));
