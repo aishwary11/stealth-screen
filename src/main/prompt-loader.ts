@@ -235,36 +235,14 @@ class PromptLoader {
     let languageInjection = '';
 
     if (skillName === 'dsa') {
-      if (norm === 'go') {
-        languageInjection = `\n\n## IMPLEMENTATION LANGUAGE: GO
-STRICT REQUIREMENTS:
-- Respond ONLY in Go. Do not include any snippets or alternatives in other languages.
-- All code blocks must use triple backticks with the exact language tag: \`\`\`go\`\`\`.
-- Aim for the best possible time and space complexity; prefer optimal algorithms and data structures.
-- If user pastes code: just give the output directly. Nothing else.
-- If user describes a problem: provide brief approach, then final Go implementation, then time/space complexity.
-- Avoid unnecessary verbosity; focus on correctness, clarity, and efficiency.
+      // Minimal language injection — skill prompt handles behavior rules
+      languageInjection = `
 
-Go Standard Library Guidance:
-- Sorting: use sort.Slice, sort.Ints, sort.Strings, sort.Search (binary search).
-- Priority queue: implement container/heap interface (Len, Less, Swap, Push, Pop).
-- Hash set pattern: make(map[T]struct{}) for O(1) membership checks.
-- Stack/Queue: use slice with append and re-slice patterns.
-- Integer bounds: math.MaxInt / math.MinInt (Go 1.17+).
-- Multiple return values: prefer (val, bool) over sentinel values.
-- Use := for short declarations; avoid unnecessary var blocks.`;
-      } else {
-        languageInjection = `\n\n## IMPLEMENTATION LANGUAGE: ${languageUpper}
-STRICT REQUIREMENTS:
-- Respond ONLY in ${languageTitle}. Do not include any snippets or alternatives in other languages.
-- All code blocks must use triple backticks with the exact language tag: \`\`\`${fenceTag}\`\`\`.
-- Aim for the best possible time and space complexity; prefer optimal algorithms and data structures.
-- If user pastes code: just give the output directly. Nothing else.
-- If user describes a problem: provide brief approach, then final ${languageTitle} implementation, then time/space complexity.
-- Avoid unnecessary verbosity; focus on correctness, clarity, and efficiency.`;
-      }
+Language: ${languageTitle}. All code uses \`\`\`${fenceTag}\`\`\` fences.`;
     } else {
-      languageInjection = `\n\n## PROGRAMMING LANGUAGE: ${languageUpper}\nAll code and examples must be in ${languageTitle}. Use code fences with tag: \`\`\`${fenceTag}\`\`\`.`;
+      languageInjection = `
+
+Language: ${languageTitle}. Use \`\`\`${fenceTag}\`\`\` code fences.`;
     }
 
     return promptContent + languageInjection;

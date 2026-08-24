@@ -277,8 +277,8 @@ class LLMService {
   }
 
   formatImageInstruction(activeSkill, programmingLanguage) {
-    const langNote = programmingLanguage ? ` Use only ${programmingLanguage.toUpperCase()} for any code.` : '';
-    return 'Analyze this image. If it contains code, give the output. If it is a problem, give brief approach + code.' + langNote;
+    const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
+    return 'Read the code in this image. Give the output, then 1-2 lines explaining why.' + langNote;
   }
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
