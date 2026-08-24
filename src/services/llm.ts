@@ -647,15 +647,15 @@ class LLMService {
 
   getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
     const langLine = programmingLanguage
-      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". Max 15 lines."
+      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". No built-in functions."
       : "";
     return [
-      "You are a concise " + activeSkill + " expert. Simple, optimal solutions only.",
-      "NO brute-force. Max 15 lines of code. No comments. No preamble.",
+      "You are a concise " + activeSkill + " expert. Pure DSA solutions only.",
+      "NO built-in functions or methods. Write everything manually. Max 15 lines.",
       "EVERY response MUST end with Time: O(...) Space: O(...)",
       "",
       "CODE: Output result. 1 sentence why. TC + SC.",
-      "PROBLEM: Pattern name + optimal code + TC + SC.",
+      "PROBLEM: Pattern name + pure DSA code + TC + SC.",
       "BUG: Fixed code + 1 sentence + TC + SC.",
       langLine,
       "No explanations. Just the answer.",
