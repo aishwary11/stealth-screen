@@ -20,7 +20,7 @@ class MainWindowUI {
     _scriptNode = null;
     _captureInterval = null;
     availableSkills = ['dsa'];
-    isInteractive = false;
+    isInteractive = true;
     isHidden = false;
     currentSkill = 'dsa';
     statusDot = null;
@@ -77,7 +77,7 @@ class MainWindowUI {
             }
         } catch (error) {
             // If we can't get the state, assume non-interactive (safer default)
-            this.isInteractive = false;
+            this.isInteractive = true;
         }
     }
 
@@ -184,7 +184,7 @@ class MainWindowUI {
     resizeWindowToContent() {
         // Wait for DOM to fully render
         setTimeout(() => {
-            const commandTab = document.querySelector('.command-tab');
+            const commandTab = document.querySelector('.toolbar');
             if (commandTab && window.electronAPI?.resizeWindow) {
                 const rect = commandTab.getBoundingClientRect();
                 const width = Math.ceil(rect.width);
@@ -211,8 +211,8 @@ class MainWindowUI {
         this.infoButton = document.getElementById('infoButton');
         this.shortcutsPopover = document.getElementById('shortcutsPopover');
 
-        // NEW: Screenshot button is the first .command-item without id
-        const commandItems = document.querySelectorAll('.command-item');
+        // NEW: Screenshot button is the first .tb without id
+        const commandItems = document.querySelectorAll('.tb');
         this.screenshotButton = commandItems?.[0] ?? null;
 
         if (!this.statusDot || !this.skillIndicator || !this.micButton || !this.screenshotButton) {
@@ -294,7 +294,7 @@ class MainWindowUI {
                 }
                 // Resize for any width change
                 setTimeout(() => {
-                    const commandTab = document.querySelector('.command-tab');
+                    const commandTab = document.querySelector('.toolbar');
                     if (commandTab && window.electronAPI?.resizeWindow) {
                         const rect = commandTab.getBoundingClientRect();
                         window.electronAPI.resizeWindow(Math.ceil(rect.width), Math.ceil(rect.height));

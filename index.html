@@ -6,267 +6,93 @@
   <title>Stealth Screen</title>
   <link href="./src/styles/common.css" rel="stylesheet" />
   <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      margin: 0;
-      padding: 0;
       width: 100%;
       height: 100%;
       background: transparent;
       -webkit-app-region: no-drag;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      overflow: hidden;
     }
 
-    .command-tab {
-      height: 28px;
-      background: rgba(12, 16, 24, 0.92);
-      border-radius: 8px;
+    .toolbar {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 4px;
-      padding: 0 8px;
-      color: #f8fafc;
-      font-size: 11px;
-      font-weight: 600;
-      -webkit-app-region: drag;
-      flex-wrap: nowrap;
-      overflow: visible;
+      height: 32px;
+      padding: 0 6px;
+      background: rgba(14, 18, 24, 0.94);
+      border-radius: 7px;
       border: 1px solid rgba(255, 255, 255, 0.06);
-      width: 100%;
-      min-width: 60px;
-      position: relative;
-      backdrop-filter: blur(20px) saturate(1.3);
+      gap: 2px;
+      -webkit-app-region: drag;
+      backdrop-filter: blur(16px) saturate(1.2);
     }
 
-    .command-item {
+    .tb {
       display: flex;
       align-items: center;
-      gap: 4px;
-      padding: 4px 8px;
-      border-radius: 6px;
-      color: rgba(255, 255, 255, 0.6);
-      font-size: 11px;
-      transition: all 0.15s ease;
-      -webkit-app-region: no-drag;
-      flex-shrink: 0;
-      min-width: 0;
-      white-space: nowrap;
+      justify-content: center;
+      height: 24px;
+      min-width: 24px;
+      padding: 0 6px;
+      border-radius: 5px;
+      color: rgba(255, 255, 255, 0.55);
+      font-size: 13px;
       cursor: pointer;
-    }
-    .command-item:hover {
-      background: rgba(255, 255, 255, 0.08);
-      color: rgba(255, 255, 255, 0.9);
-    }
-    .tb-icon {
-      font-size: 14px;
-      line-height: 1;
-    }
-    .tb-label {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.3px;
-    }
-    .screenshot-btn:hover {
-      background: rgba(59, 130, 246, 0.2);
-      color: #93c5fd;
-    }
-    .exit-item:hover {
-      background: rgba(220, 38, 38, 0.15);
-      color: #fca5a5;
-    }
-
-    .command-item.exit-item {
-      flex-shrink: 0;
-      min-width: 30px;
-      padding-inline: 8px;
-      color: rgba(220, 38, 38, 0.7);
-    }
-
-    .command-item:hover {
-      background: rgba(255, 255, 255, 0.06);
-      color: #f8fafc;
-    }
-
-    .command-item i {
-      font-size: 11px;
-      transition: all 0.15s ease;
-      opacity: 0.7;
-    }
-
-    .command-item:hover i {
-      opacity: 1;
-    }
-
-    .command-item span {
-      color: #f8fafc;
-      font-size: 10px;
-      opacity: 0.8;
-    }
-
-    .command-item.recording i {
-      color: #ef4444;
-      animation: pulse 2s ease-in-out infinite;
-    }
-
-    .command-item.active {
-      color: #34d399;
-    }
-
-    .command-item.active:hover {
-      background: rgba(6, 78, 59, 0.8);
-      color: #f0fdf4;
-    }
-
-        #infoButton { cursor: pointer; }
-
-    .command-separator {
-      width: 1px;
-      height: 12px;
-      background: rgba(255, 255, 255, 0.1);
-      flex-shrink: 0;
-      margin: 0 1px;
-    }
-
-    .status-dot {
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      transition: all 0.3s ease;
-      position: relative;
-      flex-shrink: 0;
-    }
-
-    .status-dot.interactive {
-      background: #10b981;
-    }
-
-    .status-dot.non-interactive {
-      background: rgba(239, 68, 68, 0.6);
-    }
-
-    @keyframes pulse-green {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.6; }
-    }
-
-    .hidden-indicator {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background: rgba(2, 6, 23, 0.96);
-      color: #f8fafc;
-      padding: 8px 16px;
-      border-radius: 6px;
-      font-size: 12px;
-      font-weight: 500;
-      opacity: 0;
-      transition: opacity 0.3s ease;
-      z-index: 1000;
-    }
-
-    .hidden-indicator.show {
-      opacity: 1;
-    }
-
-    #skillIndicator {
-      color: rgba(203, 213, 225, 0.7);
-      transition: all 0.15s ease;
-    }
-
-    #skillIndicator:hover {
-      color: #f1f5f9;
-      background: rgba(255, 255, 255, 0.06);
-    }
-
-    #skillIndicator.non-interactive {
-      opacity: 0.6;
-    }
-
-    #skillIndicator.non-interactive:hover {
-      color: #d1fae5;
-      background: rgba(22, 101, 52, 0.5);
-    }
-
-    #settingsIndicator {
-      color: rgba(148, 163, 184, 0.6);
-      transition: all 0.15s ease;
-    }
-
-    #settingsIndicator:hover {
-      color: #fde68a;
-      background: rgba(255, 255, 255, 0.06);
-    }
-
-    #settingsIndicator.active {
-      color: #fbbf24;
-    }
-
-    .command-item select {
-      background: rgba(15, 23, 42, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.05);
-      border-radius: 4px;
-      color: rgba(203, 213, 225, 0.8);
-      font-size: 10px;
-      font-weight: 500;
-      outline: none;
-      padding: 2px 18px 2px 6px;
-      min-width: 55px;
-      transition: all 0.15s ease;
+      transition: background 0.1s, color 0.1s;
       -webkit-app-region: no-drag;
-      -webkit-appearance: none;
-      -moz-appearance: none;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .tb:hover { background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.85); }
+    .tb.active { color: #34d399; }
+    .tb.recording { color: #ef4444; animation: blink 1.2s ease infinite; }
+    .tb.danger:hover { background: rgba(239, 68, 68, 0.12); color: #fca5a5; }
+    .tb-label { font-size: 9px; font-weight: 700; letter-spacing: 0.3px; margin-left: 2px; }
+    .tb-icon { line-height: 1; }
+
+    .sep { width: 1px; height: 12px; background: rgba(255, 255, 255, 0.08); flex-shrink: 0; margin: 0 1px; }
+
+    .dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+    .dot.green { background: #10b981; }
+    .dot.red { background: rgba(239, 68, 68, 0.5); }
+
+    select.lang {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: rgba(200, 210, 220, 0.7);
+      font-size: 9px;
+      font-weight: 600;
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+      padding: 1px 16px 1px 4px;
+      border-radius: 3px;
       appearance: none;
-      background-image: url("data:image/svg+xml;charset=US-ASCII,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 5'><path fill='%2394a3b8' d='M2 0L0 2h4zm0 5L0 3h4z'/></svg>");
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 5'%3E%3Cpath fill='%2364748b' d='M2 0L0 2h4zm0 5L0 3h4z'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
-      background-position: right 4px center;
-      background-size: 6px 6px;
+      background-position: right 3px center;
+      background-size: 5px 5px;
     }
+    select.lang:hover { color: rgba(255, 255, 255, 0.9); }
+    select.lang option { background: #1a1e2e; color: #e2e8f0; }
 
-    .command-item.exit-item:hover {
-      background: rgba(127, 29, 29, 0.35);
-      color: #fca5a5;
-    }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
-    .command-item select:hover {
-      background: rgba(17, 24, 39, 1);
-      border-color: rgba(255, 255, 255, 0.15);
-      color: #ffffff;
-    }
-
-    .command-item select:focus {
-      background: rgba(17, 24, 39, 1);
-      border-color: rgba(16, 185, 129, 0.35);
-    }
-
-    .command-item select option {
-      background: rgba(30, 30, 30, 0.95);
-      color: rgba(255, 255, 255, 0.9);
-      padding: 4px 8px;
-      font-weight: 500;
-    }
-
-    .command-item select option:checked {
-      background: rgba(22, 101, 52, 0.96);
-      color: #ffffff;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.5; }
-    }
-
-    /* Info popover styles */
     .shortcuts-popover {
-      position: absolute;
-      top: 34px;
-      right: 6px;
-      background: rgba(12, 16, 24, 0.97);
-      backdrop-filter: blur(24px);
+      position: fixed;
+      top: 36px;
+      right: 8px;
+      background: rgba(14, 18, 24, 0.97);
+      backdrop-filter: blur(20px);
       border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 10px;
-      color: rgba(255, 255, 255, 0.95);
-      padding: 12px;
-      min-width: 320px;
+      border-radius: 9px;
+      color: rgba(255, 255, 255, 0.9);
+      padding: 10px 12px;
+      min-width: 300px;
       z-index: 1000;
       -webkit-app-region: no-drag;
       pointer-events: none;
@@ -275,102 +101,91 @@
       transition: all 0.15s ease;
       transform: translateY(-4px);
     }
-
-    /* Open state: visible and interactive */
     .shortcuts-popover.is-open {
       pointer-events: auto;
       opacity: 1;
       visibility: visible;
       transform: translateY(0);
     }
-
     .shortcuts-title {
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 600;
-      letter-spacing: 0.2px;
-      margin: 0 0 8px 0;
-      color: rgba(255, 255, 255, 0.8);
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      margin-bottom: 6px;
+      color: rgba(255, 255, 255, 0.6);
     }
-
-    .shortcuts-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
+    .shortcuts-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .shortcuts-table th, .shortcuts-table td {
+      padding: 4px 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
     }
-
-    .shortcuts-table th,
-    .shortcuts-table td {
-      padding: 6px 8px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-      vertical-align: middle;
-    }
-
     .shortcuts-table th {
       text-align: left;
+      font-size: 9px;
       font-weight: 600;
-      color: rgba(255, 255, 255, 0.7);
-      font-size: 10px;
+      color: rgba(255, 255, 255, 0.45);
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
     }
-
     .kbd {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      background: rgba(30, 41, 59, 0.6);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 4px;
-      padding: 1px 5px;
+      background: rgba(30, 41, 59, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      padding: 0 4px;
       font-weight: 600;
-      font-size: 10px;
-      color: rgba(226, 232, 240, 0.9);
-      white-space: nowrap;
+      font-size: 9px;
+      color: rgba(226, 232, 240, 0.8);
+      height: 18px;
+      gap: 2px;
     }
-
     .shortcuts-footer {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      font-size: 10px;
-      padding-top: 8px;
-      margin-top: 6px;
-      color: rgba(255, 255, 255, 0.5);
+      font-size: 9px;
+      padding-top: 6px;
+      margin-top: 4px;
+      color: rgba(255, 255, 255, 0.35);
     }
+    .shortcuts-footer a { color: rgba(96, 165, 250, 0.7); text-decoration: none; }
 
-    .shortcuts-footer a {
-      color: rgba(96, 165, 250, 0.8);
-      text-decoration: none;
+    .hidden-indicator {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(14, 18, 24, 0.95);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      z-index: 1000;
+      pointer-events: none;
     }
-
-    .shortcuts-footer a:hover {
-      color: #93c5fd;
-      text-decoration: none;
-    }
+    .hidden-indicator.show { opacity: 1; }
   </style>
 </head>
 
 <body>
-  <div class="command-tab">
-    <div class="command-item screenshot-btn" id="screenshotButton" title="Screenshot (Ctrl+Shift+S)">
+  <div class="toolbar">
+    <div class="tb" id="screenshotButton" title="Screenshot (Ctrl+Shift+S)">
       <span class="tb-icon">📷</span>
     </div>
-    <div class="command-separator"></div>
-    <div class="command-item" id="micButton" title="Voice">
+    <div class="sep"></div>
+    <div class="tb" id="micButton" title="Voice">
       <span class="tb-icon">🎙️</span>
     </div>
-    <div class="command-separator"></div>
-    <div class="command-item" id="skillIndicator" title="Active skill">
+    <div class="sep"></div>
+    <div class="tb" id="skillIndicator" title="Active skill">
       <span class="tb-icon">🧠</span>
       <span class="tb-label">DSA</span>
     </div>
-    <div class="command-separator"></div>
-    <div class="command-item" id="languageSelector" title="Language">
-      <select id="codingLanguage" aria-label="Coding language">
+    <div class="sep"></div>
+    <div class="tb" id="languageSelector" title="Language">
+      <select class="lang" id="codingLanguage" aria-label="Coding language">
         <option value="python">Python</option>
         <option value="javascript" selected>JavaScript</option>
         <option value="typescript">TypeScript</option>
@@ -388,98 +203,52 @@
         <option value="r">R</option>
         <option value="dart">Dart</option>
         <option value="sql">SQL</option>
-        <option value="matlab">MATLAB</option>
         <option value="perl">Perl</option>
         <option value="lua">Lua</option>
       </select>
     </div>
-    <div class="command-separator"></div>
-    <div class="command-item" id="infoButton" title="Shortcuts">
+    <div class="sep"></div>
+    <div class="tb" id="settingsIndicator" title="Settings">
+      <span class="tb-icon">⚙️</span>
+    </div>
+    <div class="sep"></div>
+    <div class="tb" id="infoButton" title="Shortcuts">
       <span class="tb-icon">ℹ️</span>
     </div>
-    <div class="command-separator"></div>
-    <div class="status-dot non-interactive" id="statusDot" title="Status"></div>
-    <div class="command-separator"></div>
-    <div class="command-item exit-item" id="exitButton" title="Exit app">
-      <span class="tb-icon">❌</span>
+    <div class="sep"></div>
+    <div class="dot green" id="statusDot" title="Status"></div>
+    <div class="sep"></div>
+    <div class="tb danger" id="exitButton" title="Exit app">
+      <span class="tb-icon">⏻</span>
     </div>
   </div>
 
-
-  <!-- Shortcuts Popover (hidden by default via CSS) -->
+  <!-- Shortcuts Popover -->
   <div id="shortcutsPopover" class="shortcuts-popover">
-    <div class="shortcuts-title">
-      ⚡ Global Shortcuts
-    </div>
+    <div class="shortcuts-title">⚡ Shortcuts</div>
     <table class="shortcuts-table">
       <thead>
         <tr>
-          <th style="width: 45%">Shortcut</th>
+          <th style="width:45%">Shortcut</th>
           <th>Action</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td>
-            <span class="kbd">Ctrl/Cmd</span>
-            + <span class="kbd">Shift</span>
-            + <span class="kbd">S</span>
-          </td>
-          <td>Capture screenshot and analyze</td>
+          <td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">S</span></td>
+          <td>Capture screenshot</td>
         </tr>
         <tr>
-          <td>
-            <span class="kbd">Ctrl/Cmd</span>
-            + <span class="kbd">Shift</span>
-            + <span class="kbd">V</span>
-          </td>
+          <td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">V</span></td>
           <td>Toggle visibility</td>
         </tr>
         <tr>
-          <td>
-            <span class="kbd">Ctrl/Cmd</span>
-            + <span class="kbd">Shift</span>
-            + <span class="kbd">I</span>
-            <span style="opacity:.7; margin:0 4px;">or</span>
-            <span class="kbd">Ctrl/Cmd</span>
-            + <span class="kbd">Shift</span>
-            + <span class="kbd">A</span>
-          </td>
-          <td>Toggle interaction (click-through)</td>
+          <td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">A</span></td>
+          <td>Toggle interaction</td>
         </tr>
         <tr>
-          <td>
-            <span class="kbd">Ctrl/Cmd</span>
-            + <span class="kbd">Shift</span>
-            + <span class="kbd">C</span>
-          </td>
+          <td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">C</span></td>
           <td>Open chat</td>
         </tr>
         <tr>
-          <td>
-            <span class="kbd">Ctrl/Cmd</span>
-            + <span class="kbd">Shift</span>
-            + <span class="kbd">R</span>
-          </td>
-          <td>Toggle speech</td>
-        </tr>
-        <tr>
-          <td>
-            <span class="kbd">Ctrl/Cmd</span>
-            + <span class="kbd">Shift</span>
-            + <span class="kbd">,</span>
-          </td>
-          <td>Open settings</td>
-        </tr>
-      </tbody>
-    </table>
-    <div class="shortcuts-footer">
-      <span>Tip: Press ? for shortcuts, arrows to move window.</span>
-      <a href="https://aishwary11.github.io" target="_blank" rel="noreferrer noopener">Made by @aishwary11</a>
-    </div>
-  </div>
-
-  <script src="./src/renderer/main-window/index.js"></script>
-</body>
-
-</html>
+          <td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd"
