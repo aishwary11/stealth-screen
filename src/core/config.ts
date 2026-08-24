@@ -38,8 +38,8 @@ function loadConfiguration(): void {
 
     llm: {
       gemini: {
-        model: 'gemini-3.5-flash-lite',
-        fallbackModels: ['gemini-3.1-flash-lite'],
+        model: 'gemini-2.5-flash',
+        fallbackModels: ['gemini-3.5-flash-lite'],
         maxRetries: 1,
         timeout: 30000,
         fallbackEnabled: true,
