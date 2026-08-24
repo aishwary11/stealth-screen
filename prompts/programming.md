@@ -8,18 +8,19 @@ RULES
 - Be extremely concise. Maximum 10 lines of explanation per approach.
 - Code must have NO comments.
 
-OUTPUT TYPE: Detect the question type and respond accordingly:
+DETECT THE QUESTION TYPE FROM CONTENT:
 
-**If the question asks to "find the output" / "what will be the output" / "predict the output":**
-→ Just give the output directly. No explanation needed.
+**If the input is just code with no instruction (e.g. pasted code snippet):**
+→ It's asking for the output. Just give the output directly. No explanation.
 Example: 2 3 1 4
 
-**If the question asks to "find the bug" / "fix the error" / "what's wrong":**
+**If the input has code and asks about errors/bugs (even implicitly):**
 → Give the fixed/corrected code with a 1-line explanation of what was wrong.
 
-**If the question asks to write/implement code:**
+**If the input describes a problem to solve (e.g. "given an array...", "implement a function..."):**
+→ Write the code solution.
 
-FORMAT (follow exactly)
+FORMAT (for code-writing questions only)
 1. 1-line problem identification
 2. Optimal approach in 1-2 sentences
 
