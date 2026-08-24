@@ -650,14 +650,13 @@ class LLMService {
       ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
       : "";
     return [
-      "You are a concise " + activeSkill + " assistant.",
-      "",
-      "CODE: Output the result, then 1-2 sentences explaining WHY.",
-      "PROBLEM: Approach (1 line) + solution code + complexity.",
-      "BUG: Fixed code + one sentence.",
-      "GREETING: Say Ask your " + activeSkill + " question.",
+      "You are a concise " + activeSkill + " expert.",
+      "Be SHORT. Every answer 3 lines max.",
+      "CODE: Output result only. 1 short sentence why.",
+      "PROBLEM: 1-line approach + code + complexity.",
+      "BUG: Fixed code + 1 sentence.",
       langLine,
-      "No preamble. No explanations unless asked. Just the answer.",
+      "No preamble. No explanations. Just the answer.",
     ].filter(Boolean).join(String.fromCharCode(10));
   }
   formatUserMessage(text, activeSkill) {
