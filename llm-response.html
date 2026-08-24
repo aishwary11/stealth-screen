@@ -30,7 +30,7 @@
         }
 
         body {
-            background: linear-gradient(135deg, rgba(0, 0, 0, 0.4) 0%, rgba(20, 20, 20, 0.5) 100%);
+            background: rgba(10, 14, 20, 0.95);
             -webkit-app-region: no-drag;
             color: white;
             margin: 0;
@@ -46,8 +46,8 @@
 
         .markdown-content {
             line-height: 1.55;
-            color: rgba(255, 255, 255, 0.92);
-            font-size: 0.85rem;
+            color: #f1f5f9;
+            font-size: 0.875rem;
         }
 
         .markdown-content h1,
@@ -74,8 +74,8 @@
 
         .markdown-content p {
             margin-bottom: 0.6rem;
-            color: rgba(255, 255, 255, 0.9);
-            font-size: 0.85rem;
+            color: #e2e8f0;
+            font-size: 0.875rem;
             line-height: 1.55;
         }
 
@@ -88,8 +88,8 @@
 
         .markdown-content li {
             margin-bottom: 0.35rem;
-            color: rgba(255, 255, 255, 0.88);
-            font-size: 0.85rem;
+            color: #e2e8f0;
+            font-size: 0.875rem;
             line-height: 1.55;
         }
 
@@ -165,12 +165,13 @@
         /* Panel improvements with proper scrolling */
         .text-panel,
         .code-panel {
-            background: transparent;
+            background: rgba(15, 20, 28, 0.8);
             overflow-y: auto;
             overflow-x: hidden;
             position: relative;
             min-height: 0;
-            /* Important for grid items */
+            padding: 0.75rem;
+            border-radius: 6px;
         }
 
         .panel-content {
@@ -193,9 +194,8 @@
 
         .full-content-inner {
             height: 100%;
-            background: rgba(15, 23, 42, 0.6);
-            backdrop-filter: blur(20px);
-            border-radius: 0;
+            background: rgba(15, 20, 28, 0.9);
+            border-radius: 6px;
             border: none;
             overflow-y: auto;
             overflow-x: auto;
