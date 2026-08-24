@@ -841,6 +841,16 @@ class ApplicationController {
       return { success: true, contentMetrics };
     });
 
+    // Scroll the LLM response window content
+    ipcMain.handle("scroll-llm-window", (_event, { direction, amount }) => {
+      const llmWindow = windowManager.getWindow("llmResponse");
+      if (llmWindow && !llmWindow.isDestroyed()) {
+        llmWindow.webContents.send("scroll-content", { direction, amount });
+        return { success: true };
+      }
+      return { success: false, error: "LLM window not found" };
+    });
+
     ipcMain.handle("quit-app", () => {
       try {
         // Force quit the application

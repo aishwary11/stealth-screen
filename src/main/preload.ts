@@ -91,6 +91,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
 
+  // Scroll LLM response window
+  scrollLlmWindow: (direction: string, amount: number) => ipcRenderer.invoke('scroll-llm-window', { direction, amount }),
+  onScrollContent: (callback: (...args: unknown[]) => void) => ipcRenderer.on('scroll-content', callback),
+
   // Display management
   listDisplays: () => ipcRenderer.invoke('list-displays'),
   captureArea: (options: { x: number; y: number; width: number; height: number; displayId?: number }) =>

@@ -357,6 +357,20 @@ class MainWindowUI {
                 }
             });
         }
+
+        // Scroll buttons for LLM response window
+        const scrollUpBtn = document.getElementById('scrollUpBtn');
+        const scrollDownBtn = document.getElementById('scrollDownBtn');
+        if (scrollUpBtn && window.electronAPI?.scrollLlmWindow) {
+            scrollUpBtn.addEventListener('click', () => {
+                window.electronAPI.scrollLlmWindow('up', 120);
+            });
+        }
+        if (scrollDownBtn && window.electronAPI?.scrollLlmWindow) {
+            scrollDownBtn.addEventListener('click', () => {
+                window.electronAPI.scrollLlmWindow('down', 120);
+            });
+        }
     }
 
     setupEventListeners() {

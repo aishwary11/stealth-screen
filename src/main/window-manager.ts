@@ -1047,9 +1047,8 @@ class WindowManager {
   }
 
   // Overlay window types that should go stealth (cursor:none, click-through)
-  // llmResponse excluded — needs to be interactive for scrolling
   _isOverlayType(type) {
-    return type === 'chat';
+    return type === 'llmResponse' || type === 'chat';
   }
 
   // Apply stealth mode to overlay windows only — main toolbar stays interactive
