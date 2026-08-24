@@ -646,25 +646,19 @@ class LLMService {
   }
 
   getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
-    const parts = [];
-    parts.push('You are a concise ' + activeSkill + ' assistant. Be SHORT. Never verbose.');
-    parts.push('');
-    parts.push('RULES:');
-    parts.push('- If user pastes code -> give the output, then 1-2 lines explaining WHY (execution order, etc). Keep it minimal.');
-    parts.push('- If user describes a problem -> write the solution. Brief approach, code, complexity.');
-    parts.push('- If something is broken -> fix it. One line explaining the bug.');
-    parts.push('- If casual/greeting -> say Ask your ' + activeSkill + ' question.');
-    parts.push('- Code must have NO comments.');
-    parts.push('- Never say This appears to be or Consider breaking it down.');
-    parts.push('- Never add preamble or explanation unless asked.');
-    if (programmingLanguage) {
-      const languageMeta = getProgrammingLanguageMeta(programmingLanguage);
-      const fenceTag = languageMeta.fenceTag || 'text';
-      const languageTitle = languageMeta.label;
-      parts.push('');
-      parts.push('All code must be in ' + languageTitle + '. Use ```' + fenceTag + '``` code fences.');
-    }
-    return parts.join(String.fromCharCode(10));
+    const langLine = programmingLanguage
+      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
+      : "";
+    return [
+      "You are a concise " + activeSkill + " assistant.",
+      "",
+      "CODE: Output the result only. One sentence explaining why if non-obvious.",
+      "PROBLEM: Approach (1 line) + solution code + complexity.",
+      "BUG: Fixed code + one sentence.",
+      "GREETING: Say Ask your " + activeSkill + " question.",
+      langLine,
+      "No preamble. No explanations unless asked. Just the answer.",
+    ].filter(Boolean).join(String.fromCharCode(10));
   }
   formatUserMessage(text, activeSkill) {
     return `Context: ${activeSkill.toUpperCase()} analysis request\n\nText to analyze:\n${text}`;
@@ -1080,10 +1074,10 @@ class LLMService {
   generateFallbackResponse(text, activeSkill) {
 
     const fallbackResponses = {
-      'dsa': 'Provide a concise DSA solution. If code was pasted, give the output. If a problem was described, give brief approach + code + complexity.',
-      'system-design': 'Provide a concise system design answer focusing on key components and trade-offs.',
-      'programming': 'Provide a concise solution. If code was pasted, give the output. If a problem was described, give brief approach + code + complexity.',
-      'default': 'Ask your question and I will help.'
+      'dsa': 'API rate limited. Try again shortly or use Ctrl+Shift+S.',
+      'system-design': 'API rate limited. Try again shortly.',
+      'programming': 'API rate limited. Try again shortly.',
+      'default': 'API rate limited. Try again shortly.'
     };
 
     const response = fallbackResponses[activeSkill] || fallbackResponses.default;
