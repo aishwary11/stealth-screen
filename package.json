@@ -111,10 +111,6 @@
       "oneClick": false,
       "perMachine": false
     },
-    "portable": {
-      "artifactName": "StealthScreen-Portable-${version}.${ext}",
-      "icon": "assets/icons/app-icon.ico"
-    },
     "productName": "Stealth Screen",
     "win": {
       "icon": "assets/icons/app-icon.ico",
