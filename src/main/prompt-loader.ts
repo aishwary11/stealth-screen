@@ -173,7 +173,7 @@ class PromptLoader {
     this.prompts = new Map();
     this.promptsLoaded = false;
     this.skillPromptSent = new Set();
-    this.skillsRequiringProgrammingLanguage = ['dsa'];
+    this.skillsRequiringProgrammingLanguage = ['dsa', 'capture'];
   }
 
   loadPrompts(): void {
@@ -189,7 +189,7 @@ class PromptLoader {
       for (const file of files) {
         if (file.endsWith('.md')) {
           const skillName = path.basename(file, '.md');
-          if (skillName !== 'dsa') continue;
+          if (skillName !== 'dsa' && skillName !== 'capture') continue;
           const filePath = path.join(promptsDir, file);
           const promptContent = fs.readFileSync(filePath, 'utf8');
 
@@ -422,6 +422,7 @@ Language: ${languageTitle}. Use \`\`\`${fenceTag}\`\`\` code fences.`;
       'data-structures': 'dsa',
       'algorithms': 'dsa',
       'data-structures-algorithms': 'dsa',
+      'capture': 'capture',
       [SKILL_BEHAVIORAL]: SKILL_BEHAVIORAL,
       'behavioral-interview': 'behavioral',
       'behavior': 'behavioral',

@@ -19,7 +19,7 @@ class MainWindowUI {
     _mediaStream = null;
     _scriptNode = null;
     _captureInterval = null;
-    availableSkills = ['dsa'];
+    availableSkills = ['capture', 'dsa'];
     isInteractive = true;
     isHidden = false;
     currentSkill = 'dsa';
@@ -227,10 +227,11 @@ class MainWindowUI {
             }
         });
 
-        // Skill indicator click handler toggles DSA skill
+        // Skill indicator click — cycles through available skills
         this.skillIndicator.addEventListener('click', () => {
             if (!this.isInteractive) return;
-            const newSkill = 'dsa';
+        const idx = this.availableSkills.indexOf(this.currentSkill);
+        const newSkill = this.availableSkills[(idx + 1) % this.availableSkills.length];
             if (window.electronAPI?.updateActiveSkill) {
                 window.electronAPI.updateActiveSkill(newSkill).then(() => {
                     this.handleSkillActivated(newSkill);
@@ -448,6 +449,7 @@ class MainWindowUI {
         const skill = data.skill || data.metadata?.skill || 'General';
         const skillNames = {
             'dsa': 'DSA',
+            'capture': 'CAPTURE',
             'behavioral': 'Behavioral',
             'sales': 'Sales',
             'presentation': 'Presentation',
@@ -641,6 +643,7 @@ class MainWindowUI {
     updateSkillIndicator() {
         const skillNames = {
             'dsa': 'DSA',
+            'capture': 'CAPTURE',
             'behavioral': 'Behavioral',
             'sales': 'Sales',
             'presentation': 'Presentation',
@@ -726,6 +729,7 @@ class MainWindowUI {
     showSkillChangeNotification(skill, direction) {
         const skillNames = {
             'dsa': 'DSA',
+            'capture': 'CAPTURE',
             'behavioral': 'Behavioral',
             'sales': 'Sales',
             'presentation': 'Presentation',
