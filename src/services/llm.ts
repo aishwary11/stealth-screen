@@ -7,10 +7,10 @@ const LLM_GEMINI_FALLBACK_MODELS = 'llm.gemini.fallbackModels';
 const ERROR_HIGH_DEMAND = 'high demand';
 const RATE_LIMIT_ERROR = 'RATE_LIMIT_ERROR';
 
-import https from 'https';
 import { GoogleGenAI } from '@google/genai';
+import https from 'node:https';
 import * as config from '../core/config';
-import { promptLoader, getProgrammingLanguageMeta } from '../main/prompt-loader';
+import { getProgrammingLanguageMeta, promptLoader } from '../main/prompt-loader';
 import sessionManager from '../main/session-manager';
 
 class LLMService {
@@ -670,7 +670,7 @@ class LLMService {
     return `Context: ${activeSkill.toUpperCase()} analysis request\n\nText to analyze:\n${text}`;
   }
 
-/* eslint-disable sonarjs/cognitive-complexity */
+  /* eslint-disable sonarjs/cognitive-complexity */
   async executeRequest(geminiRequest) {
     const maxRetries = config.get('llm.gemini.maxRetries');
     const timeout = config.get(LLM_GEMINI_TIMEOUT);
@@ -748,7 +748,7 @@ class LLMService {
     finalError.originalError = lastError;
     throw finalError;
   }
-/* eslint-enable sonarjs/cognitive-complexity */
+  /* eslint-enable sonarjs/cognitive-complexity */
 
   /**
    * Streaming sibling of processTranscriptionWithIntelligentResponse. Emits
@@ -822,10 +822,10 @@ class LLMService {
    * as executeRequest. Accumulates and returns the full text; invokes onDelta
    * for each chunk.
    */
-/* eslint-disable sonarjs/cognitive-complexity */
+  /* eslint-disable sonarjs/cognitive-complexity */
   async executeStreamingRequest(geminiRequest, onDelta) {
     const maxRetries = config.get('llm.gemini.maxRetries');
-    const apiKey = config.getApiKey('GEMINI');
+    let apiKey = config.getApiKeyForRequest("GEMINI");
     const primaryModel = this.model;
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
@@ -854,6 +854,10 @@ class LLMService {
             error.message.includes(ERROR_HIGH_DEMAND);
 
           if (isModelUnavailable && modelName !== modelsToTry.at(-1)) {
+            // Rotate API key on rate limit before trying next model
+            if (error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED")) {
+              apiKey = config.rotateApiKey("GEMINI") || apiKey;
+            }
             break; // try next fallback model
           }
 
@@ -870,7 +874,7 @@ class LLMService {
 
     throw lastError || new Error('Gemini streaming request failed');
   }
-/* eslint-enable sonarjs/cognitive-complexity */
+  /* eslint-enable sonarjs/cognitive-complexity */
 
   _streamRequestForModel(geminiRequest, modelName, apiKey, onDelta) {
     const timeout = config.get(LLM_GEMINI_TIMEOUT);

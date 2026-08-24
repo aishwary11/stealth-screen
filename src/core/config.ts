@@ -1,5 +1,5 @@
-import path from 'path';
-import os from 'os';
+import os from 'node:os';
+import path from 'node:path';
 
 const env = process.env.NODE_ENV || 'development';
 const appDataDir = path.join(os.homedir(), '.Stealth Screen');
@@ -38,8 +38,8 @@ function loadConfiguration(): void {
 
     llm: {
       gemini: {
-        model: 'gemini-2.5-flash',
-        fallbackModels: ['gemini-3.5-flash-lite'],
+        model: 'gemini-3.7-flash',
+        fallbackModels: ['gemini-2.5-flash', 'gemini-3.5-flash-lite'],
         maxRetries: 1,
         timeout: 30000,
         fallbackEnabled: true,
@@ -113,8 +113,40 @@ export function set(keyPath: string, value: unknown): void {
 }
 
 export function getApiKey(service: string): string | undefined {
-  const envKey = `${service.toUpperCase()}_API_KEY`;
-  return process.env[envKey];
+  const envKey = service.toUpperCase() + "_API_KEY";
+  const raw = process.env[envKey];
+  if (!raw) return undefined;
+  const key = raw.split("|").map(function (k) { return k.trim(); }).find(Boolean);
+  return key || raw;
+}
+
+let _currentKeyIndex = 0;
+
+export function getApiKeyForRequest(service: string): string | undefined {
+  const envKey = service.toUpperCase() + "_API_KEY";
+  const raw = process.env[envKey];
+  if (!raw) return undefined;
+  const keys = raw.split("|").map(function (k) { return k.trim(); }).filter(Boolean);
+  if (keys.length === 0) return undefined;
+  return keys[_currentKeyIndex % keys.length];
+}
+
+export function rotateApiKey(service: string): string | undefined {
+  const envKey = service.toUpperCase() + "_API_KEY";
+  const raw = process.env[envKey];
+  if (!raw) return undefined;
+  const keys = raw.split("|").map(function (k) { return k.trim(); }).filter(Boolean);
+  if (keys.length <= 1) return keys[0];
+  _currentKeyIndex = (_currentKeyIndex + 1) % keys.length;
+  process.stderr.write("[Config] Rotated to API key #" + (_currentKeyIndex + 1) + " of " + keys.length + String.fromCodePoint(10));
+  return keys[_currentKeyIndex];
+}
+
+export function getApiKeyCount(service: string): number {
+  const envKey = service.toUpperCase() + "_API_KEY";
+  const raw = process.env[envKey];
+  if (!raw) return 0;
+  return raw.split("|").map(function (k) { return k.trim(); }).filter(Boolean).length;
 }
 
 export function isFeatureEnabled(feature: string): boolean {
