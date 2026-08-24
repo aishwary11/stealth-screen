@@ -27,34 +27,31 @@
             width: 100%;
             height: 100%;
             background: rgba(10, 15, 25, 0.98);
-            backdrop-filter: blur(25px);
-            border-radius: 12px;
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(20px);
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
             display: flex;
             flex-direction: column;
         }
 
         .settings-header {
-            padding: 14px 20px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 10px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: rgba(15, 23, 42, 0.8);
-            backdrop-filter: blur(16px);
+            background: rgba(12, 16, 24, 0.9);
             -webkit-app-region: drag;
             flex-shrink: 0;
         }
 
         .header-title {
-            color: #f8fafc;
-            font-size: 14px;
+            color: rgba(248, 250, 252, 0.85);
+            font-size: 12px;
             font-weight: 600;
             display: flex;
             align-items: center;
-            gap: 8px;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            gap: 6px;
         }
 
         .header-actions {
@@ -65,14 +62,14 @@
 
         .settings-content {
             flex: 1;
-            padding: 16px 20px;
+            padding: 12px 16px;
             overflow-y: auto;
-            color: rgba(255, 255, 255, 0.9);
-            max-height: calc(100vh - 70px);
+            color: rgba(255, 255, 255, 0.85);
+            max-height: calc(100vh - 50px);
         }
 
         .settings-section {
-            margin-bottom: 20px;
+            margin-bottom: 16px;
         }
 
         .settings-section:last-child {
@@ -80,32 +77,32 @@
         }
 
         .settings-section-title {
-            font-size: 12px;
+            font-size: 10px;
             font-weight: 600;
-            color: #e2e8f0;
-            margin-bottom: 10px;
+            color: rgba(226, 232, 240, 0.7);
+            margin-bottom: 8px;
             display: flex;
             align-items: center;
-            gap: 8px;
-            letter-spacing: 0.02em;
+            gap: 6px;
+            letter-spacing: 0.5px;
             text-transform: uppercase;
         }
 
         .settings-section-content {
-            background: rgba(255, 255, 255, 0.03);
-            border-radius: 10px;
-            padding: 14px 16px;
-            border: 1px solid rgba(255, 255, 255, 0.04);
+            background: rgba(255, 255, 255, 0.025);
+            border-radius: 8px;
+            padding: 10px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.03);
         }
 
         .settings-item {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            margin-bottom: 10px;
-            padding: 8px 10px;
-            border-radius: 8px;
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            margin-bottom: 6px;
+            padding: 6px 8px;
+            border-radius: 6px;
+            transition: background 0.12s ease;
         }
 
         .settings-item:last-child {
@@ -117,59 +114,54 @@
         }
 
         .settings-item-label {
-            font-size: 13px;
-            color: #f1f5f9;
+            font-size: 12px;
+            color: rgba(241, 245, 249, 0.9);
             font-weight: 500;
         }
 
         .settings-item-description {
-            font-size: 11px;
-            color: #94a3b8;
-            margin-top: 3px;
-            line-height: 1.4;
+            font-size: 10px;
+            color: rgba(148, 163, 184, 0.7);
+            margin-top: 2px;
+            line-height: 1.3;
         }
 
         .btn {
-            background: rgba(30, 41, 59, 0.6);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 8px;
-            padding: 6px 14px;
-            color: #e2e8f0;
-            font-size: 12px;
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            background: rgba(30, 41, 59, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 6px;
+            padding: 5px 12px;
+            color: rgba(226, 232, 240, 0.85);
+            font-size: 11px;
+            transition: background 0.12s ease;
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 5px;
         }
 
         .btn:hover {
-            background: rgba(51, 65, 85, 0.6);
-            border-color: rgba(255, 255, 255, 0.12);
+            background: rgba(51, 65, 85, 0.5);
         }
 
         .btn.btn-danger {
-            background: rgba(153, 27, 27, 0.96);
-            color: #ffffff;
+            background: rgba(153, 27, 27, 0.9);
+            color: #fff;
         }
 
         .btn.btn-danger:hover {
-            background: rgba(127, 29, 29, 1);
-            color: #ffffff;
+            background: rgba(127, 29, 29, 0.95);
         }
 
-        /* Exit button — full red, consistent with btn-exit in common.css */
         .btn.btn-exit {
             background: rgba(220, 38, 38, 0.15);
-            border-color: rgba(220, 38, 38, 0.3);
-            color: #fca5a5;
+            border: none;
+            color: rgba(252, 165, 165, 0.85);
         }
 
         .btn.btn-exit:hover {
             background: rgba(220, 38, 38, 0.25);
-            border-color: rgba(220, 38, 38, 0.5);
         }
 
-        /* Legacy quit alias kept for backward compat */
         .btn.btn-quit {
             background: rgba(244, 67, 54, 0.75);
         }
@@ -179,15 +171,15 @@
         }
 
         .input-field {
-            background: rgba(15, 23, 42, 0.8);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            border-radius: 8px;
-            padding: 7px 12px;
-            color: #f1f5f9;
-            font-size: 13px;
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 6px;
+            padding: 5px 10px;
+            color: rgba(241, 245, 249, 0.9);
+            font-size: 12px;
             width: 100%;
-            max-width: 280px;
-            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            max-width: 260px;
+            transition: border-color 0.15s ease;
         }
 
         .input-field:focus {
@@ -206,7 +198,7 @@
         }
 
         ::-webkit-scrollbar-thumb {
-            background: rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.15);
             border-radius: 1px;
         }
 
@@ -227,39 +219,36 @@
         }
 
         .icon-option {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            border-radius: 10px;
-            padding: 14px 8px;
+            background: rgba(255, 255, 255, 0.025);
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            border-radius: 8px;
+            padding: 10px 6px;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            transition: background 0.12s ease;
         }
 
         .icon-option:hover {
-            background: rgba(255, 255, 255, 0.06);
-            border-color: rgba(255, 255, 255, 0.12);
-            transform: translateY(-1px);
+            background: rgba(255, 255, 255, 0.05);
         }
 
         .icon-option.selected {
-            background: rgba(16, 185, 129, 0.1);
-            border-color: rgba(16, 185, 129, 0.3);
-            box-shadow: 0 0 12px rgba(16, 185, 129, 0.1);
+            background: rgba(16, 185, 129, 0.08);
+            border-color: rgba(16, 185, 129, 0.25);
         }
 
         .icon-option img {
-            width: 32px;
-            height: 32px;
-            margin-bottom: 8px;
+            width: 28px;
+            height: 28px;
+            margin-bottom: 6px;
             object-fit: contain;
         }
 
         .icon-option div {
-            font-size: 11px;
-            color: rgba(255, 255, 255, 0.8);
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.7);
         }
 
         select.input-field {
@@ -285,13 +274,13 @@
         }
 
         .settings-note {
-            font-size: 11px;
-            color: rgba(255, 255, 255, 0.65);
-            line-height: 1.4;
+            font-size: 10px;
+            color: rgba(255, 255, 255, 0.5);
+            line-height: 1.3;
         }
 
         .settings-note code {
-            color: rgba(255, 255, 255, 0.9);
+            color: rgba(255, 255, 255, 0.8);
         }
     </style>
 </head>
