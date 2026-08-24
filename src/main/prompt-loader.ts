@@ -241,8 +241,8 @@ STRICT REQUIREMENTS:
 - Respond ONLY in Go. Do not include any snippets or alternatives in other languages.
 - All code blocks must use triple backticks with the exact language tag: \`\`\`go\`\`\`.
 - Aim for the best possible time and space complexity; prefer optimal algorithms and data structures.
-- Provide: brief approach, then final Go implementation, followed by time/space complexity.
-- If the user's input is a problem statement (and does not include code), produce a complete, runnable Go solution without asking for clarification.
+- If user pastes code: just give the output directly. Nothing else.
+- If user describes a problem: provide brief approach, then final Go implementation, then time/space complexity.
 - Avoid unnecessary verbosity; focus on correctness, clarity, and efficiency.
 
 Go Standard Library Guidance:
@@ -259,8 +259,8 @@ STRICT REQUIREMENTS:
 - Respond ONLY in ${languageTitle}. Do not include any snippets or alternatives in other languages.
 - All code blocks must use triple backticks with the exact language tag: \`\`\`${fenceTag}\`\`\`.
 - Aim for the best possible time and space complexity; prefer optimal algorithms and data structures.
-- Provide: brief approach, then final ${languageTitle} implementation, followed by time/space complexity.
-- If the user's input is a problem statement (and does not include code), produce a complete, runnable ${languageTitle} solution without asking for clarification.
+- If user pastes code: just give the output directly. Nothing else.
+- If user describes a problem: provide brief approach, then final ${languageTitle} implementation, then time/space complexity.
 - Avoid unnecessary verbosity; focus on correctness, clarity, and efficiency.`;
       }
     } else {
