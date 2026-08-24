@@ -5,6 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Stealth Screen</title>
+    <link rel="stylesheet" href="src/styles/common.css">
     <script src="src/renderer/shared/markdown.js"></script>
     <script src="src/renderer/shared/mathrender.js"></script>
     <style>
@@ -30,7 +31,6 @@
 
         body {
             background: linear-gradient(135deg, rgba(0, 0, 0, 0.4) 0%, rgba(20, 20, 20, 0.5) 100%);
-            ;
             -webkit-app-region: no-drag;
             color: white;
             margin: 0;
@@ -38,6 +38,7 @@
             overflow: hidden;
             height: 100vh;
             width: 100vw;
+            cursor: default !important;
         }
 
         .content-area {
@@ -48,6 +49,7 @@
             line-height: 1.6;
             color: white;
             font-size: 0.875rem;
+            cursor: default !important;
         }
 
         .markdown-content h1,
@@ -76,6 +78,7 @@
             margin-bottom: 0.8rem;
             color: white;
             font-size: 0.875rem;
+            cursor: default !important;
         }
 
         .markdown-content ul,
@@ -90,6 +93,7 @@
             color: rgba(255, 255, 255, 0.92);
             font-size: 0.875rem;
             line-height: 1.6;
+            cursor: default !important;
         }
 
         .markdown-content code {
@@ -100,6 +104,7 @@
             color: #a5d6a7;
             border: 1px solid rgba(76, 175, 80, 0.15);
             font-size: 0.82em;
+            cursor: default !important;
         }
 
         .markdown-content pre {
@@ -110,12 +115,14 @@
             overflow-x: auto;
             border: 1px solid rgba(255, 255, 255, 0.08);
             box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+            cursor: default !important;
         }
 
         .markdown-content pre code {
             background-color: transparent;
             padding: 0;
             color: #e5e7eb;
+            cursor: default !important;
         }
 
         .markdown-content blockquote {
@@ -239,6 +246,7 @@
             overflow-x: auto;
             background-color: rgba(0, 0, 0, 0.2);
             border-radius: 0 0 0.5rem 0.5rem;
+            cursor: default !important;
         }
 
         .code-content pre {
@@ -251,6 +259,7 @@
         .code-content code {
             background-color: transparent;
             color: #e5e7eb;
+            cursor: default !important;
         }
 
         .no-code {

@@ -8,7 +8,7 @@
 /* Base styles */
 body
 {
-    background: transparent !important;
+    /* background handled per-page */
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -17,7 +17,10 @@ body
     color: #e5e7eb;
 }
 
-/* Force arrow cursor on everything — no pointer, grab, or move cursors */
+/* Force arrow cursor on everything — no pointer, grab, or move cursors.
+   In interactive mode this ensures a clean default cursor. In non-interactive
+   mode, setIgnoreMouseEvents(true) routes the cursor to the OS/underlying app
+   so CSS cursor rules don't apply — the cursor is always "relative". */
 *,
 *::before,
 *::after
@@ -759,6 +762,7 @@ body
 *
 {
     transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+    cursor: default !important;
 }
 
 /* Scrollbar styles */

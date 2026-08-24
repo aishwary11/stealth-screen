@@ -16,35 +16,35 @@
     }
 
     .command-tab {
-      height: 28px;
-      background: rgba(15, 23, 42, 0.92);
-      border-radius: 8px;
+      height: 30px;
+      background: rgba(10, 15, 25, 0.88);
+      border-radius: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      padding: 0 10px;
+      gap: 6px;
+      padding: 0 8px;
       color: #f8fafc;
       font-size: 11px;
       font-weight: 600;
       -webkit-app-region: drag;
       flex-wrap: nowrap;
       overflow: visible;
-      border: 1px solid rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       width: 100%;
       min-width: 60px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(255, 255, 255, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.05);
       position: relative;
-      backdrop-filter: blur(16px);
+      backdrop-filter: blur(24px) saturate(1.4);
     }
 
     .command-item {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       padding: 4px 8px;
       border-radius: 6px;
-      color: rgba(255, 255, 255, 0.7);
+      color: rgba(255, 255, 255, 0.55);
       font-size: 12px;
       transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
       -webkit-app-region: no-drag;
@@ -61,13 +61,19 @@
     }
 
     .command-item:hover {
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.07);
       color: #f8fafc;
+      box-shadow: 0 0 12px rgba(255, 255, 255, 0.04);
     }
 
     .command-item i {
-      font-size: 13px;
+      font-size: 12px;
       transition: all 0.2s ease;
+      opacity: 0.8;
+    }
+
+    .command-item:hover i {
+      opacity: 1;
     }
 
     .command-item span {
@@ -76,19 +82,20 @@
     }
 
     .command-item.recording i {
-      color: #ff4757;
-      text-shadow: 0 0 10px rgba(255, 71, 87, 0.5);
-      animation: pulse 2s infinite;
+      color: #ef4444;
+      text-shadow: 0 0 12px rgba(239, 68, 68, 0.6);
+      animation: pulse 1.5s ease-in-out infinite;
     }
 
     .command-item.active {
-      color: #22c55e;
-      text-shadow: 0 1px 2px rgba(34, 197, 94, 0.3);
+      color: #34d399;
+      text-shadow: 0 0 8px rgba(52, 211, 153, 0.4);
     }
 
     .command-item.active:hover {
-      background: rgba(6, 78, 59, 0.95);
+      background: rgba(6, 78, 59, 0.8);
       color: #f0fdf4;
+      box-shadow: 0 0 16px rgba(52, 211, 153, 0.15);
     }
 
     /* Small round info button */
@@ -114,17 +121,18 @@
 
     .command-separator {
       width: 1px;
-      height: 16px;
+      height: 14px;
       background: linear-gradient(to bottom,
           transparent,
-          rgba(255, 255, 255, 0.25),
+          rgba(255, 255, 255, 0.15),
           transparent);
       flex-shrink: 0;
+      margin: 0 2px;
     }
 
     .status-dot {
-      width: 7px;
-      height: 7px;
+      width: 6px;
+      height: 6px;
       border-radius: 50%;
       transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       position: relative;
@@ -133,18 +141,18 @@
 
     .status-dot.interactive {
       background: #10b981;
-      box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
-      animation: pulse-green 2.5s ease-in-out infinite;
+      box-shadow: 0 0 6px rgba(16, 185, 129, 0.5), 0 0 12px rgba(16, 185, 129, 0.2);
+      animation: pulse-green 3s ease-in-out infinite;
     }
 
     .status-dot.non-interactive {
       background: #ef4444;
-      box-shadow: 0 0 8px rgba(239, 68, 68, 0.4);
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.4);
     }
 
     @keyframes pulse-green {
-      0%, 100% { box-shadow: 0 0 8px rgba(16, 185, 129, 0.5); }
-      50% { box-shadow: 0 0 12px rgba(16, 185, 129, 0.7); }
+      0%, 100% { box-shadow: 0 0 6px rgba(16, 185, 129, 0.5), 0 0 12px rgba(16, 185, 129, 0.2); }
+      50% { box-shadow: 0 0 8px rgba(16, 185, 129, 0.7), 0 0 16px rgba(16, 185, 129, 0.3); }
     }
 
     .hidden-indicator {
@@ -168,64 +176,62 @@
     }
 
     #skillIndicator {
-      background: rgba(15, 23, 42, 0.9);
-      color: #f8fafc;
+      background: rgba(15, 23, 42, 0.7);
+      color: #cbd5e1;
       transition: all 0.3s ease;
+      border: 1px solid rgba(255, 255, 255, 0.04);
     }
 
     #skillIndicator:hover {
-      background: rgba(15, 23, 42, 0.98);
-      color: #ffffff;
+      background: rgba(15, 23, 42, 0.9);
+      color: #f1f5f9;
+      border-color: rgba(255, 255, 255, 0.08);
     }
 
     #skillIndicator.non-interactive {
-      background: rgba(15, 23, 42, 0.9);
-      color: #f8fafc;
-      opacity: 0.85;
+      opacity: 0.7;
     }
 
     #skillIndicator.non-interactive:hover {
-      background: rgba(22, 101, 52, 0.9);
-      border-color: rgba(76, 175, 80, 0.2);
-      color: #ffffff;
+      background: rgba(22, 101, 52, 0.7);
+      border-color: rgba(52, 211, 153, 0.2);
+      color: #d1fae5;
     }
 
     #settingsIndicator {
-      color: #f8fafc;
+      color: #94a3b8;
       transition: all 0.3s ease;
     }
 
     #settingsIndicator:hover {
-      color: #fef3c7;
-      background: rgba(30, 41, 59, 0.9);
-      text-shadow: 0 1px 2px rgba(251, 191, 36, 0.25);
+      color: #fde68a;
+      background: rgba(30, 41, 59, 0.8);
     }
 
     #settingsIndicator.active {
-      color: #fcd34d;
-      text-shadow: 0 1px 2px rgba(251, 191, 36, 0.25);
+      color: #fbbf24;
+      text-shadow: 0 0 8px rgba(251, 191, 36, 0.3);
     }
 
     .command-item select {
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      border-radius: 4px;
-      color: #f8fafc;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 5px;
+      color: #cbd5e1;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 500;
       outline: none;
-      padding: 4px 8px;
+      padding: 3px 22px 3px 8px;
       min-width: 65px;
-      transition: border-color 0.2s ease, background 0.2s ease;
+      transition: all 0.2s ease;
       -webkit-app-region: no-drag;
       -webkit-appearance: none;
       -moz-appearance: none;
       appearance: none;
-      background-image: url("data:image/svg+xml;charset=US-ASCII,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 5'><path fill='%23ffffff' d='M2 0L0 2h4zm0 5L0 3h4z'/></svg>");
+      background-image: url("data:image/svg+xml;charset=US-ASCII,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 5'><path fill='%2394a3b8' d='M2 0L0 2h4zm0 5L0 3h4z'/></svg>");
       background-repeat: no-repeat;
       background-position: right 6px center;
-      background-size: 8px 8px;
-      padding-right: 20px;
+      background-size: 7px 7px;
     }
 
     .command-item.exit-item:hover {

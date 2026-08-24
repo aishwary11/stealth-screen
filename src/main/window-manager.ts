@@ -468,11 +468,16 @@ class WindowManager {
     // Apply simplified stealth measures
     this.applyStealthMeasures(window, type);
 
-    // Initialize interaction mode based on current state for ALL windows
+    // Initialize interaction mode based on current state for ALL windows.
+    // In non-interactive (stealth) mode, do NOT use { forward: true } — that
+    // causes Chromium to process cursor events for the overlay, showing the
+    // overlay's CSS cursor instead of the underlying app's cursor. Without
+    // forward, the OS routes mouse events to the window behind and the cursor
+    // stays "relative" to whatever is underneath the overlay.
     if (this.isInteractive) {
       window.setIgnoreMouseEvents(false);
     } else {
-      window.setIgnoreMouseEvents(true, { forward: true });
+      window.setIgnoreMouseEvents(true);
     }
 
     // Horizontal-only resize behavior for main overlay window
@@ -604,6 +609,23 @@ class WindowManager {
 
     // Hide from taskbar to maintain stealth
     window.setSkipTaskbar(true);
+
+    // Force default arrow cursor — only takes effect in interactive mode.
+    // In non-interactive mode, setIgnoreMouseEvents(true) makes the OS route
+    // cursor to the underlying app ("relative" cursor), so CSS doesn't apply.
+    const CURSOR_CSS = `*, *::before, *::after { cursor: default !important; }`;
+    try {
+      window.webContents.insertCSS(CURSOR_CSS);
+    } catch (_err) { /* webContents may not be ready yet */ }
+
+    // Re-inject after page load to guarantee the override sticks
+    window.webContents.on('dom-ready', () => {
+      if (!window.isDestroyed()) {
+        try {
+          window.webContents.insertCSS(CURSOR_CSS);
+        } catch (_err) { /* ignore */ }
+      }
+    });
 
     // Make window undetectable by screen capture (if supported)
     try {
@@ -780,6 +802,9 @@ class WindowManager {
     const llmWin = this.windows.get('llmResponse');
     const isLLM = llmWin && !llmWin.isDestroyed() && win.id === llmWin.id;
 
+    // Reinforce taskbar hiding — show() can reset skipTaskbar on some platforms
+    win.setSkipTaskbar(true);
+
     if (process.platform === 'darwin') {
       // macOS: prevent space switching and keep visibility stable
       win.hide();
@@ -804,6 +829,8 @@ class WindowManager {
         if (win.isDestroyed()) return;
         win.show();
         win.focus();
+        // Reinforce taskbar/dock hiding after show()
+        win.setSkipTaskbar(true);
         setMacOSAlwaysOnTop();
         setTimeout(() => { if (!win.isDestroyed()) setMacOSAlwaysOnTop(); }, 100);
         // Keep LLM window visible across workspaces; others revert
@@ -821,6 +848,8 @@ class WindowManager {
       win.setAlwaysOnTop(true);
       win.show();
       win.focus();
+      // Reinforce taskbar hiding after show()
+      win.setSkipTaskbar(true);
       setTimeout(() => {
         if (win.isDestroyed()) return;
         if (!isLLM) {
@@ -1020,8 +1049,9 @@ class WindowManager {
           // Interactive mode: allow mouse events for all windows
           window.setIgnoreMouseEvents(false);
         } else {
-          // Non-interactive mode: enable click-through with forwarding for all windows
-          window.setIgnoreMouseEvents(true, { forward: true });
+          // Non-interactive mode: enable click-through for all windows.
+          // No forward: true — cursor stays relative to the underlying app.
+          window.setIgnoreMouseEvents(true);
         }
         window.webContents.send('interaction-mode-changed', interactive);
       }

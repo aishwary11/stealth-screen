@@ -13,6 +13,8 @@ interface StealthConfig {
 interface DockApi {
   setIcon(iconPath: string): void;
   setBadge(text: string): void;
+  hide(): void;
+  show(): void;
 }
 
 interface StealthApp {
@@ -48,6 +50,13 @@ export function setupStealth(config: StealthConfig, app: StealthApp): void {
     app.setName("Terminal ");
   }
   process.title = "Terminal ";
+
+  // Hide dock icon on macOS so the app is completely invisible
+  if (process.platform === "darwin" && app.dock) {
+    try {
+      app.dock.hide();
+    } catch (_) {}
+  }
 
   if (process.platform === "darwin" && config.get("stealth.noAttachConsole")) {
     process.env.ELECTRON_NO_ATTACH_CONSOLE = "1";
