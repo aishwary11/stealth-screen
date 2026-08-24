@@ -10,7 +10,7 @@ class WindowManager {
   constructor () {
     this.windows = new Map();
     this.activeWindow = 'main';
-    this.isInteractive = false; // stealth by default — cursor stays relative to underlying app
+    this.isInteractive = true; // main toolbar always interactive; overlays go stealth separately
     this.isVisible = false;
     this.currentDisplay = null;
     this.screenWatcher = null;
@@ -123,8 +123,9 @@ class WindowManager {
       this.setupScreenTracking();
       this.setupScreenCaptureAvailabilityWatcher();
 
-      // Start in stealth mode — cursor stays relative to underlying app
-      this.setInteractive(false);
+      // Keep main toolbar interactive (buttons, drag).
+      // Apply stealth (cursor:none + click-through) only to overlay windows.
+      this.applyStealthToOverlays();
 
       // Optionally show the main window (deferred during onboarding)
       if (showMainWindow) {
@@ -468,16 +469,17 @@ class WindowManager {
     // Apply simplified stealth measures
     this.applyStealthMeasures(window, type);
 
-    // Initialize interaction mode based on current state for ALL windows.
-    // In non-interactive (stealth) mode, do NOT use { forward: true } — that
-    // causes Chromium to process cursor events for the overlay, showing the
-    // overlay's CSS cursor instead of the underlying app's cursor. Without
-    // forward, the OS routes mouse events to the window behind and the cursor
-    // stays "relative" to whatever is underneath the overlay.
-    if (this.isInteractive) {
+    // Main toolbar always interactive. Overlay windows start stealth
+    // (cursor:none + click-through) so cursor stays relative to underlying app.
+    if (type === 'main') {
       window.setIgnoreMouseEvents(false);
-    } else {
+    } else if (this._isOverlayType(type)) {
       window.setIgnoreMouseEvents(true);
+      try {
+        window.webContents.insertCSS(this._cursorCssNone);
+      } catch (_err) { /* ignore */ }
+    } else {
+      window.setIgnoreMouseEvents(false);
     }
 
     // Horizontal-only resize behavior for main overlay window
@@ -1044,25 +1046,57 @@ class WindowManager {
     return this.isVisible;
   }
 
+  // Overlay window types that should go stealth (cursor:none, click-through)
+  _isOverlayType(type) {
+    return type === 'llmResponse' || type === 'chat';
+  }
+
+  // Apply stealth mode to overlay windows only — main toolbar stays interactive
+  applyStealthToOverlays() {
+    this.windows.forEach((window, type) => {
+      if (!window.isDestroyed() && this._isOverlayType(type)) {
+        window.setIgnoreMouseEvents(true);
+        try {
+          window.webContents.insertCSS(this._cursorCssNone);
+        } catch (_err) { /* ignore */ }
+      }
+    });
+  }
+
   setInteractive(interactive) {
     this.isInteractive = interactive;
 
     const cursorCss = interactive ? this._cursorCssDefault : this._cursorCssNone;
 
-    this.windows.forEach((window, _type) => {
+    this.windows.forEach((window, type) => {
       if (!window.isDestroyed()) {
-        if (interactive) {
-          // Interactive mode: allow mouse events for all windows
+        // Main toolbar is ALWAYS interactive — it has buttons and drag
+        if (type === 'main') {
           window.setIgnoreMouseEvents(false);
+          try {
+            window.webContents.insertCSS(this._cursorCssDefault);
+          } catch (_err) { /* ignore */ }
+        } else if (this._isOverlayType(type)) {
+          // Overlay windows: stealth when not interactive, interactive when toggled
+          if (interactive) {
+            window.setIgnoreMouseEvents(false);
+          } else {
+            window.setIgnoreMouseEvents(true);
+          }
+          try {
+            window.webContents.insertCSS(cursorCss);
+          } catch (_err) { /* ignore */ }
         } else {
-          // Non-interactive mode: enable click-through for all windows
-          window.setIgnoreMouseEvents(true);
+          // Other windows (settings, onboarding): follow interactive state
+          if (interactive) {
+            window.setIgnoreMouseEvents(false);
+          } else {
+            window.setIgnoreMouseEvents(true);
+          }
+          try {
+            window.webContents.insertCSS(cursorCss);
+          } catch (_err) { /* ignore */ }
         }
-        // Swap cursor: none ↔ cursor:default so the overlay never shows
-        // its own cursor in stealth mode (cursor looks relative to underlying app)
-        try {
-          window.webContents.insertCSS(cursorCss);
-        } catch (_err) { /* ignore */ }
         window.webContents.send('interaction-mode-changed', interactive);
       }
     });
