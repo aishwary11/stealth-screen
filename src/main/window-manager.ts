@@ -10,7 +10,7 @@ class WindowManager {
   constructor () {
     this.windows = new Map();
     this.activeWindow = 'main';
-    this.isInteractive = true; // default to interactive so windows are clickable/drag-able
+    this.isInteractive = false; // stealth by default — cursor stays relative to underlying app
     this.isVisible = false;
     this.currentDisplay = null;
     this.screenWatcher = null;
@@ -123,8 +123,8 @@ class WindowManager {
       this.setupScreenTracking();
       this.setupScreenCaptureAvailabilityWatcher();
 
-      // Make windows interactive by default so they are not click-through
-      this.setInteractive(true);
+      // Start in stealth mode — cursor stays relative to underlying app
+      this.setInteractive(false);
 
       // Optionally show the main window (deferred during onboarding)
       if (showMainWindow) {
@@ -610,19 +610,23 @@ class WindowManager {
     // Hide from taskbar to maintain stealth
     window.setSkipTaskbar(true);
 
-    // Force default arrow cursor — only takes effect in interactive mode.
-    // In non-interactive mode, setIgnoreMouseEvents(true) makes the OS route
-    // cursor to the underlying app ("relative" cursor), so CSS doesn't apply.
-    const CURSOR_CSS = `*, *::before, *::after { cursor: default !important; }`;
+    // Hide cursor over overlay when in stealth mode so the cursor looks
+    // "relative" to whatever app is underneath. When toggled to interactive,
+    // setInteractive() swaps this to cursor:default.
+    const CURSOR_CSS_NONE = `*, *::before, *::after { cursor: none !important; }`;
+    const CURSOR_CSS_DEFAULT = `*, *::before, *::after { cursor: default !important; }`;
+    this._cursorCssNone = CURSOR_CSS_NONE;
+    this._cursorCssDefault = CURSOR_CSS_DEFAULT;
+    const initialCursorCss = this.isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
     try {
-      window.webContents.insertCSS(CURSOR_CSS);
+      window.webContents.insertCSS(initialCursorCss);
     } catch (_err) { /* webContents may not be ready yet */ }
 
     // Re-inject after page load to guarantee the override sticks
     window.webContents.on('dom-ready', () => {
       if (!window.isDestroyed()) {
         try {
-          window.webContents.insertCSS(CURSOR_CSS);
+          window.webContents.insertCSS(this.isInteractive ? this._cursorCssDefault : this._cursorCssNone);
         } catch (_err) { /* ignore */ }
       }
     });
@@ -1043,16 +1047,22 @@ class WindowManager {
   setInteractive(interactive) {
     this.isInteractive = interactive;
 
+    const cursorCss = interactive ? this._cursorCssDefault : this._cursorCssNone;
+
     this.windows.forEach((window, _type) => {
       if (!window.isDestroyed()) {
         if (interactive) {
           // Interactive mode: allow mouse events for all windows
           window.setIgnoreMouseEvents(false);
         } else {
-          // Non-interactive mode: enable click-through for all windows.
-          // No forward: true — cursor stays relative to the underlying app.
+          // Non-interactive mode: enable click-through for all windows
           window.setIgnoreMouseEvents(true);
         }
+        // Swap cursor: none ↔ cursor:default so the overlay never shows
+        // its own cursor in stealth mode (cursor looks relative to underlying app)
+        try {
+          window.webContents.insertCSS(cursorCss);
+        } catch (_err) { /* ignore */ }
         window.webContents.send('interaction-mode-changed', interactive);
       }
     });

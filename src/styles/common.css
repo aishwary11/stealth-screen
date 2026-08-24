@@ -13,19 +13,17 @@ body
     padding: 0;
     overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    cursor: default !important;
     color: #e5e7eb;
 }
 
-/* Force arrow cursor on everything — no pointer, grab, or move cursors.
-   In interactive mode this ensures a clean default cursor. In non-interactive
-   mode, setIgnoreMouseEvents(true) routes the cursor to the OS/underlying app
-   so CSS cursor rules don't apply — the cursor is always "relative". */
+/* Cursor is controlled by insertCSS in window-manager.ts:
+   - Non-interactive (stealth): cursor:none — cursor invisible, looks relative
+   - Interactive: cursor:default — standard arrow cursor */
 *,
 *::before,
 *::after
 {
-    cursor: default !important;
+    /* cursor managed by Electron insertCSS per interaction mode */
 }
 
 /* Common container styles */
@@ -177,7 +175,6 @@ body
     border-radius: 6px;
     padding: 6px 10px;
     color: #e5e7eb;
-    cursor: default !important;
     transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
     font-size: 12px;
     font-weight: 500;
@@ -267,7 +264,6 @@ body
     padding: 14px 16px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-    cursor: default !important;
     position: relative;
     overflow: hidden;
 }
@@ -758,11 +754,10 @@ body
     outline-offset: 2px;
 }
 
-/* Smooth transitions — exclude cursor so our override is never animated away */
+/* Smooth transitions */
 *
 {
     transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-    cursor: default !important;
 }
 
 /* Scrollbar styles */
