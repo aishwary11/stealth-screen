@@ -156,13 +156,15 @@
             padding: 0;
             box-sizing: border-box;
             overflow: hidden;
+            align-content: start;
         }
 
         /* Panel improvements with proper scrolling */
         .text-panel,
         .code-panel {
             background: transparent;
-            overflow: hidden;
+            overflow-y: auto;
+            overflow-x: hidden;
             position: relative;
             min-height: 0;
             /* Important for grid items */
@@ -481,23 +483,6 @@
             height: calc(100vh - 28px);
         }
 
-        /* Exit button in header */
-        .window-btn-exit {
-            width: auto;
-            padding: 0 7px;
-            gap: 3px;
-            background: rgba(220, 38, 38, 0.2);
-            border: none;
-            color: rgba(252, 165, 165, 0.9);
-            font-size: 10px;
-        }
-
-        .window-btn-exit:hover {
-            background: rgba(220, 38, 38, 0.4);
-            border-color: rgba(244, 67, 54, 0.8);
-            color: #fff;
-        }
-
         .copy-btn {
             position: absolute;
             top: 6px;
@@ -530,9 +515,6 @@
         <div class="window-header">
             <div class="window-title">AI Response</div>
             <div class="window-controls">
-                <button id="exit-app-btn" class="window-btn window-btn-exit" title="Exit app">
-                    <i class="fas fa-power-off"></i> Exit
-                </button>
                 <button id="close-window-btn" class="window-btn window-btn-close" title="Close">×</button>
             </div>
         </div>
@@ -1175,24 +1157,6 @@
             const loadingElement = document.getElementById('loading');
             const responseElement = document.getElementById('response-content');
         };
-
-        // Exit button handler — fully quits the app
-        (function () {
-            const exitBtn = document.getElementById('exit-app-btn');
-            if (exitBtn) {
-                exitBtn.addEventListener('click', () => {
-                    try {
-                        if (window.electronAPI && window.electronAPI.quit) {
-                            window.electronAPI.quit();
-                        } else if (window.api && window.api.send) {
-                            window.api.send('quit-app');
-                        }
-                    } catch (e) {
-                        try { window.close(); } catch (_) { }
-                    }
-                });
-            }
-        })();
 
         // Close button handler
         (function () {
