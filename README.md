@@ -9,7 +9,7 @@ Real-time AI help on a stealth overlay that screen sharing cannot see. Ask by vo
 <p>
   <a href="https://github.com/aishwary11/stealth-screen/releases/latest"><img src="https://img.shields.io/github/v/release/aishwary11/stealth-screen?style=for-the-badge&label=Latest&color=111111&labelColor=000000" alt="Latest release" /></a>
   <a href="https://github.com/aishwary11/stealth-screen/releases"><img src="https://img.shields.io/github/downloads/aishwary11/stealth-screen/total?style=for-the-badge&color=111111&labelColor=000000" alt="Downloads" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-111111?style=for-the-badge&labelColor=000000" alt="MIT License" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-111111?style=for-the-badge&labelColor=000000" alt="Apache 2.0 License" /></a>
   <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-111111?style=for-the-badge&labelColor=000000" alt="Platforms" />
 </p>
 
@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/896a7140-1e85-405d-bfbe-e05c9f3a816b
 
 ## What it is
 
-Stealth Screen is a desktop app for technical interviews and practice. It places a small overlay on your screen that recording and conferencing tools do not capture. You can speak a question or take a screenshot, and the AI answers in real time. The answer streams into a floating window and an optional chat panel, with clean code blocks and syntax highlighting.
+Stealth Screen is a desktop app for technical interviews and practice. It places a small overlay on your screen that recording and conferencing tools do not capture. You can speak a question or take a screenshot, and the AI answers in real time. The answer streams into a floating window and an optional chat panel, with clean code blocks and formatted output.
 
 It is free and open source. Processing stays on your machine, and the only thing that leaves your device is the request you send to the AI provider.
 
@@ -66,7 +66,7 @@ If you would rather build from source, three steps are all it takes.
 
    ```bash
    git clone https://github.com/aishwary11/stealth-screen.git
-   cd Stealth Screen
+   cd stealth-screen
    ```
 
 2. Run the setup script.
@@ -147,11 +147,13 @@ For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.
 | Action | Shortcut | Description |
 |---|---|---|
 | Screenshot capture | `Cmd/Ctrl + Shift + S` | Capture the screen and analyze it with Gemini |
-| Toggle speech | `Alt + R` | Start or stop voice recognition, if configured |
+| Toggle speech | `Cmd/Ctrl + Shift + R` | Start or stop voice recognition, if configured |
 | Toggle visibility | `Cmd/Ctrl + Shift + V` | Show or hide all windows |
-| Toggle interaction | `Cmd/Ctrl + Shift + I` or `Alt + A` | Enable or disable click through |
+| Toggle interaction | `Cmd/Ctrl + Shift + I` or `Cmd/Ctrl + Shift + A` | Enable or disable click through |
 | Open chat | `Cmd/Ctrl + Shift + C` | Open the interactive chat window |
-| Settings | `Cmd/Ctrl + ,` | Open the settings panel |
+| Settings | `Cmd/Ctrl + Shift + ,` | Open the settings panel |
+| Clear session | `Cmd/Ctrl + Shift + \` | Clear conversation memory |
+| Always on top | `Cmd/Ctrl + Shift + T` | Force all windows to stay on top |
 
 ## Project status
 
@@ -166,7 +168,7 @@ Stealth Screen is under active development. The core is stable and improvements 
 - Persistent local Whisper worker with optional CUDA acceleration and idle GPU release
 - Configurable chat/overlay routing for streamed voice answers
 - Whisper hallucination filter that drops phantom phrases on silence
-- AI response window with markdown and syntax highlighting
+- AI response window with markdown rendering and formatted code blocks
 - Global shortcuts for capture, visibility, interaction, chat, and settings
 - Session memory and a full chat UI
 - Language picker and a DSA skill prompt
@@ -187,7 +189,7 @@ Stealth Screen is under active development. The core is stable and improvements 
 <details>
 <summary>Setup issues</summary>
 
-- **setup.sh will not run.** Make sure you are in the project folder (`cd Stealth Screen`) and that the script is executable (`chmod +x setup.sh`). On Windows, use Git Bash.
+- **setup.sh will not run.** Make sure you are in the project folder (`cd stealth-screen`) and that the script is executable (`chmod +x setup.sh`). On Windows, use Git Bash.
 - **Setup stops with exit code 130.** That means Ctrl+C was pressed. Run `./setup.sh` again.
 - **Node or npm not found.** Install Node.js 18 or newer from [nodejs.org](https://nodejs.org/), restart the terminal, and retry.
 
@@ -221,7 +223,7 @@ The app is built for learning and practice. You are responsible for following th
 
 ## License
 
-Released under the MIT License. See [LICENSE](LICENSE) for details.
+Released under the Apache License 2.0. See [LICENSE](LICENSE) for details.
 
 ## Acknowledgments
 
