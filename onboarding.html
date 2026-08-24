@@ -246,21 +246,17 @@
 			border-radius: 14px;
 			min-width: 240px;
 			justify-content: center;
-			box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
 		}
 
 		.hero-cta:hover:not(:disabled) {
 			transform: translateY(-1px);
-			box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
 		}
 
 		@media (prefers-color-scheme: light) {
 			.hero-cta {
-				box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
 			}
 
 			.hero-cta:hover:not(:disabled) {
-				box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
 			}
 		}
 
@@ -329,18 +325,16 @@
 			color: var(--text);
 			font-size: 13px;
 			font-family: inherit;
-			transition: border-color 0.2s ease, box-shadow 0.2s ease;
+			transition: border-color 0.2s ease;
 		}
 
 		input.input:focus {
 			outline: none;
 			border-color: var(--accent);
-			box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
 		}
 
 		@media (prefers-color-scheme: light) {
 			input.input:focus {
-				box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.08);
 			}
 		}
 
@@ -418,12 +412,10 @@
 		.choice-card.selected {
 			background: var(--bg-elevated);
 			border-color: var(--accent);
-			box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.15);
 		}
 
 		@media (prefers-color-scheme: light) {
 			.choice-card.selected {
-				box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.15);
 			}
 		}
 
@@ -474,12 +466,10 @@
 		.choice-card.selected .choice-radio {
 			border-color: var(--accent);
 			background: var(--accent);
-			box-shadow: inset 0 0 0 3px var(--bg);
 		}
 
 		@media (prefers-color-scheme: light) {
 			.choice-card.selected .choice-radio {
-				box-shadow: inset 0 0 0 3px #fff;
 			}
 		}
 
