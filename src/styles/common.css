@@ -8,7 +8,6 @@
 /* Font imports — the vendored FontAwesome subset under assets/, not the npm
    package. An @import reaching into node_modules does not resolve once the app
    is packaged into an asar archive. */
-@import url('../../assets/vendor/fontawesome/all.min.css');
 
 /* Base styles */
 body

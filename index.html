@@ -40,16 +40,38 @@
     .command-item {
       display: flex;
       align-items: center;
-      gap: 5px;
-      padding: 3px 7px;
-      border-radius: 5px;
-      color: rgba(255, 255, 255, 0.45);
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      color: rgba(255, 255, 255, 0.6);
       font-size: 11px;
       transition: all 0.15s ease;
       -webkit-app-region: no-drag;
       flex-shrink: 0;
       min-width: 0;
       white-space: nowrap;
+      cursor: pointer;
+    }
+    .command-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: rgba(255, 255, 255, 0.9);
+    }
+    .tb-icon {
+      font-size: 14px;
+      line-height: 1;
+    }
+    .tb-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+    .screenshot-btn:hover {
+      background: rgba(59, 130, 246, 0.2);
+      color: #93c5fd;
+    }
+    .exit-item:hover {
+      background: rgba(220, 38, 38, 0.15);
+      color: #fca5a5;
     }
 
     .command-item.exit-item {
@@ -94,25 +116,7 @@
       color: #f0fdf4;
     }
 
-    /* Info button */
-    #infoButton {
-      width: 22px;
-      height: 22px;
-      border-radius: 6px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0;
-    }
-
-    #infoButton i {
-      font-size: 12px;
-    }
-
-    #infoButton:hover {
-      background: rgba(30, 64, 175, 0.6);
-      color: #eff6ff;
-    }
+        #infoButton { cursor: pointer; }
 
     .command-separator {
       width: 1px;
@@ -352,60 +356,60 @@
 
 <body>
   <div class="command-tab">
-    <div class="command-item">
-      <i class="fas fa-camera"></i>
-      <span>⌘⇧S</span>
+    <div class="command-item screenshot-btn" id="screenshotButton" title="Screenshot (Ctrl+Shift+S)">
+      <span class="tb-icon">📷</span>
     </div>
     <div class="command-separator"></div>
-    <div class="command-item" id="micButton">
-      <i class="fas fa-microphone"></i>
+    <div class="command-item" id="micButton" title="Voice">
+      <span class="tb-icon">🎙️</span>
     </div>
     <div class="command-separator"></div>
-    <div class="command-item" id="skillIndicator">
-      <i class="fas fa-brain"></i>
-      <span>DSA</span>
+    <div class="command-item" id="skillIndicator" title="Active skill">
+      <span class="tb-icon">🧠</span>
+      <span class="tb-label">DSA</span>
     </div>
     <div class="command-separator"></div>
-    <div class="command-item" id="languageSelector">
-      <i class="fas fa-code"></i>        <select id="codingLanguage" aria-label="Coding language">
-          <option value="python">Python</option>
-          <option value="javascript" selected>JavaScript</option>
-          <option value="typescript">TypeScript</option>
-          <option value="java">Java</option>
-          <option value="csharp">C#</option>
-          <option value="cpp">C++</option>
-          <option value="c">C</option>
-          <option value="go">Go</option>
-          <option value="rust">Rust</option>
-          <option value="ruby">Ruby</option>
-          <option value="php">PHP</option>
-          <option value="swift">Swift</option>
-          <option value="kotlin">Kotlin</option>
-          <option value="scala">Scala</option>
-          <option value="r">R</option>
-          <option value="dart">Dart</option>
-          <option value="sql">SQL</option>
-          <option value="matlab">MATLAB</option>
-          <option value="perl">Perl</option>
-          <option value="lua">Lua</option>
-        </select>
+    <div class="command-item" id="languageSelector" title="Language">
+      <select id="codingLanguage" aria-label="Coding language">
+        <option value="python">Python</option>
+        <option value="javascript" selected>JavaScript</option>
+        <option value="typescript">TypeScript</option>
+        <option value="java">Java</option>
+        <option value="csharp">C#</option>
+        <option value="cpp">C++</option>
+        <option value="c">C</option>
+        <option value="go">Go</option>
+        <option value="rust">Rust</option>
+        <option value="ruby">Ruby</option>
+        <option value="php">PHP</option>
+        <option value="swift">Swift</option>
+        <option value="kotlin">Kotlin</option>
+        <option value="scala">Scala</option>
+        <option value="r">R</option>
+        <option value="dart">Dart</option>
+        <option value="sql">SQL</option>
+        <option value="matlab">MATLAB</option>
+        <option value="perl">Perl</option>
+        <option value="lua">Lua</option>
+      </select>
     </div>
     <div class="command-separator"></div>
     <div class="command-item" id="infoButton" title="Shortcuts">
-      <i class="fas fa-circle-info"></i>
+      <span class="tb-icon">ℹ️</span>
     </div>
     <div class="command-separator"></div>
-    <div class="status-dot non-interactive" id="statusDot"></div>
+    <div class="status-dot non-interactive" id="statusDot" title="Status"></div>
     <div class="command-separator"></div>
     <div class="command-item exit-item" id="exitButton" title="Exit app">
-      <i class="fas fa-power-off"></i>
+      <span class="tb-icon">❌</span>
     </div>
   </div>
+
 
   <!-- Shortcuts Popover (hidden by default via CSS) -->
   <div id="shortcutsPopover" class="shortcuts-popover">
     <div class="shortcuts-title">
-      <i class="fas fa-bolt"></i> Global Shortcuts
+      ⚡ Global Shortcuts
     </div>
     <table class="shortcuts-table">
       <thead>
