@@ -7,9 +7,9 @@
   "build": {
     "appId": "com.stealthscreen.app",
     "asarUnpack": [
-      "out/assets/icons/**/*",
-      "out/prompts/**/*",
-      "out/scripts/whisper_worker.py"
+      "assets/icons/**/*",
+      "prompts/**/*",
+      "scripts/whisper_worker.py"
     ],
     "deb": {
       "depends": [
@@ -45,10 +45,17 @@
       }
     },
     "files": [
-      "out/**/*",
+      "*.html",
+      "src/**/*.js",
+      "src/**/*.css",
+      "src/python/**/*",
+      "assets/**/*",
+      "prompts/**/*",
+      "scripts/**/*",
       "package.json",
-      "!out/test/**/*",
-      "!out/**/*.map"
+      "!src/**/*.ts",
+      "!test/**",
+      "!**/__pycache__/**"
     ],
     "linux": {
       "artifactName": "StealthScreen-${version}-${arch}.${ext}",
@@ -148,7 +155,7 @@
     "typescript": "6.0.3"
   },
   "license": "ISC",
-  "main": "out/src/main/index.js",
+  "main": "src/main/index.js",
   "name": "stealth-screen",
   "repository": {
     "type": "git",
@@ -157,13 +164,13 @@
   "scripts": {
     "build": "npm run clean && npm run build:app && electron-builder",
     "build:all": "npm run clean && npm run build:app && electron-builder --mac --win --linux",
-    "build:app": "npm run compile && node scripts/copy-static.mjs",
+    "build:app": "npm run compile",
     "build:installer": "npm run clean && npm run build:app && electron-builder --win nsis",
     "build:linux": "npm run clean && npm run build:app && electron-builder --linux",
     "build:mac": "npm run clean && npm run build:app && electron-builder --mac",
     "build:portable": "npm run clean && npm run build:app && electron-builder --win portable",
     "build:win": "npm run clean && npm run build:app && electron-builder --win",
-    "clean": "node -e \"for (const d of ['dist', 'out']) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }\"",
+    "clean": "node -e \"for (const d of ['dist','out']) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }\"",
     "compile": "tsc",
     "dev": "npm run build:app && electron . --no-sandbox --disable-gpu",
     "dist": "npm run build:win",

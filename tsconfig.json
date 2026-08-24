@@ -23,11 +23,11 @@
     "allowSyntheticDefaultImports": true,
     "resolveJsonModule": true,
 
-    /* Sources stay where they are; compiled output mirrors the tree under
-       out/. scripts/copy-static.mjs then copies the HTML, CSS, prompts and
-       assets alongside it so every relative path resolves unchanged. */
+    /* Compiled .js is emitted alongside .ts in src/ so the asar has no
+       extra build-output directory. Renderer .js files are already plain
+       JS and stay untouched. */
     "rootDir": ".",
-    "outDir": "out",
+    "outDir": ".",
 
     "strict": true,
     "noImplicitOverride": true,
@@ -54,7 +54,7 @@
        time. checkJs stays off so the remaining .js files do not report errors
        they were never written to satisfy. Both flip once the last .js is
        gone. */
-    "allowJs": true,
+    "allowJs": false,
     "checkJs": false,
 
     "sourceMap": true,
@@ -63,10 +63,9 @@
     "skipLibCheck": true,
     "typeRoots": ["./node_modules/@types", "./src/types"]
   },
-  "include": ["**/*.ts", "**/*.js"],
+  "include": ["src/**/*.ts"],
   "exclude": [
     "node_modules",
-    "out",
     "dist",
     "build",
     "webapp",

@@ -44,26 +44,26 @@ class WindowManager {
         width: 520,
         height: 35,
         useContentSize: true,
-        file: 'out/index.html',
+        file: 'index.html',
         title: 'Stealth Screen'
       },
       chat: {
         width: 500,
         height: 700,
-        file: 'out/chat.html',
+        file: 'chat.html',
         title: 'Chat'
       },
       llmResponse: {
         width: 840,
         height: 480,
-        file: 'out/llm-response.html',
+        file: 'llm-response.html',
         title: 'AI Response',
         alwaysOnTop: true
       },
       settings: {
         width: 400,
         height: 380,
-        file: 'out/settings.html',
+        file: 'settings.html',
         title: 'Settings',
         frame: false,
         titleBarStyle: 'hidden',
@@ -80,7 +80,7 @@ class WindowManager {
       onboarding: {
         width: 560,
         height: 680,
-        file: 'out/onboarding.html',
+        file: 'onboarding.html',
         title: 'Welcome to Stealth Screen',
         frame: false,
         titleBarStyle: 'hidden',

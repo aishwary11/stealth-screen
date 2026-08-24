@@ -9,9 +9,10 @@ bin/
 *.log
 .tokensave
 
-# TypeScript build output. `npm run build:app` regenerates it: tsc emits the
-# compiled tree here and scripts/copy-static.mjs fills in the HTML/CSS/assets.
-out/
+# TypeScript build output — compiled .js emitted alongside .ts in src/
+src/**/*.js
+src/**/*.d.ts
+src/**/*.js.map
 *.tsbuildinfo
 
 # Tool output — regenerated on demand, never committed
