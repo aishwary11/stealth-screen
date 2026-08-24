@@ -227,13 +227,6 @@ class MainWindowUI {
             }
         });
 
-        // Skill indicator click — cycles through available skills
-        this.skillIndicator.addEventListener('click', () => {
-        const newSkill = 'dsa';
-            if (window.electronAPI?.updateActiveSkill) {
-                window.electronAPI.updateActiveSkill(newSkill).then(() => {
-                    this.handleSkillActivated(newSkill);
-                });
             } else {
                 this.handleSkillActivated(newSkill);
             }
