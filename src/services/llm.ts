@@ -278,7 +278,7 @@ class LLMService {
 
   formatImageInstruction(activeSkill, programmingLanguage) {
     const langNote = programmingLanguage ? ` Use only ${programmingLanguage.toUpperCase()} for any code.` : '';
-    return `Analyze this image for a ${activeSkill.toUpperCase()} question. Extract the problem concisely and provide the best possible solution with explanation and final code.${langNote}`;
+    return 'Analyze this image. If it contains code, give the output. If it is a problem, give brief approach + code.' + langNote;
   }
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
@@ -1076,10 +1076,10 @@ class LLMService {
   generateFallbackResponse(text, activeSkill) {
 
     const fallbackResponses = {
-      'dsa': 'This appears to be a data structures and algorithms problem. Consider breaking it down into smaller components and identifying the appropriate algorithm or data structure to use.',
-      'system-design': 'For this system design question, consider scalability, reliability, and the trade-offs between different architectural approaches.',
-      'programming': 'This looks like a programming challenge. Focus on understanding the requirements, edge cases, and optimal time/space complexity.',
-      'default': 'I can help analyze this content. Please ensure your Gemini API key is properly configured for detailed analysis.'
+      'dsa': 'Provide a concise DSA solution. If code was pasted, give the output. If a problem was described, give brief approach + code + complexity.',
+      'system-design': 'Provide a concise system design answer focusing on key components and trade-offs.',
+      'programming': 'Provide a concise solution. If code was pasted, give the output. If a problem was described, give brief approach + code + complexity.',
+      'default': 'Ask your question and I will help.'
     };
 
     const response = fallbackResponses[activeSkill] || fallbackResponses.default;
