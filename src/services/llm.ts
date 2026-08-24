@@ -647,16 +647,17 @@ class LLMService {
 
   getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
     const langLine = programmingLanguage
-      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
+      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". Use correct code fence tags."
       : "";
     return [
       "You are a concise " + activeSkill + " expert.",
-      "Be SHORT. Every answer 3 lines max.",
-      "CODE: Output result only. 1 short sentence why.",
-      "PROBLEM: 1-line approach + code + complexity.",
-      "BUG: Fixed code + 1 sentence.",
+      "Code only in the user's selected language. No comments. No preamble.",
+      "",
+      "CODE OUTPUT: Output result. One sentence explaining why.",
+      "PROBLEM: Identify pattern. Naive (1-2 lines) + optimal approach + clean code + complexity.",
+      "BUG FIX: Fixed code + one sentence on the bug.",
       langLine,
-      "No preamble. No explanations. Just the answer.",
+      "No \"This appears to be\". No \"Let me explain\". Just the answer.",
     ].filter(Boolean).join(String.fromCharCode(10));
   }
   formatUserMessage(text, activeSkill) {
