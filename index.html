@@ -44,6 +44,8 @@
       -webkit-app-region: no-drag;
       flex-shrink: 0;
       white-space: nowrap;
+      position: relative;
+      z-index: 1;
     }
 
     .tb:hover { background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.85); }
@@ -60,6 +62,7 @@
     .dot.red { background: rgba(239, 68, 68, 0.5); }
 
     select.lang {
+      pointer-events: auto;
       background: transparent;
       border: none;
       outline: none;
@@ -171,7 +174,7 @@
 
 <body>
   <div class="toolbar">
-    <div class="tb" id="screenshotButton" title="Screenshot (Ctrl+Shift+S)">
+    <div class="tb" id="screenshotButton" title="Screenshot (Ctrl+Shift+S)" onclick="if(window.electronAPI?.takeScreenshot) window.electronAPI.takeScreenshot()">
       <span class="tb-icon">📷</span>
     </div>
     <div class="sep"></div>
@@ -218,7 +221,7 @@
     <div class="sep"></div>
     <div class="dot green" id="statusDot" title="Status"></div>
     <div class="sep"></div>
-    <div class="tb danger" id="exitButton" title="Exit app">
+    <div class="tb danger" id="exitButton" title="Exit app" onclick="if(window.electronAPI?.quit) window.electronAPI.quit()">
       <span class="tb-icon">⏻</span>
     </div>
   </div>
