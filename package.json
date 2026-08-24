@@ -36,6 +36,7 @@
       "output": "dist"
     },
     "dmg": {
+      "artifactName": "StealthScreen-${version}-mac.${ext}",
       "backgroundColor": "#000000",
       "title": "Stealth Screen Interview Assistant",
       "window": {
@@ -50,6 +51,7 @@
       "!out/**/*.map"
     ],
     "linux": {
+      "artifactName": "StealthScreen-${version}-${arch}.${ext}",
       "category": "Utility",
       "icon": "assets/icons/app-icon.png",
       "target": [
@@ -68,6 +70,7 @@
       ]
     },
     "mac": {
+      "artifactName": "StealthScreen-${version}-${arch}.${ext}",
       "category": "public.app-category.utilities",
       "darkModeSupport": true,
       "icon": "assets/icons/app-icon.png",
@@ -162,7 +165,6 @@
     "build:installer": "npm run clean && npm run build:app && electron-builder --win nsis",
     "build:linux": "npm run clean && npm run build:app && electron-builder --linux",
     "build:mac": "npm run clean && npm run build:app && electron-builder --mac",
-    "build:portable": "npm run clean && npm run build:app && electron-builder --win portable",
     "build:win": "npm run clean && npm run build:app && electron-builder --win",
     "clean": "node -e \"for (const d of ['dist', 'out']) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }\"",
     "compile": "tsc",
