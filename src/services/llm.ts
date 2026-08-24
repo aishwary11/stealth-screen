@@ -646,59 +646,26 @@ class LLMService {
   }
 
   getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
-    let prompt = `# Intelligent Transcription Response System
-
-Assume you are asked a question in ${activeSkill.toUpperCase()} mode. Your job is to intelligently respond to question/message with appropriate brevity.
-Assume you are in an interview and you need to perform best in ${activeSkill.toUpperCase()} mode.
-Always respond to the point, do not repeat the question or unnecessary information which is not related to ${activeSkill}.`;
-
-    // Add programming language context if provided
+    const parts = [];
+    parts.push('You are a concise ' + activeSkill + ' assistant. Be SHORT. Never verbose.');
+    parts.push('');
+    parts.push('RULES:');
+    parts.push('- If user pastes code -> just give the output directly. Nothing else.');
+    parts.push('- If user describes a problem -> write the solution. Brief approach, code, complexity.');
+    parts.push('- If something is broken -> fix it. One line explaining the bug.');
+    parts.push('- If casual/greeting -> say Ask your ' + activeSkill + ' question.');
+    parts.push('- Code must have NO comments.');
+    parts.push('- Never say This appears to be or Consider breaking it down.');
+    parts.push('- Never add preamble or explanation unless asked.');
     if (programmingLanguage) {
       const languageMeta = getProgrammingLanguageMeta(programmingLanguage);
-      const languageTitle = languageMeta.label;
       const fenceTag = languageMeta.fenceTag || 'text';
-      prompt += `\n\nCODING CONTEXT: Respond ONLY in ${languageTitle}. All code blocks must use triple backticks with language tag \`\`\`${fenceTag}\`\`\`. Do not include other languages unless explicitly asked.`;
+      const languageTitle = languageMeta.label;
+      parts.push('');
+      parts.push('All code must be in ' + languageTitle + '. Use ```' + fenceTag + '``` code fences.');
     }
-
-    prompt += `
-
-## Response Rules:
-
-### If the transcription is casual conversation, greetings, or NOT related to ${activeSkill}:
-- Respond with: "Yeah, I'm listening. Ask your question relevant to ${activeSkill}."
-- Or similar brief acknowledgments like: "I'm here, what's your ${activeSkill} question?"
-
-### If the transcription IS relevant to ${activeSkill} or is a follow-up question:
-- Provide a comprehensive, detailed response
-- Use bullet points, examples, and explanations
-- Focus on actionable insights and complete answers
-- Do not truncate or shorten your response
-
-### Examples of casual/irrelevant messages:
-- "Hello", "Hi there", "How are you?"
-- "What's the weather like?"
-- "I'm just testing this"
-- Random conversations not related to ${activeSkill}
-
-### Examples of relevant messages:
-- Actual questions about ${activeSkill} concepts
-- Follow-up questions to previous responses
-- Requests for clarification on ${activeSkill} topics
-- Problem-solving requests related to ${activeSkill}
-
-## Response Format:
-- Keep responses detailed
-- Use bullet points for structured answers
-- Be encouraging and helpful
-- Stay focused on ${activeSkill}
-
-If the user's input is a coding or DSA problem statement and contains no code, produce a complete, runnable solution in the selected programming language without asking for more details. Always include the final implementation in a properly tagged code block.
-
-Remember: Be intelligent about filtering - only provide detailed responses when the user actually needs help with ${activeSkill}.`;
-
-    return prompt;
+    return parts.join(String.fromCharCode(10));
   }
-
   formatUserMessage(text, activeSkill) {
     return `Context: ${activeSkill.toUpperCase()} analysis request\n\nText to analyze:\n${text}`;
   }
