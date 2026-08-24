@@ -109,20 +109,33 @@
       "perMachine": false
     },
     "portable": {
-      "artifactName": "StealthScreen-Portable-${version}.${ext}"
+      "artifactName": "StealthScreen-Portable-${version}.${ext}",
+      "icon": "assets/icons/app-icon.ico"
     },
     "productName": "Stealth Screen",
     "win": {
       "icon": "assets/icons/app-icon.ico",
-      "target": "nsis"
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "nsis"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "portable"
+        }
+      ]
     }
   },
   "dependencies": {
     "@google/genai": "^2.17.1",
     "dotenv": "^17.4.2",
     "microsoft-cognitiveservices-speech-sdk": "^1.51.0",
-    "node-record-lpcm16": "^1.0.1",
-    "prismjs": "^1.30.0"
+    "node-record-lpcm16": "^1.0.1"
   },
   "description": "AI Problem Solving Assistant",
   "devDependencies": {
@@ -133,7 +146,6 @@
     "electron-builder": "^26.15.3",
     "eslint": "^9.39.5",
     "eslint-plugin-sonarjs": "^4.2.0",
-    "ts-api-utils": "3.0.0-rc.1",
     "typescript": "6.0.3"
   },
   "license": "ISC",
@@ -151,7 +163,7 @@
     "build:linux": "npm run clean && npm run build:app && electron-builder --linux",
     "build:mac": "npm run clean && npm run build:app && electron-builder --mac",
     "build:portable": "npm run clean && npm run build:app && electron-builder --win portable",
-    "build:win": "npm run clean && npm run build:app && electron-builder --win nsis && electron-builder --win portable",
+    "build:win": "npm run clean && npm run build:app && electron-builder --win",
     "clean": "node -e \"for (const d of ['dist', 'out']) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {} }\"",
     "compile": "tsc",
     "dev": "npm run build:app && electron . --no-sandbox --disable-gpu",

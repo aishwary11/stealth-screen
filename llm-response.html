@@ -347,7 +347,7 @@
 
         /* Remove hover effects for clean content appearance */
 
-        /* Override Prism theme for better visibility */
+        /* Code token colors */
         .token.comment,
         .token.prolog,
         .token.doctype,
@@ -532,12 +532,6 @@
             // Prefer marked when available, but fall back to the bundled markdown.js parser.
             if (typeof marked !== 'undefined') {
                 marked.setOptions({
-                    highlight: function (code, lang) {
-                        if (typeof Prism !== 'undefined' && Prism.languages[lang]) {
-                            return Prism.highlight(code, Prism.languages[lang], lang);
-                        }
-                        return code;
-                    },
                     breaks: true,
                     gfm: true
                 });
@@ -957,10 +951,6 @@
                 });
             }
 
-            // Highlight code if Prism is available
-            if (typeof Prism !== 'undefined') {
-                Prism.highlightAll();
-            }
         }
 
         function displayFullLayout(response) {
@@ -973,11 +963,6 @@
             const full = document.getElementById('full-markdown');
             full.innerHTML = html;
             if (window.renderMathInElement) window.renderMathInElement(full);
-
-            // Highlight any code if Prism is available
-            if (typeof Prism !== 'undefined') {
-                Prism.highlightAll();
-            }
 
             // Add copy buttons to code blocks in full view
             const pres = full.querySelectorAll('pre');

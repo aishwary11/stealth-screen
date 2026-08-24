@@ -5,8 +5,6 @@
   <meta charset="UTF-8" />
   <title>Chat</title>
   <link href="./src/styles/common.css" rel="stylesheet" />
-  <!-- PrismJS theme for syntax highlighting -->
-  <link rel="stylesheet" href="./vendor/prism/prism-tomorrow.min.css" />
   <style>
     /* Font Awesome now loaded via <link> above */
 
@@ -805,20 +803,6 @@
   </div>
   <script src="src/renderer/shared/markdown.js"></script>
   <script src="src/renderer/shared/mathrender.js"></script>
-  <!-- PrismJS core plus the language grammars the UI actually offers.
-       Previously this loaded ./node_modules/prismjs/prism.min.js, a file the
-       package does not ship (it is prism.js), so Prism never loaded at all and
-       the autoloader that depended on it was inert. Explicit component tags
-       replace the autoloader: it resolves grammars by URL at runtime, which is
-       fragile inside an asar archive. -->
-  <script src="./vendor/prism/prism.js"></script>
-  <script src="./vendor/prism/prism-c.min.js"></script>
-  <script src="./vendor/prism/prism-cpp.min.js"></script>
-  <script src="./vendor/prism/prism-python.min.js"></script>
-  <script src="./vendor/prism/prism-java.min.js"></script>
-  <script src="./vendor/prism/prism-typescript.min.js"></script>
-  <script src="./vendor/prism/prism-go.min.js"></script>
-
   <script>
     // Use electronAPI from preload script instead of direct require
     const whysperAPI = window.electronAPI;
@@ -1302,13 +1286,7 @@
       chatMessages.appendChild(messageDiv);
       chatMessages.scrollTop = chatMessages.scrollHeight;
 
-      try {
-        if (window.Prism && Prism.highlightElement) {
-          Prism.highlightElement(codeEl);
-        }
-      } catch (error) {
-        console.debug('Code snippet highlight skipped.', error);
-      }
+
 
       if (!skipPersist) {
         chatHistory.push({ kind: 'snippet', language: lang, code: code || '' });
