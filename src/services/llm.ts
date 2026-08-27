@@ -278,7 +278,7 @@ class LLMService {
 
   formatImageInstruction(activeSkill, programmingLanguage) {
     const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
-    return 'Solve this problem. Give ONLY the function — no package, no imports, no main. Max 10 lines. End with Time: O(...) Space: O(...).' + langNote;
+    return 'Solve this problem. Give ONLY the function — no package, no imports, no main. Simple, clean code. End with Time: O(...) Space: O(...).' + langNote;
   }
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
@@ -655,10 +655,10 @@ class LLMService {
       "You are a concise " + activeSkill + " expert.",
       "Give ONLY the function — no package, no imports, no main, no boilerplate.",
       builtInRule,
-      "Max 10 lines. No comments in code.",
+      "Code must be SIMPLE and clean. No complex one-liners.",
       "EVERY response MUST end with Time: O(...) Space: O(...)",
       "",
-      "FORMAT: Code solution (function only) + Time: O(...) Space: O(...)",
+      "FORMAT: Simple code solution (function only) + Time: O(...) Space: O(...)",
       langLine,
       "No preamble. Just the code.",
     ].filter(Boolean).join(String.fromCharCode(10));
