@@ -48,7 +48,7 @@ class WindowManager {
         title: 'Stealth Screen'
       },
       chat: {
-        width: 720,
+        width: 840,
         height: 700,
         file: 'chat.html',
         title: 'Chat'
@@ -1339,15 +1339,13 @@ class WindowManager {
     const display = this.currentDisplay || screen.getPrimaryDisplay();
     const { width: screenWidth, height: screenHeight } = display.workArea || display.workAreaSize;
 
-    let width = 840; // Default LLM window width
-    let height = 480; // Default LLM window height
+    // Fixed width - never shrink or grow based on content
+    const width = Math.min(840, screenWidth * 0.85);
+    let height = 480;
 
     if (contentMetrics && typeof contentMetrics === 'object') {
       const lineCount = Number(contentMetrics.lineCount) || 20;
-      const avgLineLength = Number(contentMetrics.avgLineLength) || 80;
-
-      width = Math.min(Math.max(avgLineLength * 8, 500), screenWidth * 0.8);
-      height = Math.min(Math.max(lineCount * 25 + 100, 300), screenHeight * 0.8);
+      height = Math.min(Math.max(lineCount * 22 + 80, 300), screenHeight * 0.8);
     }
 
     return {
