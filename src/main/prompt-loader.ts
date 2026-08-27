@@ -173,7 +173,7 @@ class PromptLoader {
     this.prompts = new Map();
     this.promptsLoaded = false;
     this.skillPromptSent = new Set();
-    this.skillsRequiringProgrammingLanguage = ['dsa', 'capture'];
+    this.skillsRequiringProgrammingLanguage = ['dsa', 'programming', 'capture'];
   }
 
   loadPrompts(): void {
@@ -189,7 +189,7 @@ class PromptLoader {
       for (const file of files) {
         if (file.endsWith('.md')) {
           const skillName = path.basename(file, '.md');
-          if (skillName !== 'dsa' && skillName !== 'capture') continue;
+          if (skillName !== 'dsa' && skillName !== 'programming' && skillName !== 'capture') continue;
           const filePath = path.join(promptsDir, file);
           const promptContent = fs.readFileSync(filePath, 'utf8');
 
@@ -227,10 +227,8 @@ class PromptLoader {
   injectProgrammingLanguage(promptContent: string, programmingLanguage: string, skillName: string): string {
     const normalizedLanguage = normalizeProgrammingLanguage(programmingLanguage);
     const languageMeta = getProgrammingLanguageMeta(normalizedLanguage || programmingLanguage);
-    const norm = normalizedLanguage || (String(programmingLanguage || '').toLowerCase() || '');
     const languageTitle = languageMeta.label;
     const fenceTag = languageMeta.fenceTag;
-    const languageUpper = languageTitle.toUpperCase();
 
     let languageInjection = '';
 
@@ -459,7 +457,7 @@ Language: ${languageTitle}. Use \`\`\`${fenceTag}\`\`\` code fences.`;
     if (!this.promptsLoaded) {
       this.loadPrompts();
     }
-    return ['dsa'];
+    return ['dsa', 'programming', 'capture'];
   }
 
   resetSession(): void {

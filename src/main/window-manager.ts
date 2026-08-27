@@ -1069,38 +1069,21 @@ class WindowManager {
     const cursorCss = interactive ? this._cursorCssDefault : this._cursorCssNone;
 
     this.windows.forEach((window, type) => {
-      if (!window.isDestroyed()) {
-        // Main toolbar is ALWAYS interactive — it has buttons and drag
-        if (type === 'main') {
-          window.setIgnoreMouseEvents(false);
-          try {
-            window.webContents.insertCSS(this._cursorCssDefault);
-          } catch (_err) { /* ignore */ }
-        } else if (this._isOverlayType(type)) {
-          // Overlay windows: stealth when not interactive, interactive when toggled
-          if (interactive) {
-            window.setIgnoreMouseEvents(false);
-          } else {
-            window.setIgnoreMouseEvents(true);
-          }
-          try {
-            window.webContents.insertCSS(cursorCss);
-          } catch (_err) { /* ignore */ }
-        } else {
-          // Other windows (settings, onboarding): follow interactive state
-          if (interactive) {
-            window.setIgnoreMouseEvents(false);
-          } else {
-            window.setIgnoreMouseEvents(true);
-          }
-          try {
-            window.webContents.insertCSS(cursorCss);
-          } catch (_err) { /* ignore */ }
-        }
-        window.webContents.send('interaction-mode-changed', interactive);
-      }
-    });
+      if (window.isDestroyed()) return;
 
+      if (type === 'main') {
+        window.setIgnoreMouseEvents(false);
+        try {
+          window.webContents.insertCSS(this._cursorCssDefault);
+        } catch (_err) { /* ignore */ }
+      } else {
+        window.setIgnoreMouseEvents(!interactive);
+        try {
+          window.webContents.insertCSS(cursorCss);
+        } catch (_err) { /* ignore */ }
+      }
+      window.webContents.send('interaction-mode-changed', interactive);
+    });
   }
 
   toggleInteraction() {

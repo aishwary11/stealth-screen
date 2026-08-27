@@ -9,8 +9,6 @@ import { describeCapabilities, CAPTURE_STEALTH } from '../core/stealth-capabilit
 const IPC_SPEECH_AVAILABILITY          = "speech-availability";
 const IPC_TRANSCRIPTION_RECEIVED       = "transcription-received";
 const IPC_SKILL_UPDATED                = "skill-updated";
-const IPC_TRANSCRIPTION_RESPONSE_START = "transcription-llm-response-start";
-const IPC_TRANSCRIPTION_RESPONSE_CHUNK = "transcription-llm-response-chunk";
 
 function resolveEnvPath() {
   try {
@@ -75,7 +73,7 @@ app.commandLine.appendSwitch("mute-audio");
 
 import * as config from '../core/config';
 const { FirstRunManager } = require("../core/first-run");
-const { decideCertificateVerdict, BYPASS_HOSTS } = require("../core/cert-policy");
+const { decideCertificateVerdict } = require("../core/cert-policy");
 
 // ── Global crash guard ──
 // The speech path spawns external processes (Whisper CLI, and on macOS/Linux
@@ -187,7 +185,7 @@ class ApplicationController {
         if (this.isReady) {
           windowManager.showAllWindows();
         }
-      } catch (error) {
+      } catch (_error) {
       }
     };
 
@@ -239,7 +237,7 @@ class ApplicationController {
         this.firstRunManager.ensureEnv();
         status = this.firstRunManager.getStatus();
         this.isFirstRun = status.needsOnboarding;
-      } catch (e) {
+      } catch (_e) {
         status = { needsOnboarding: false };
         this.isFirstRun = false;
       }
@@ -262,7 +260,7 @@ class ApplicationController {
           try {
             windowManager.showOnboarding();
             windowManager.broadcastToAllWindows("first-run", status);
-          } catch (e) {
+          } catch (_e) {
             // Fallback to legacy settings prompt
             try { this.showSettings(); } catch (_) { /* ignore */ }
           }
@@ -273,7 +271,7 @@ class ApplicationController {
       }
 
       sessionManager.addEvent("Application started");
-    } catch (error) {
+    } catch (_error) {
       this.starting = false;
       app.quit();
     }
@@ -371,7 +369,7 @@ class ApplicationController {
       "CommandOrControl+Shift+R": () => this.toggleSpeechRecognition(),
       "CommandOrControl+Shift+T": () => windowManager.forceAlwaysOnTopForAllWindows(),
       "CommandOrControl+Shift+Alt+T": () => {
-        const results = windowManager.testAlwaysOnTopForAllWindows();
+        windowManager.testAlwaysOnTopForAllWindows();
       },
       // Context-sensitive shortcuts based on interaction mode
       "CommandOrControl+Up": () => this.handleUpArrow(),
@@ -381,7 +379,7 @@ class ApplicationController {
     };
 
     Object.entries(shortcuts).forEach(([accelerator, handler]) => {
-      const success = globalShortcut.register(accelerator, handler);
+      globalShortcut.register(accelerator, handler);
     });
   }
 
@@ -436,7 +434,7 @@ class ApplicationController {
         const { clipboard } = require("electron");
         clipboard.writeText(String(text ?? ""));
         return true;
-      } catch (e) {
+      } catch (_e) {
         return false;
       }
     });
@@ -583,7 +581,7 @@ class ApplicationController {
     });
 
     ipcMain.handle("test-always-on-top", () => {
-      const results = windowManager.testAlwaysOnTopForAllWindows();
+      windowManager.testAlwaysOnTopForAllWindows();
       return { success: true, results };
     });
 
@@ -599,7 +597,7 @@ class ApplicationController {
         try {
           const sessionHistory = sessionManager.getOptimizedHistory();
           await this.processWithLLM(text, sessionHistory);
-        } catch (error) {
+        } catch (_error) {
         }
       })();
 
@@ -609,7 +607,7 @@ class ApplicationController {
     ipcMain.handle("get-skill-prompt", (_event, skillName) => {
       try {
         return promptLoader.getSkillPrompt(skillName);
-      } catch (error) {
+      } catch (_error) {
         return null;
       }
     });
@@ -664,7 +662,7 @@ class ApplicationController {
           apiTest,
           timestamp: new Date().toISOString()
         };
-      } catch (error) {
+      } catch (_error) {
         return {
           success: false,
           error: error.message,
@@ -703,7 +701,7 @@ class ApplicationController {
     ipcMain.handle("get-first-run-status", () => {
       try {
         return this.firstRunManager.getStatus();
-      } catch (e) {
+      } catch (_e) {
         return { needsOnboarding: false, error: e.message };
       }
     });
@@ -729,7 +727,7 @@ class ApplicationController {
           }
         });
         return { success: true };
-      } catch (e) {
+      } catch (_e) {
         return { success: false, error: e.message };
       }
     });
@@ -744,7 +742,7 @@ class ApplicationController {
         const { shell } = require("electron");
         await shell.openExternal(url);
         return { ok: true };
-      } catch (e) {
+      } catch (_e) {
         return { ok: false, error: e.message };
       }
     });
@@ -754,7 +752,7 @@ class ApplicationController {
       try {
         windowManager.closeOnboarding();
         return { success: true };
-      } catch (e) {
+      } catch (_e) {
         return { success: false, error: e.message };
       }
     });
@@ -764,7 +762,7 @@ class ApplicationController {
       try {
         const installer = this.getWhisperInstaller();
         return await installer.detect();
-      } catch (e) {
+      } catch (_e) {
         return { found: false, command: null, version: null, error: e.message };
       }
     });
@@ -780,7 +778,7 @@ class ApplicationController {
             try { sender.send("install-progress", line); } catch (_) { /* ignore */ }
           },
         });
-      } catch (e) {
+      } catch (_e) {
         return { ok: false, command: null, message: e.message, logs: "" };
       }
     });
@@ -795,7 +793,7 @@ class ApplicationController {
             try { sender.send("install-progress", line); } catch (_) { /* ignore */ }
           },
         });
-      } catch (e) {
+      } catch (_e) {
         return { ok: false, message: e.message, path: null };
       }
     });
@@ -872,7 +870,7 @@ class ApplicationController {
         setTimeout(() => {
           process.exit(0);
         }, 2000);
-      } catch (error) {
+      } catch (_error) {
         process.exit(1);
       }
     });
@@ -904,7 +902,7 @@ class ApplicationController {
         globalShortcut.unregisterAll();
         app.quit();
         setTimeout(() => process.exit(0), 1000);
-      } catch (error) {
+      } catch (_error) {
         process.exit(1);
       }
     });
@@ -923,13 +921,13 @@ class ApplicationController {
     if (currentStatus.isRecording) {
       try {
         speechService.stopRecording();
-      } catch (error) {
+      } catch (_error) {
       }
     } else {
       try {
         speechService.startRecording();
         windowManager.showChatWindow();
-      } catch (error) {
+      } catch (_error) {
       }
     }
   }
@@ -938,7 +936,7 @@ class ApplicationController {
     try {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
-    } catch (error) {
+    } catch (_error) {
     }
   }
 
@@ -998,7 +996,7 @@ class ApplicationController {
     };
     try {
       await llmOrchestrator.processScreenshotOCR(deps, this);
-    } catch (error) {
+    } catch (_error) {
       windowManager.hideLLMResponse();
       this.broadcastOCRError(error.message);
       sessionManager.addConversationEvent({
@@ -1020,7 +1018,7 @@ class ApplicationController {
     };
     try {
       await llmOrchestrator.processScreenshotOCR(deps, this);
-    } catch (error) {
+    } catch (_error) {
       windowManager.hideLLMResponse();
       this.broadcastOCRError(error.message);
       sessionManager.addConversationEvent({
@@ -1042,7 +1040,7 @@ class ApplicationController {
     };
     try {
       await llmOrchestrator.processTextWithLLM(deps, text, sessionHistory, this);
-    } catch (error) {
+    } catch (_error) {
       windowManager.hideLLMResponse();
       sessionManager.addConversationEvent({
         role: "system",
@@ -1111,7 +1109,7 @@ class ApplicationController {
     try {
       const sessionHistory = sessionManager.getOptimizedHistory();
       await this.processTranscriptionWithLLM(combined, sessionHistory);
-    } catch (error) {
+    } catch (_error) {
     } finally {
       this._utteranceDispatchInFlight = false;
       // Anything that arrived while we were busy gets answered now.
@@ -1206,7 +1204,7 @@ class ApplicationController {
     speechService.shutdown();
     windowManager.destroyAllWindows();
 
-    const sessionStats = sessionManager.getMemoryUsage();
+    sessionManager.getMemoryUsage();
   }
 
   getWhisperInstaller() {
@@ -1309,7 +1307,7 @@ class ApplicationController {
       if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
         try {
           llmService.initializeClient();
-        } catch (e) {
+        } catch (_e) {
         }
       }
 
@@ -1337,17 +1335,17 @@ class ApplicationController {
               win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
             }
           });
-        } catch (e) {
+        } catch (_e) {
         }
       }
 
       return { success: true, persistedEnvKeys: persistedKeys };
-    } catch (error) {
+    } catch (_error) {
       return { success: false, error: error.message };
     }
   }
 
-  persistSettings(settings) {
+  persistSettings(_settings) {
     // You can extend this to save to a file or database
     // For now, we'll just keep them in memory
   }

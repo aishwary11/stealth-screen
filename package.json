@@ -118,7 +118,7 @@
       "oneClick": false,
       "perMachine": false
     },
-    "productName": "Stealth Screen",
+    "productName": "Stealth-Screen",
     "win": {
       "icon": "assets/icons/app-icon.ico",
       "target": [
@@ -135,6 +135,9 @@
           "target": "portable"
         }
       ]
+    },
+    "portable": {
+      "artifactName": "Stealth-Screen.exe"
     }
   },
   "dependencies": {

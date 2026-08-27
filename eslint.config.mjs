@@ -133,6 +133,12 @@ export default [
       'src/renderer/shared/**',
       '*.html',
       '**/*.d.ts',
+      'src/main/**/*.js',
+      'src/main/**/*.js.map',
+      'src/services/**/*.js',
+      'src/services/**/*.js.map',
+      'src/core/**/*.js',
+      'src/core/**/*.js.map',
     ],
   },
 

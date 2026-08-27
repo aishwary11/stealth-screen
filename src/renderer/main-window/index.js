@@ -227,10 +227,6 @@ class MainWindowUI {
             }
         });
 
-            } else {
-                this.handleSkillActivated(newSkill);
-            }
-        });
 
         // Check for required elements (settingsIndicator is optional)
         if (this.settingsIndicator) {

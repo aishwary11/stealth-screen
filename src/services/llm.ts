@@ -6,6 +6,7 @@ const LLM_GEMINI_FALLBACK_ENABLED = 'llm.gemini.fallbackEnabled';
 const LLM_GEMINI_FALLBACK_MODELS = 'llm.gemini.fallbackModels';
 const ERROR_HIGH_DEMAND = 'high demand';
 const RATE_LIMIT_ERROR = 'RATE_LIMIT_ERROR';
+const API_RATE_LIMITED_MSG = 'API rate limited. Try again shortly.';
 
 import { GoogleGenAI } from '@google/genai';
 import https from 'node:https';
@@ -20,7 +21,7 @@ class LLMService {
   private requestCount = 0;
   private errorCount = 0;
 
-  constructor () {
+  constructor() {
     this.initializeClient();
   }
 
@@ -33,12 +34,12 @@ class LLMService {
 
     try {
       this.client = new GoogleGenAI({ apiKey });
-
-      // Use the configured model name (default: gemini-3.5-flash)
       this.model = config.get('llm.gemini.model');
       this.isInitialized = true;
 
     } catch (error) {
+      this.isInitialized = false;
+      console.error('Failed to initialize LLM client:', error);
     }
   }
 
@@ -166,8 +167,7 @@ class LLMService {
         } else {
           responseText = await this.executeRequest(request);
         }
-      } catch (error) {
-        const secondaryLabel = preferAlternative ? PRIMARY_SDK_METHOD : ALTERNATIVE_HTTPS_METHOD;
+      } catch (_error) {
         const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
 
         try {
@@ -206,7 +206,7 @@ class LLMService {
     }
   }
 
-  async processImageWithSkillStream(imageBuffer, mimeType, activeSkill, sessionMemory = [], programmingLanguage = null, onDelta = null) {
+  async processImageWithSkillStream(imageBuffer, mimeType, activeSkill, _sessionMemory = [], programmingLanguage = null, onDelta = null) {
     process.stderr.write("[LLM] processImageWithSkillStream start, model=" + this.model + " mime=" + mimeType + " isInit=" + this.isInitialized);
     if (!this.isInitialized) {
       throw new Error(ERR_LLM_NOT_INITIALIZED);
@@ -301,8 +301,7 @@ class LLMService {
         } else {
           response = await this.executeRequest(geminiRequest);
         }
-      } catch (error) {
-        const secondaryLabel = preferAlternative ? PRIMARY_SDK_METHOD : ALTERNATIVE_HTTPS_METHOD;
+      } catch (_error) {
         const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
         try {
           response = await secondaryFn(geminiRequest);
@@ -371,7 +370,7 @@ class LLMService {
           streamed: true
         }
       };
-    } catch (error) {
+    } catch (_error) {
       return this.processTextWithSkill(text, activeSkill, sessionMemory, programmingLanguage);
     }
   }
@@ -396,8 +395,7 @@ class LLMService {
         } else {
           response = await this.executeRequest(geminiRequest);
         }
-      } catch (error) {
-        const secondaryLabel = preferAlternative ? PRIMARY_SDK_METHOD : ALTERNATIVE_HTTPS_METHOD;
+      } catch (_error) {
         const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
         try {
           response = await secondaryFn(geminiRequest);
@@ -498,7 +496,7 @@ class LLMService {
     return request;
   }
 
-  buildGeminiRequestWithHistory(text, activeSkill, conversationHistory, skillContext, programmingLanguage) {
+  buildGeminiRequestWithHistory(text, activeSkill, conversationHistory, skillContext, _programmingLanguage) {
     const request = {
       contents: []
     };
@@ -786,7 +784,7 @@ class LLMService {
           isTranscriptionResponse: true
         }
       };
-    } catch (error) {
+    } catch (_error) {
       // Non-streaming path returns the same shape; the caller renders it as a
       // single final response.
       return this.processTranscriptionWithIntelligentResponse(text, activeSkill, sessionMemory, programmingLanguage);
@@ -949,15 +947,12 @@ class LLMService {
   async performPreflightCheck() {
     // Quick connectivity check
     try {
-      const startTime = Date.now();
       await this.testNetworkConnection({
         host: 'generativelanguage.googleapis.com',
         port: 443,
         name: 'Gemini API Endpoint'
       });
-      const latency = Date.now() - startTime;
-
-    } catch (error) {
+    } catch (_error) {
       // Don't throw here - let the actual API call fail with more detail
     }
   }
@@ -1075,10 +1070,10 @@ class LLMService {
   generateFallbackResponse(text, activeSkill) {
 
     const fallbackResponses = {
-      'dsa': 'API rate limited. Try again shortly or use Ctrl+Shift+S.',
-      'system-design': 'API rate limited. Try again shortly.',
-      'programming': 'API rate limited. Try again shortly.',
-      'default': 'API rate limited. Try again shortly.'
+      'dsa': `${API_RATE_LIMITED_MSG} or use Ctrl+Shift+S.`,
+      'system-design': API_RATE_LIMITED_MSG,
+      'programming': API_RATE_LIMITED_MSG,
+      'default': API_RATE_LIMITED_MSG
     };
 
     const response = fallbackResponses[activeSkill] || fallbackResponses.default;

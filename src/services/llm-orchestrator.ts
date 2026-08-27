@@ -7,7 +7,7 @@ const CHANNEL_TRANSCRIPTION_LLM_RESPONSE = "transcription-llm-response";
 const IPC_TRANSCRIPTION_RESPONSE_START = "transcription-llm-response-start";
 const IPC_TRANSCRIPTION_RESPONSE_CHUNK = "transcription-llm-response-chunk";
 
-const SKILLS_REQUIRING_PROGRAMMING_LANGUAGE: ReadonlySet<string> = new Set(['dsa']);
+const SKILLS_REQUIRING_PROGRAMMING_LANGUAGE: ReadonlySet<string> = new Set(['dsa', 'programming', 'capture']);
 
 export function needsLanguageContext(skill: string): boolean {
   return SKILLS_REQUIRING_PROGRAMMING_LANGUAGE.has(skill);
@@ -157,7 +157,7 @@ export async function processScreenshotOCR(
     isImageAnalysis: true,
   });
 
-  broadcast('transcription-llm-response', {
+  broadcast(CHANNEL_TRANSCRIPTION_LLM_RESPONSE, {
     response: llmResult.response,
     metadata: llmResult.metadata,
     messageId: llmResult.metadata?.messageId,
@@ -208,7 +208,7 @@ export async function processTextWithLLM(
     usedFallback: llmResult.metadata.usedFallback,
   });
 
-  broadcast('transcription-llm-response', {
+  broadcast(CHANNEL_TRANSCRIPTION_LLM_RESPONSE, {
     response: llmResult.response,
     metadata: llmResult.metadata,
     messageId: llmResult.metadata?.messageId,

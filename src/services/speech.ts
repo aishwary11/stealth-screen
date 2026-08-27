@@ -417,14 +417,14 @@ const PROVIDER_AZURE         = 'azure';
 let sdk = null;
 try {
   sdk = require('microsoft-cognitiveservices-speech-sdk');
-} catch (error) {
+} catch (_error) {
   
 }
 
 let recorder = null;
 try {
   recorder = require('node-record-lpcm16');
-} catch (error) {
+} catch (_error) {
   
 }
 
@@ -523,7 +523,7 @@ class SpeechService extends EventEmitter {
       this.available = true;
       
       this.emit('status', 'Azure Speech Services ready');
-    } catch (error) {
+    } catch (_error) {
       
       this.available = false;
       this.emit('status', 'Azure speech unavailable');
@@ -543,7 +543,7 @@ class SpeechService extends EventEmitter {
       this.available = true;
       this._configureWhisperWorker();
       this.emit('status', 'Local Whisper ready');
-    } catch (error) {
+    } catch (_error) {
       
       this.available = false;
       this.emit('status', 'Local Whisper unavailable');
@@ -583,7 +583,7 @@ class SpeechService extends EventEmitter {
       }
 
       throw new Error(`Unsupported speech provider: ${this.provider}`);
-    } catch (error) {
+    } catch (_error) {
       
       this.emit('error', `Speech recognition failed to start: ${error.message}`);
       this.isRecording = false;
@@ -605,7 +605,7 @@ class SpeechService extends EventEmitter {
       this.audioConfig = sdk.AudioConfig.fromStreamInput(this.pushStream);
       this._startMicrophoneCapture();
       this.recognizer = new sdk.SpeechRecognizer(this.speechConfig, this.audioConfig);
-    } catch (error) {
+    } catch (_error) {
       
       this.emit('error', `Audio configuration failed: ${error.message}`);
       this.isRecording = false;
@@ -617,7 +617,7 @@ class SpeechService extends EventEmitter {
         if (e.result.reason === sdk.ResultReason.RecognizingSpeech) {
           this.emit('interim-transcription', e.result.text);
         }
-      } catch (error) {
+      } catch (_error) {
         
       }
     };
@@ -627,7 +627,7 @@ class SpeechService extends EventEmitter {
         if (e.result.reason === sdk.ResultReason.RecognizedSpeech && e.result.text && e.result.text.trim()) {
           this.emit('transcription', e.result.text);
         }
-      } catch (error) {
+      } catch (_error) {
         
       }
     };
@@ -653,7 +653,7 @@ class SpeechService extends EventEmitter {
       this.stopRecording();
     };
 
-    this.recognizer.sessionStarted = (s, e) => {
+    this.recognizer.sessionStarted = (_s, _e) => {
       
     };
 
@@ -699,9 +699,9 @@ class SpeechService extends EventEmitter {
         model: this._getWhisperModel(),
         modelDir: this._getWhisperModelDir(),
         device: this._getWhisperDevice()
-      }).then((result) => {
+      }).then((_result) => {
         
-      }).catch((error) => {
+      }).catch((_error) => {
         
       });
     }
@@ -935,7 +935,7 @@ class SpeechService extends EventEmitter {
     this.vadSilenceMs = 0;
     this.vadPreRoll = [];
     this.vadPreRollMs = 0;
-    this._flushWhisperSegment({ final: false }).catch((error) => {
+    this._flushWhisperSegment({ final: false }).catch((_error) => {
       
     });
   }
@@ -951,20 +951,17 @@ class SpeechService extends EventEmitter {
     }
 
     this.isRecording = false;
-    const sessionDuration = this.sessionStartTime ? Date.now() - this.sessionStartTime : 0;
-    
-
     if (this.provider === PROVIDER_AZURE && this.recognizer) {
       try {
         this.recognizer.stopContinuousRecognitionAsync(
           () => {
             this._finalizeStop(MSG_RECORDING_STOPPED);
           },
-          (error) => {
+          (_error) => {
             this._finalizeStop(MSG_RECORDING_STOPPED);
           }
         );
-      } catch (error) {
+      } catch (_error) {
         
         this._finalizeStop(MSG_RECORDING_STOPPED);
       }
@@ -991,7 +988,7 @@ class SpeechService extends EventEmitter {
     if (this.recording) {
       try {
         this.recording.stop();
-      } catch (error) {
+      } catch (_error) {
         
       }
       this.recording = null;
@@ -999,7 +996,7 @@ class SpeechService extends EventEmitter {
 
     try {
       await this._flushWhisperSegment({ final: true });
-    } catch (error) {
+    } catch (_error) {
       
       this.emit('error', `Whisper transcription failed: ${error.message}`);
     } finally {
@@ -1028,7 +1025,7 @@ class SpeechService extends EventEmitter {
     if (this.recognizer) {
       try {
         this.recognizer.close();
-      } catch (error) {
+      } catch (_error) {
         
       }
       this.recognizer = null;
@@ -1039,7 +1036,7 @@ class SpeechService extends EventEmitter {
         if (typeof this.audioConfig.close === 'function') {
           this.audioConfig.close();
         }
-      } catch (error) {
+      } catch (_error) {
         
       }
       this.audioConfig = null;
@@ -1048,7 +1045,7 @@ class SpeechService extends EventEmitter {
     if (this.recording) {
       try {
         this.recording.stop();
-      } catch (error) {
+      } catch (_error) {
         
       }
       this.recording = null;
@@ -1059,7 +1056,7 @@ class SpeechService extends EventEmitter {
         if (typeof this.pushStream.close === 'function') {
           this.pushStream.close();
         }
-      } catch (error) {
+      } catch (_error) {
         
       }
       this.pushStream = null;
@@ -1124,7 +1121,7 @@ class SpeechService extends EventEmitter {
         recognizer.close();
         audioConfig.close();
         return { success: true, message: 'Azure connection test successful' };
-      } catch (error) {
+      } catch (_error) {
         return { success: false, message: error.message };
       }
     }
@@ -1145,7 +1142,7 @@ class SpeechService extends EventEmitter {
             message: `Persistent Whisper worker ready${gpu}`,
             workerInfo: info
           };
-        } catch (error) {
+        } catch (_error) {
           
         }
       }
@@ -1561,7 +1558,7 @@ class SpeechService extends EventEmitter {
         // No shell — see _probeWhisperModuleFast: shell:true on Windows splits
         // spaced paths (e.g. "C:\Users\CANDAN SINGH\...") and breaks the probe.
       });
-    } catch (spawnErr) {
+    } catch (_spawnErr) {
       
       return null;
     }
@@ -1742,7 +1739,7 @@ class SpeechService extends EventEmitter {
         // unhandled — fatal without this listener.
         const child = this.recording.process;
         if (child && typeof child.on === 'function') {
-          child.on('error', (error) => {
+          child.on("error", (_error) => {
             
             if (this.recording) {
               try { this.recording.stop(); } catch (_) { /* ignore */ }
@@ -1752,12 +1749,12 @@ class SpeechService extends EventEmitter {
           });
         }
 
-        stream.on('error', (error) => {
+        stream.on("error", (_error) => {
           
           if (this.recording) {
             try {
               this.recording.stop();
-            } catch (stopError) {
+            } catch (_stopError) {
               
             }
             this.recording = null;
@@ -1771,7 +1768,7 @@ class SpeechService extends EventEmitter {
         stream.on('data', (chunk) => {
           this._handleAudioChunk(chunk);
         });
-      } catch (error) {
+      } catch (_error) {
         
         tryNextProgram();
       }
@@ -1788,7 +1785,7 @@ class SpeechService extends EventEmitter {
     if (this.provider === PROVIDER_AZURE && this.pushStream) {
       try {
         this.pushStream.write(chunk);
-      } catch (error) {
+      } catch (_error) {
         
       }
       return;
@@ -1891,16 +1888,16 @@ class SpeechService extends EventEmitter {
     }
 
     if (this.whisperWorker.isConfigured()) {
-      const startedAt = Date.now();
+      
       try {
-        const result = await this.whisperWorker.transcribe(audioFilePath, {
+        await this.whisperWorker.transcribe(audioFilePath, {
           model: this._getWhisperModel(),
           language: this._getWhisperLanguage(),
           modelDir: this._getWhisperModelDir(),
           device: this._getWhisperDevice()
         });
         return result.text || '';
-      } catch (error) {
+      } catch (_error) {
         
       }
     }
@@ -1937,7 +1934,7 @@ class SpeechService extends EventEmitter {
           stderr += chunk.toString();
         });
 
-        child.on('error', (error) => {
+        child.on("error", (_error) => {
           reject(error);
         });
 
@@ -1990,7 +1987,7 @@ class SpeechService extends EventEmitter {
   _removeTempDir(tempDir) {
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch (error) {
+    } catch (_error) {
       
     }
   }
