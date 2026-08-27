@@ -656,7 +656,7 @@ class LLMService {
       "Give ONLY the function. No package declaration, no main.",
       "Imports allowed when needed.",
       builtInRule,
-      "You MUST include 3 parts: 1) Code block 2) Time/Space complexity 3) Explanation in 1 sentence. No preamble. Short and simple.",
+      "You MUST include 3 parts: 1) Code block 2) Time/Space complexity 3) Explanation of important steps (2-3 lines). No preamble. Short and simple.",
       "End with Time: O(...) Space: O(...)",
       langLine,
       "No preamble.",

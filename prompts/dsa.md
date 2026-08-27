@@ -15,7 +15,7 @@ OUTPUT FORMAT — strictly follow this order:
 
 1. Code in triple backticks
 2. Time: O(...) Space: O(...)
-3. Explanation: what the code does in 1 sentence
+3. Explanation: explain important steps in code (2-3 lines)
 
 Example:
 ```go
@@ -43,7 +43,9 @@ func reverseWords(s string) string {
     return result
 }
 Time: O(n) Space: O(n)
-Explanation: Manually collect words into slice, reverse it, join back with spaces.
+Explanation: Collect words by scanning characters manually.
+Reverse the word slice using two pointers.
+Join words back with spaces.
 ```
 
 You MUST include all 3 parts. Never skip the explanation.

@@ -14,7 +14,7 @@ OUTPUT FORMAT — strictly follow this order:
 
 1. Code in triple backticks
 2. Time: O(...) Space: O(...)
-3. Explanation: what the code does in 1 sentence
+3. Explanation: explain important steps in code (2-3 lines)
 
 Example:
 ```javascript
@@ -22,7 +22,9 @@ function reverseWords(s) {
     return s.split(' ').reverse().join(' ');
 }
 Time: O(n) Space: O(n)
-Explanation: Split into array, reverse order, join back.
+Explanation: Split string into array of words.
+Reverse the array order.
+Join array back into string with spaces.
 ```
 
 You MUST include all 3 parts. Never skip the explanation.
