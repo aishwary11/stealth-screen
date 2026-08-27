@@ -8,8 +8,14 @@ RULES:
 - NO built-in functions. Write with loops.
 - For Go: use []byte not []rune.
 - Code must be SHORT and SIMPLE. Under 15 lines.
-- No comments. No brute-force.
-- If your solution looks complex, provide a simpler alternative instead.
+- No comments in code. No brute-force.
+- If complex, provide simpler alternative.
 - Time and Space complexity at the end.
 
-Keep it simple. No preamble. Just the code.
+FORMAT (strict):
+```language
+function code here
+```
+Time: O(...) Space: O(...)
+
+No explanation text. No approach comments. Just code + complexity.

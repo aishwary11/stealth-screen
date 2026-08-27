@@ -278,7 +278,7 @@ class LLMService {
 
   formatImageInstruction(activeSkill, programmingLanguage) {
     const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
-    return 'Solve this. Give ONLY the function. Short and simple. Under 15 lines. If complex, provide simpler alternative. Time and Space complexity at end.' + langNote;
+    return 'Solve this. Give ONLY the function. No explanation. No approach comments. Just code + Time/Space complexity.' + langNote;
   }
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
@@ -656,7 +656,7 @@ class LLMService {
       "Give ONLY the function. No package declaration, no main.",
       "Imports allowed when needed.",
       builtInRule,
-      "Code must be SHORT and SIMPLE. Under 15 lines. If complex, provide simpler alternative.",
+      "No explanation text. Just code + complexity. Short and simple. If complex, provide simpler alternative.",
       "End with Time: O(...) Space: O(...)",
       langLine,
       "No preamble.",
