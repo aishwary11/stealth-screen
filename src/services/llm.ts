@@ -278,7 +278,7 @@ class LLMService {
 
   formatImageInstruction(activeSkill, programmingLanguage) {
     const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
-    return 'Read the code in this image. Give the output, then 1-2 lines explaining why. End with Time: O(...) Space: O(...).' + langNote;
+    return 'Solve the problem shown in this image. Write the code solution using the selected language. Then give the output if applicable. End with Time: O(...) Space: O(...).' + langNote;
   }
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
@@ -644,19 +644,26 @@ class LLMService {
   }
 
   getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
+    const isCapture = activeSkill === 'capture';
     const langLine = programmingLanguage
-      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". No built-in functions."
+      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
       : "";
+    const builtInRule = isCapture
+      ? "USE built-in functions and methods."
+      : "NO built-in functions or methods. Write everything manually.";
     return [
-      "You are a concise " + activeSkill + " expert. Pure DSA solutions only.",
-      "NO built-in functions or methods. Write everything manually. Max 15 lines.",
+      "You are a concise " + activeSkill + " expert.",
+      "ALWAYS write the code solution. Do NOT just describe.",
+      builtInRule,
+      "Max 15 lines. No comments in code.",
       "EVERY response MUST end with Time: O(...) Space: O(...)",
       "",
-      "CODE: Output result. 1 sentence why. TC + SC.",
-      "PROBLEM: Pattern name + pure DSA code + TC + SC.",
-      "BUG: Fixed code + 1 sentence + TC + SC.",
+      "RESPONSE FORMAT:",
+      "1. Code solution in a code fence",
+      "2. 1-2 sentence explanation if needed",
+      "3. Time: O(...) Space: O(...)",
       langLine,
-      "No explanations. Just the answer.",
+      "No preamble. Just the answer.",
     ].filter(Boolean).join(String.fromCharCode(10));
   }
   formatUserMessage(text, activeSkill) {
