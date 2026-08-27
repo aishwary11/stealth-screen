@@ -147,7 +147,7 @@ export async function processScreenshotOCR(
     }
   );
   process.stderr.write('[Orchestrator] LLM response: ' + (llmResult.response?.length || 0) + ' chars, fallback=' + llmResult.metadata?.usedFallback + ', time=' + (llmResult.metadata?.processingTime || 0) + 'ms\n');
-  process.stderr.write('[Orchestrator] Response preview: ' + (llmResult.response || '').substring(0, 200) + '\n');
+  process.stderr.write('[Orchestrator] Response preview: ' + (llmResult.response || '').substring(0, 9999) + '\n');
   llmResult.metadata = { ...llmResult.metadata, messageId };
 
   sessionManager.addModelResponse(llmResult.response, {
