@@ -656,6 +656,7 @@ class LLMService {
       "Give ONLY the function. No package declaration, no main.",
       "Imports allowed when needed.",
       builtInRule,
+      "Code must be readable: meaningful names, one statement per line, proper indentation.",
       "You MUST include 3 parts in this exact order:",
       "1) Code block in triple backticks",
       "2) Time: O(...) Space: O(...)",
