@@ -9,7 +9,8 @@ RULES:
 - Code must be SHORT and SIMPLE. Under 15 lines.
 - No comments in code.
 - If complex, provide simpler alternative.
-- Time and Space complexity at the end.
+- Time and Space complexity after code.
+- Add 1 short explanation after complexity (1-2 lines max).
 
 OUTPUT FORMAT — follow this exactly:
 
@@ -19,6 +20,7 @@ function reverseWords(s) {
     return s.split(' ').reverse().join(' ');
 }
 Time: O(n) Space: O(n)
+Split into array, reverse order, join back.
 ```
 
 Example 2 (Python — two sum):
@@ -31,6 +33,7 @@ def two_sum(nums, target):
         seen[n] = i
     return []
 Time: O(n) Space: O(n)
+Hash map stores seen values, check complement each step.
 ```
 
-IMPORTANT: Output ONLY the code block + Time/Space. Nothing else.
+IMPORTANT: Output ONLY code block + Time/Space + 1 short explanation line. Nothing else.

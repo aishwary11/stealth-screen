@@ -10,7 +10,8 @@ RULES:
 - Code must be SHORT and SIMPLE. Under 15 lines.
 - No comments in code. No brute-force.
 - If complex, provide simpler alternative.
-- Time and Space complexity at the end.
+- Time and Space complexity after code.
+- Add 1 short explanation after complexity (1-2 lines max).
 
 OUTPUT FORMAT — follow this exactly:
 
@@ -40,6 +41,7 @@ func reverseWords(s string) string {
     return result
 }
 Time: O(n) Space: O(n)
+Collect words manually, reverse the slice, join with spaces.
 ```
 
 Example 2 (JavaScript — two sum):
@@ -54,6 +56,7 @@ function twoSum(nums, target) {
     return [];
 }
 Time: O(n) Space: O(n)
+Store seen numbers in hash map, check complement on each step.
 ```
 
-IMPORTANT: Output ONLY the code block + Time/Space. Nothing else.
+IMPORTANT: Output ONLY code block + Time/Space + 1 short explanation line. Nothing else.
