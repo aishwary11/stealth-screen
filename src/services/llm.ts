@@ -278,7 +278,7 @@ class LLMService {
 
   formatImageInstruction(activeSkill, programmingLanguage) {
     const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
-    return 'Solve this problem. Give ONLY the function — no package, no imports, no main. Simple, clean code. End with Time: O(...) Space: O(...).' + langNote;
+    return 'Solve this problem. Give ONLY the function — no package, no imports, no main. Simple, easy to read code. End with Time: O(...) Space: O(...).' + langNote;
   }
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
@@ -649,18 +649,16 @@ class LLMService {
       ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
       : "";
     const builtInRule = isCapture
-      ? "USE built-in functions (split, reverse, sort, map, filter)."
-      : "NO built-in functions. Write everything manually with loops.";
+      ? "USE built-in functions."
+      : "NO built-in functions. Write with loops.";
     return [
-      "You are a concise " + activeSkill + " expert.",
-      "Give ONLY the function — no package, no imports, no main, no boilerplate.",
+      "You are a " + activeSkill + " expert.",
+      "Give ONLY the function. No package, no imports, no main.",
       builtInRule,
-      "Code must be SIMPLE and clean. No complex one-liners.",
-      "EVERY response MUST end with Time: O(...) Space: O(...)",
-      "",
-      "FORMAT: Simple code solution (function only) + Time: O(...) Space: O(...)",
+      "Code must be SIMPLE and easy to read.",
+      "End with Time: O(...) Space: O(...)",
       langLine,
-      "No preamble. Just the code.",
+      "No preamble.",
     ].filter(Boolean).join(String.fromCharCode(10));
   }
   formatUserMessage(text, activeSkill) {
