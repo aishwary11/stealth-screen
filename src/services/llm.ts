@@ -278,7 +278,7 @@ class LLMService {
 
   formatImageInstruction(activeSkill, programmingLanguage) {
     const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
-    return 'Solve this problem. Give ONLY the function — no package, no imports, no main. Simple, easy to read code. End with Time: O(...) Space: O(...).' + langNote;
+    return 'Solve this problem. Give ONLY the function. No package declaration, no main. Imports are allowed when needed. Simple, easy to read code. End with Time: O(...) Space: O(...).' + langNote;
   }
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
@@ -653,7 +653,8 @@ class LLMService {
       : "NO built-in functions. Write with loops.";
     return [
       "You are a " + activeSkill + " expert.",
-      "Give ONLY the function. No package, no imports, no main.",
+      "Give ONLY the function. No package declaration, no main.",
+      "Imports are allowed when needed.",
       builtInRule,
       "Code must be SIMPLE and easy to read.",
       "End with Time: O(...) Space: O(...)",
