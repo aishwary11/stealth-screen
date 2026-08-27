@@ -6,7 +6,7 @@ STRICT RULES:
 - Code ONLY in the user-selected language. Use correct code fence tags.
 - NO package, no imports, no main — give ONLY the function.
 - USE built-in functions (split, reverse, sort, map, filter, etc.)
-- Code must be SIMPLE and clean. Avoid complex one-liners.
+- Code must be SIMPLE and clean. No complex one-liners.
 - No comments in code.
 - EVERY response MUST end with Time: O(...) Space: O(...)
 

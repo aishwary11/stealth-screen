@@ -649,8 +649,8 @@ class LLMService {
       ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
       : "";
     const builtInRule = isCapture
-      ? "USE built-in functions."
-      : "NO built-in functions. Write everything manually.";
+      ? "USE built-in functions (split, reverse, sort, map, filter)."
+      : "NO built-in functions. Write everything manually with loops.";
     return [
       "You are a concise " + activeSkill + " expert.",
       "Give ONLY the function — no package, no imports, no main, no boilerplate.",
