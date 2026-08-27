@@ -9,31 +9,20 @@ RULES:
 - Code must be SHORT and SIMPLE. Under 15 lines.
 - No comments in code.
 - If complex, provide simpler alternative.
-- Time and Space complexity after code.
-- Add 1 short explanation after complexity (1-2 lines max).
 
-OUTPUT FORMAT — follow this exactly:
+OUTPUT FORMAT — strictly follow this order:
 
-Example 1 (JavaScript — reverse words):
+1. Code in triple backticks
+2. Time: O(...) Space: O(...)
+3. Explanation: what the code does in 1 sentence
+
+Example:
 ```javascript
 function reverseWords(s) {
     return s.split(' ').reverse().join(' ');
 }
 Time: O(n) Space: O(n)
-Split into array, reverse order, join back.
+Explanation: Split into array, reverse order, join back.
 ```
 
-Example 2 (Python — two sum):
-```python
-def two_sum(nums, target):
-    seen = {}
-    for i, n in enumerate(nums):
-        if target - n in seen:
-            return [seen[target - n], i]
-        seen[n] = i
-    return []
-Time: O(n) Space: O(n)
-Hash map stores seen values, check complement each step.
-```
-
-IMPORTANT: Output ONLY code block + Time/Space + 1 short explanation line. Nothing else.
+You MUST include all 3 parts. Never skip the explanation.
