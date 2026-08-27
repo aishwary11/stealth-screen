@@ -233,10 +233,23 @@ class PromptLoader {
     let languageInjection = '';
 
     if (skillName === 'dsa') {
-      // Minimal language injection — skill prompt handles behavior rules
-      languageInjection = `
+      if (normalizedLanguage === 'go' || normalizedLanguage === 'golang') {
+        // Go needs explicit reinforcement — models drift to Python idioms without it
+        languageInjection = `
+
+Language: Go. All code uses \`\`\`go\`\`\` fences.
+Go-specific rules (MANDATORY):
+- Output ONLY the function body. No package declaration. No func main.
+- Add imports only if strictly required (e.g. "fmt"); omit otherwise.
+- Use []byte instead of []rune for string byte manipulation.
+- Do NOT use built-in helpers like sort.Slice, strings.Split, etc. Write loops manually.
+- Use := for short variable declarations. Use var only when needed.`;
+      } else {
+        // Minimal language injection — skill prompt handles behavior rules
+        languageInjection = `
 
 Language: ${languageTitle}. All code uses \`\`\`${fenceTag}\`\`\` fences.`;
+      }
     } else {
       languageInjection = `
 
