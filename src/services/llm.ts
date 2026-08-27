@@ -660,6 +660,10 @@ class LLMService {
       "1) Code block in triple backticks",
       "2) Time: O(...) Space: O(...)",
       "3) Explanation: explain important steps (2-3 bullet lines)",
+      "SELF-VALIDATE before returning:",
+      "- Trace code with a test input — does it produce correct output?",
+      "- Check edge cases: empty input, single element, duplicates.",
+      "- If any check fails, fix and re-validate.",
       langLine,
       "No preamble. Just the output.",
     ].filter(Boolean).join(String.fromCharCode(10));
