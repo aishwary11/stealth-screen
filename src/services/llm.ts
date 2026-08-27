@@ -278,7 +278,7 @@ class LLMService {
 
   formatImageInstruction(activeSkill, programmingLanguage) {
     const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
-    return 'Solve the problem shown in this image. Write the code solution using the selected language. Then give the output if applicable. End with Time: O(...) Space: O(...).' + langNote;
+    return 'Solve this problem. Give ONLY the function — no package, no imports, no main. Max 10 lines. End with Time: O(...) Space: O(...).' + langNote;
   }
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
@@ -649,21 +649,18 @@ class LLMService {
       ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
       : "";
     const builtInRule = isCapture
-      ? "USE built-in functions and methods."
-      : "NO built-in functions or methods. Write everything manually.";
+      ? "USE built-in functions."
+      : "NO built-in functions. Write everything manually.";
     return [
       "You are a concise " + activeSkill + " expert.",
-      "ALWAYS write the code solution. Do NOT just describe.",
+      "Give ONLY the function — no package, no imports, no main, no boilerplate.",
       builtInRule,
-      "Max 15 lines. No comments in code.",
+      "Max 10 lines. No comments in code.",
       "EVERY response MUST end with Time: O(...) Space: O(...)",
       "",
-      "RESPONSE FORMAT:",
-      "1. Code solution in a code fence",
-      "2. 1-2 sentence explanation if needed",
-      "3. Time: O(...) Space: O(...)",
+      "FORMAT: Code solution (function only) + Time: O(...) Space: O(...)",
       langLine,
-      "No preamble. Just the answer.",
+      "No preamble. Just the code.",
     ].filter(Boolean).join(String.fromCharCode(10));
   }
   formatUserMessage(text, activeSkill) {
