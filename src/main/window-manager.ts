@@ -48,7 +48,7 @@ class WindowManager {
         title: 'Stealth Screen'
       },
       chat: {
-        width: 500,
+        width: 720,
         height: 700,
         file: 'chat.html',
         title: 'Chat'
