@@ -182,22 +182,728 @@ function createWindowManager() {
 
   }
 
-  async function initializeWindows(options = {}) {
-    const { showMainWindow = true } = options;
-    if (isInitialized || isInitializing) {
-      return;
+  function moveBoundWindows(deltaX, deltaY) {
+    if (!bindWindows) return;
+
+    const mainWindow = windows.get('main');
+    const llmWindow = windows.get('llmResponse');
+
+    if (!mainWindow || !llmWindow) return;
+
+    const display = currentDisplay ?? screen.getPrimaryDisplay();
+    const { x: displayX, y: displayY, width: screenWidth, height: screenHeight } = display.workArea;
+
+    // Get current positions and sizes
+    const [mainX, mainY] = mainWindow.getPosition();
+    const [llmX] = llmWindow.getPosition();
+    const [mainWidth, mainHeight] = mainWindow.getSize();
+    const [llmWidth, llmHeight] = llmWindow.getSize();
+
+    // Calculate total height for bounds checking
+    const totalHeight = mainHeight + windowGap + llmHeight;
+    const topMargin = 20;
+    const minY = displayY + topMargin;
+
+    const newMainX = Math.max(displayX, Math.min(displayX + screenWidth - mainWidth, mainX + deltaX));
+    const newMainY = Math.max(minY, Math.min(displayY + screenHeight - totalHeight, mainY + deltaY));
+
+    const newLlmX = Math.max(displayX, Math.min(displayX + screenWidth - llmWidth, llmX + deltaX));
+    const newLlmY = newMainY + mainHeight + windowGap;
+
+    // Move both windows
+    mainWindow.setPosition(newMainX, newMainY);
+    llmWindow.setPosition(newLlmX, newLlmY);
+
+    // Update stored position (use main window as reference)
+    boundWindowsPosition.x = newMainX;
+    boundWindowsPosition.y = newMainY;
+
+  }
+
+  function handleScreenSharingStarted() {
+
+    windows.forEach((window, _type) => {
+      if (!window.isDestroyed()) {
+        window.hide();
+        window.setPosition(-10000, -10000);
+      }
+    });
+  }
+
+  function hideAllWindows() {
+    windows.forEach((window, type) => {
+      if (type !== 'llmResponse') {
+        window.hide();
+      }
+    });
+
+    isVisible = false;
+  }
+
+  function setInteractive(interactive) {
+    isInteractive = interactive;
+
+    const cursorCss = interactive ? _cursorCssDefault : _cursorCssNone;
+
+    windows.forEach((window, type) => {
+      if (window.isDestroyed()) return;
+
+      if (type === 'main') {
+        window.setIgnoreMouseEvents(false);
+        try {
+          window.webContents.insertCSS(_cursorCssDefault);
+        } catch { /* Error: */ }
+      } else {
+        window.setIgnoreMouseEvents(!interactive);
+        try {
+          window.webContents.insertCSS(cursorCss);
+        } catch { /* Error: */ }
+      }
+      window.webContents.send('interaction-mode-changed', interactive);
+    });
+  }
+
+  function forceAlwaysOnTopForAllWindows() {
+    enforceAlwaysOnTopForAllWindows();
+  }
+
+  function showLLMResponse(content, metadata = {}) {
+
+    function hideLLMResponse() {
+      const llmWindow = windows.get('llmResponse');
+      if (llmWindow) {
+        llmWindow.hide();
+      }
     }
 
-    isInitializing = true;
+    function hideSettings() {
+      const settingsWindow = windows.get('settings');
+      if (settingsWindow) {
+        settingsWindow.hide();
+      }
+    }
 
-    try {
-      await createMainWindow({ autoShow: showMainWindow });
-      await createChatWindow();
-      await createLLMResponseWindow();
-      await createSettingsWindow();
+    function hideOnboarding() {
+      const onboardingWindow = windows.get('onboarding');
+      if (onboardingWindow) {
+        onboardingWindow.hide();
+      }
+    }
 
-      setupWindowEventHandlers();
-      setupScreenTracking();
+    function closeOnboarding() {
+      const onboardingWindow = windows.get('onboarding');
+      if (onboardingWindow && !onboardingWindow.isDestroyed()) {
+        onboardingWindow.close();
+      }
+      windows.delete('onboarding');
+    }
+
+    function calculateOptimalWindowSize(contentMetrics) {
+      const display = currentDisplay ?? screen.getPrimaryDisplay();
+      const { width: screenWidth, height: screenHeight } = display.workArea || display.workAreaSize;
+
+      // Fixed width - never shrink or grow based on content
+      const width = Math.min(840, screenWidth * 0.85);
+      let height = 480;
+
+      if (contentMetrics && typeof contentMetrics === 'object') {
+        const lineCount = Number(contentMetrics.lineCount) || 20;
+        height = Math.min(Math.max(lineCount * 22 + 80, 300), screenHeight * 0.8);
+      }
+
+      return {
+        width: Math.round(Number(width)) || 840,
+        height: Math.round(Number(height)) || 480
+      };
+    }
+
+    function centerWindow(window) {
+      const display = currentDisplay ?? screen.getPrimaryDisplay();
+      const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
+      const [windowWidth] = window.getSize();
+
+      // Center horizontally but position at top
+      const topMargin = 20;
+      const x = displayX + Math.round((screenWidth - windowWidth) / 2);
+      const y = displayY + topMargin;
+
+      window.setPosition(x, y);
+
+    }
+
+    function broadcastToAllWindows(channel, data) {
+      windows.forEach((window: BrowserWindow) => {
+        try {
+          if (!window.isDestroyed() && window.webContents && !window.webContents.isDestroyed()) {
+            window.webContents.send(channel, data);
+          }
+        } catch { /* Window frame disposed */ }
+      });
+
+    }
+
+    function sendToWindow(type: string, channel: string, data: unknown) {
+      const win = windows.get(type);
+      try {
+        if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
+          win.webContents.send(channel, data);
+        }
+      } catch { /* Error sending message to window */ }
+    }
+
+    function getWindow(type) {
+      return windows.get(type);
+    }
+
+    function getActiveWindow() {
+      return windows.get(activeWindow);
+    }
+
+    function getWindowStats() {
+      const stats = {};
+
+      windows.forEach((window, type) => {
+        stats[type] = {
+          isVisible: window.isVisible(),
+          isFocused: window.isFocused(),
+          position: window.getPosition(),
+          size: window.getSize()
+        };
+      });
+
+      return {
+        windows: stats,
+        activeWindow: activeWindow,
+        isInteractive: isInteractive,
+        isVisible: isVisible,
+        isScreenBeingShared: isScreenBeingShared,
+        screenCaptureStatus: { ...screenCaptureStatus }
+      };
+    }
+
+    function destroyAllWindows() {
+      windows.forEach((window) => {
+        if (!window.isDestroyed()) {
+          window.destroy();
+        }
+      });
+
+      windows.clear();
+
+      // Clean up all watchers
+      if (screenWatcher) {
+        clearInterval(screenWatcher);
+        screenWatcher = null;
+      }
+
+      if (desktopWatcher) {
+        clearInterval(desktopWatcher);
+        desktopWatcher = null;
+      }
+
+      if (screenCaptureAvailabilityWatcher) {
+        clearInterval(screenCaptureAvailabilityWatcher);
+        screenCaptureAvailabilityWatcher = null;
+      }
+
+    }
+
+    function trackDesktopChanges() {
+      if (isScreenBeingShared) return;
+
+      // Simplified tracking - just log changes
+      if (process.platform === 'darwin') {
+        const cursorPoint = screen.getCursorScreenPoint();
+        const currentSpaceSignature = `${cursorPoint.x}_${cursorPoint.y}`;
+        lastActiveSpace = currentSpaceSignature;
+      }
+    }
+
+    function isInScreenSharingMode() {
+      return isScreenBeingShared;
+    }
+
+    function getWindowBindingStatus() {
+      return {
+        enabled: bindWindows,
+        gap: windowGap,
+        position: boundWindowsPosition
+      };
+    }
+
+    function hideChatWindow() {
+      const chatWindow = windows.get('chat');
+      if (chatWindow && !chatWindow.isDestroyed()) {
+        chatWindow.hide();
+      }
+    }
+
+    function broadcastSkillChange(skill) {
+      windows.forEach((window) => {
+        if (!window.isDestroyed()) {
+          window.webContents.send('skill-changed', { skill });
+        }
+      });
+    }
+
+    function applyStealthToOverlays() {
+      windows.forEach((window, type) => {
+        if (!window.isDestroyed() && _isOverlayType(type)) {
+          window.setIgnoreMouseEvents(true);
+          try {
+            window.webContents.insertCSS(_cursorCssNone);
+          } catch { /* Error: */ }
+        }
+      });
+    }
+
+    function showAllWindows() {
+      if (isScreenBeingShared) {
+        return;
+      }
+
+      windows.forEach((window, type) => {
+        if (type !== 'llmResponse') { // Don't show LLM response unless it has content
+          showOnCurrentDesktop(window);
+        }
+      });
+
+      isVisible = true;
+      const activeWindow = windows.get(activeWindow);
+      if (activeWindow) {
+        activeWindow.focus();
+      }
+
+    }
+
+    function showChatWindow() {
+      const chatWindow = windows.get('chat');
+      if (chatWindow && !chatWindow.isDestroyed()) {
+        showOnCurrentDesktop(chatWindow);
+      }
+    }
+
+    function positionWindow(window, type) {
+      const display = currentDisplay ?? screen.getPrimaryDisplay();
+      const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
+
+      if (bindWindows && (type === 'main' || type === 'llmResponse')) {
+        // Position bound windows together
+        positionBoundWindows();
+        return;
+      }
+
+      // All windows positioned at top of screen with small margin
+      const topMargin = 20;
+      const [windowWidth] = window.getSize();
+
+      const positions = {
+        main: { x: displayX + 50, y: displayY + topMargin },
+        chat: { x: displayX + screenWidth - windowWidth - 50, y: displayY + topMargin },
+        llmResponse: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin },
+        settings: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin }
+      };
+
+      const position = positions[type] || { x: displayX + 100, y: displayY + topMargin };
+      window.setPosition(position.x, position.y);
+
+    }
+
+    function setWindowBinding(enabled) {
+      bindWindows = enabled;
+
+      if (enabled) {
+        // Position bound windows when binding is enabled
+        const mainWindow = windows.get('main');
+        const llmWindow = windows.get('llmResponse');
+
+        if (mainWindow && llmWindow) {
+          positionBoundWindows();
+        }
+      }
+      return bindWindows;
+    }
+
+    function setWindowGap(gap) {
+      windowGap = Math.max(0, gap);
+
+      // Re-position if currently bound
+      if (bindWindows) {
+        positionBoundWindows();
+      }
+
+      return windowGap;
+    }
+
+    function showLLMLoading() {
+      if (isScreenBeingShared) {
+        return;
+      }
+
+      const llmWindow = windows.get('llmResponse');
+      if (llmWindow) {
+        llmWindow.webContents.send('show-loading');
+        showOnCurrentDesktop(llmWindow);
+
+        // Position bound windows when LLM loading is shown
+        if (bindWindows) {
+          positionBoundWindows();
+        }
+      }
+    }
+
+    function moveWindowsToActiveScreen() {
+      if (!currentDisplay || isScreenBeingShared) return;
+
+      const { x: displayX, y: displayY, width: displayWidth } = currentDisplay.workArea;
+
+      // Handle bound windows specially
+      if (bindWindows) {
+        const mainWindow = windows.get('main');
+        const llmWindow = windows.get('llmResponse');
+
+        if (mainWindow && llmWindow && !mainWindow.isDestroyed() && !llmWindow.isDestroyed()) {
+          // Position bound windows on the new screen and ensure they appear on current desktop
+          positionBoundWindows();
+          if (mainWindow.isVisible()) showOnCurrentDesktop(mainWindow);
+          if (llmWindow.isVisible()) showOnCurrentDesktop(llmWindow);
+        }
+      }
+
+      windows.forEach((window, type) => {
+        if (!window?.isDestroyed()) {
+          // Skip main and llmResponse if they're bound (already handled above)
+          if (bindWindows && (type === 'main' || type === 'llmResponse')) {
+            return;
+          }
+
+          const [windowWidth] = window.getSize();
+
+          let newX, newY;
+
+          // All windows positioned at top of screen
+          const topMargin = 20;
+
+          switch (type) {
+            case 'main':
+              newX = displayX + 50;
+              newY = displayY + topMargin;
+              break;
+            case 'chat':
+              newX = displayX + displayWidth - windowWidth - 50;
+              newY = displayY + topMargin;
+              break;
+            case 'skills':
+              newX = displayX + 50;
+              newY = displayY + topMargin + 100; // Slightly lower to avoid overlap
+              break;
+            case 'llmResponse':
+            case 'settings':
+              newX = displayX + (displayWidth - windowWidth) / 2;
+              newY = displayY + topMargin;
+              break;
+            default:
+              newX = displayX + 100;
+              newY = displayY + topMargin;
+          }
+
+          window.setPosition(Math.round(newX), Math.round(newY));
+
+          // Ensure always-on-top is maintained after moving
+          if (process.platform === 'darwin') {
+            window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
+          } else {
+            window.setAlwaysOnTop(true);
+          }
+
+          // Ensure window appears on current desktop if it's visible
+          if (window.isVisible()) {
+            showOnCurrentDesktop(window);
+          }
+
+        }
+      });
+    }
+
+    function startScreenSharingMode() {
+      if (!isScreenBeingShared) {
+        isScreenBeingShared = true;
+        wasVisibleBeforeSharing = isVisible;
+        handleScreenSharingStarted();
+      }
+    }
+
+    function applyStealthMeasures(window: Electron.BrowserWindow) {
+      // Enhanced always-on-top enforcement for all platforms
+      if (process.platform === 'darwin') {
+        // macOS: Use native window level constants for maximum effectiveness
+        try {
+          // Try the most aggressive levels first
+          const levels = [
+            SCREEN_SAVER_LEVEL,    // Highest level
+            POPUP_MENU_LEVEL,     // Menu level
+            'modal-panel',     // Modal panel level
+            'floating',        // Floating level
+            'normal'           // Fallback to normal with alwaysOnTop
+          ];
+
+          let levelSet = false;
+          for (const level of levels) {
+            try {
+              window.setAlwaysOnTop(true, level, 1);
+              levelSet = true;
+              break;
+            } catch { /* Error */ }
+          }
+
+          if (!levelSet) {
+            window.setAlwaysOnTop(true);
+          }
+
+          setTimeout(async () => {
+            if (!window.isDestroyed()) {
+              try {
+                window.setAlwaysOnTop(false);
+                await delay(50);
+                if (!window.isDestroyed()) {
+                  window.setAlwaysOnTop(true, 'floating', 1);
+                }
+              } catch { /* Error */ }
+            }
+          }, 200);
+
+        } catch {
+          window.setAlwaysOnTop(true);
+        }
+      } else if (process.platform === 'win32') {
+        window.setAlwaysOnTop(true);
+        // Re-enforce after a delay to survive OS re-ordering
+        setTimeout(() => {
+          if (!window.isDestroyed()) window.setAlwaysOnTop(true);
+        }, 500);
+
+      } else {
+        window.setAlwaysOnTop(true);
+      }
+
+      // Ensure window appears on all workspaces/desktops initially
+      window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+
+      // Hide from taskbar to maintain stealth
+      window.setSkipTaskbar(true);
+
+      // Hide cursor over overlay when in stealth mode so the cursor looks
+      // "relative" to whatever app is underneath. When toggled to interactive,
+      // setInteractive() swaps this to cursor:default.
+      const CURSOR_CSS_NONE = `*, *::before, *::after { cursor: none !important; }`;
+      const CURSOR_CSS_DEFAULT = `*, *::before, *::after { cursor: default !important; }`;
+      _cursorCssNone = CURSOR_CSS_NONE;
+      _cursorCssDefault = CURSOR_CSS_DEFAULT;
+      const initialCursorCss = isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
+      window.webContents.insertCSS(initialCursorCss);
+      window.webContents.on('dom-ready', () => {
+        if (!window.isDestroyed()) {
+          window.webContents.insertCSS(isInteractive ? _cursorCssDefault : _cursorCssNone);
+        }
+      });
+      window.setContentProtection(true);
+      if (process.platform === 'linux' && !_warnedNoContentProtection) {
+        _warnedNoContentProtection = true;
+      }
+
+      // More aggressive event listeners to maintain always-on-top behavior
+      const enforceAlwaysOnTop = () => {
+        if (!window.isDestroyed()) {
+          try {
+            if (process.platform === 'darwin') {
+              // Try multiple levels on macOS
+              window.setAlwaysOnTop(true, 'floating', 1);
+              setTimeout(() => {
+                if (!window.isDestroyed()) {
+                  window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
+                }
+              }, 50);
+            } else {
+              window.setAlwaysOnTop(true);
+            }
+          } catch { /* Error setting always-on-top level */ }
+        }
+      };
+
+      // Event-based enforcement
+      window.on('blur', async () => {
+        for (const ms of [50, 200, 500]) { await delay(ms); enforceAlwaysOnTop(); }
+      });
+
+      window.on('show', async () => {
+        for (const ms of [50, 200]) { await delay(ms); enforceAlwaysOnTop(); }
+      });
+
+      window.on('focus', async () => {
+        await delay(50); enforceAlwaysOnTop();
+      });
+
+      window.on('restore', async () => {
+        await delay(50); enforceAlwaysOnTop();
+      });
+
+      // Periodic enforcement every 3 seconds (more frequent)
+      const periodicEnforcement = setInterval(() => {
+        if (window.isDestroyed()) {
+          clearInterval(periodicEnforcement);
+          return;
+        }
+        enforceAlwaysOnTop();
+      }, 3000);
+
+    }
+
+    function toggleInteraction() {
+      setInteractive(!isInteractive);
+
+      // Ensure all windows remain always-on-top after interaction mode change
+      enforceAlwaysOnTopForAllWindows();
+
+      return isInteractive;
+    }
+
+    function showSettings() {
+      if (isScreenBeingShared) return;
+
+      const settingsWindow = windows.get('settings');
+      if (settingsWindow) {
+        showOnCurrentDesktop(settingsWindow);
+        centerWindow(settingsWindow); // This now positions at top-center
+
+        // Notify that settings window is shown
+        setTimeout(() => {
+          settingsWindow.webContents.send('settings-window-shown');
+        }, 50);
+
+      }
+    }
+
+    function expandLLMWindow(contentMetrics = null) {
+      const llmWindow = windows.get('llmResponse');
+      if (!llmWindow || isScreenBeingShared) return;
+
+      const optimalSize = calculateOptimalWindowSize(contentMetrics);
+
+      // Ensure we have valid numbers for setSize
+      const width = Math.round(Number(optimalSize.width)) || 840;
+      const height = Math.round(Number(optimalSize.height)) || 480;
+
+      llmWindow.setSize(width, height);
+
+      // If windows are bound, position them together; otherwise center the LLM window
+      if (bindWindows) {
+        positionBoundWindows();
+      } else {
+        centerWindow(llmWindow);
+      }
+
+    }
+
+    function handleRecordingStopped() {
+      isRecording = false;
+      // Notify all windows about recording state
+      broadcastToAllWindows('recording-stopped');
+    }
+
+    function setupDesktopTracking() {
+      // MUCH less aggressive desktop tracking
+      desktopWatcher = setInterval(() => {
+        trackDesktopChanges();
+      }, 10000); // Changed from 1500ms to 10000ms (10 seconds)
+
+    }
+
+    function switchToWindow(windowType) {
+      if (windows.has('chat') && windows.get('chat').isVisible()) {
+        hideChatWindow();
+        return;
+      }
+
+      if (!windowConfigs[windowType]) {
+        return;
+      }
+
+      if (isScreenBeingShared) {
+        return;
+      }
+
+      const targetWindow = windows.get(windowType);
+      if (targetWindow) {
+        showOnCurrentDesktop(targetWindow);
+
+        activeWindow = windowType;
+
+      }
+    }
+
+    function toggleVisibility() {
+      if (isScreenBeingShared) {
+        return isVisible;
+      }
+
+      if (isVisible) {
+        hideAllWindows();
+      } else {
+        showAllWindows();
+      }
+
+      return isVisible;
+    }
+
+    function handleRecordingStarted() {
+      isRecording = true;
+      showChatWindow();
+      // Notify all windows about recording state
+      broadcastToAllWindows('recording-started');
+    }
+
+    function toggleWindowBinding() {
+      return setWindowBinding(!bindWindows);
+    }
+
+    function handleScreenSharingStopped() {
+
+      if (wasVisibleBeforeSharing) {
+        moveWindowsToActiveScreen();
+        showAllWindows();
+      }
+    }
+
+    function handleDisplayChange() {
+      setTimeout(() => {
+        moveWindowsToActiveScreen();
+      }, 500);
+    }
+
+    function trackActiveScreen() {
+      if (isScreenBeingShared) return;
+
+      const cursorPoint = screen.getCursorScreenPoint();
+      const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
+
+      if (activeDisplay.id !== currentDisplay?.id) {
+        currentDisplay = activeDisplay;
+        moveWindowsToActiveScreen();
+
+      }
+    }
+
+    function enableScreenSharingMode() {
+      startScreenSharingMode();
+    }
+
+    function stopScreenSharingMode() {
+      if (isScreenBeingShared) {
+        isScreenBeingShared = false;
+        handleScreenSharingStopped();
+      }
+    }
+
     function setupScreenTracking() {
       // Initialize with current cursor position to get the active display
       const cursorPoint = screen.getCursorScreenPoint();
@@ -224,6 +930,31 @@ function createWindowManager() {
       setupDesktopTracking();
 
     }
+
+    function disableScreenSharingMode() {
+      stopScreenSharingMode();
+    }
+
+
+
+
+
+  async function initializeWindows(options = {}) {
+    const { showMainWindow = true } = options;
+    if (isInitialized || isInitializing) {
+      return;
+    }
+
+    isInitializing = true;
+
+    try {
+      await createMainWindow({ autoShow: showMainWindow });
+      await createChatWindow();
+      await createLLMResponseWindow();
+      await createSettingsWindow();
+
+      setupWindowEventHandlers();
+      setupScreenTracking();
 
       setupScreenCaptureAvailabilityWatcher();
 
@@ -255,16 +986,6 @@ function createWindowManager() {
       } catch {
         mainWindow.setAlwaysOnTop(true, 'floating', 2);
       }
-    function applyStealthToOverlays() {
-      windows.forEach((window, type) => {
-        if (!window.isDestroyed() && _isOverlayType(type)) {
-          window.setIgnoreMouseEvents(true);
-          try {
-            window.webContents.insertCSS(_cursorCssNone);
-          } catch { /* Error: */ }
-        }
-      });
-    }
 
     } else {
       mainWindow.setAlwaysOnTop(true);
@@ -609,31 +1330,6 @@ function createWindowManager() {
           } catch {
             // Fallback: lock window height using window size
             try {
-    function positionWindow(window, type) {
-      const display = currentDisplay ?? screen.getPrimaryDisplay();
-      const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
-
-      if (bindWindows && (type === 'main' || type === 'llmResponse')) {
-        // Position bound windows together
-        positionBoundWindows();
-        return;
-      }
-
-      // All windows positioned at top of screen with small margin
-      const topMargin = 20;
-      const [windowWidth] = window.getSize();
-
-      const positions = {
-        main: { x: displayX + 50, y: displayY + topMargin },
-        chat: { x: displayX + screenWidth - windowWidth - 50, y: displayY + topMargin },
-        llmResponse: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin },
-        settings: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin }
-      };
-
-      const position = positions[type] || { x: displayX + 100, y: displayY + topMargin };
-      window.setPosition(position.x, position.y);
-
-    }
 
               const [, currentWindowHeight] = window.getSize();
               event.preventDefault();
@@ -662,704 +1358,61 @@ function createWindowManager() {
 
     return window;
   }
-    function applyStealthMeasures(window: Electron.BrowserWindow) {
-      // Enhanced always-on-top enforcement for all platforms
-      if (process.platform === 'darwin') {
-        // macOS: Use native window level constants for maximum effectiveness
-        try {
-          // Try the most aggressive levels first
-          const levels = [
-            SCREEN_SAVER_LEVEL,    // Highest level
-            POPUP_MENU_LEVEL,     // Menu level
-            'modal-panel',     // Modal panel level
-            'floating',        // Floating level
-            'normal'           // Fallback to normal with alwaysOnTop
-          ];
-
-          let levelSet = false;
-          for (const level of levels) {
-            try {
-              window.setAlwaysOnTop(true, level, 1);
-              levelSet = true;
-              break;
-            } catch { /* Error */ }
-          }
-
-          if (!levelSet) {
-            window.setAlwaysOnTop(true);
-          }
-
-          setTimeout(async () => {
-            if (!window.isDestroyed()) {
-              try {
-                window.setAlwaysOnTop(false);
-                await delay(50);
-                if (!window.isDestroyed()) {
-                  window.setAlwaysOnTop(true, 'floating', 1);
-                }
-              } catch { /* Error */ }
-            }
-          }, 200);
-
-        } catch {
-          window.setAlwaysOnTop(true);
-        }
-      } else if (process.platform === 'win32') {
-        window.setAlwaysOnTop(true);
-        // Re-enforce after a delay to survive OS re-ordering
-        setTimeout(() => {
-          if (!window.isDestroyed()) window.setAlwaysOnTop(true);
-        }, 500);
-
-      } else {
-        window.setAlwaysOnTop(true);
-      }
-
-      // Ensure window appears on all workspaces/desktops initially
-      window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-
-      // Hide from taskbar to maintain stealth
-      window.setSkipTaskbar(true);
-
-      // Hide cursor over overlay when in stealth mode so the cursor looks
-      // "relative" to whatever app is underneath. When toggled to interactive,
-      // setInteractive() swaps this to cursor:default.
-      const CURSOR_CSS_NONE = `*, *::before, *::after { cursor: none !important; }`;
-      const CURSOR_CSS_DEFAULT = `*, *::before, *::after { cursor: default !important; }`;
-      _cursorCssNone = CURSOR_CSS_NONE;
-      _cursorCssDefault = CURSOR_CSS_DEFAULT;
-      const initialCursorCss = isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
-      window.webContents.insertCSS(initialCursorCss);
-      window.webContents.on('dom-ready', () => {
-        if (!window.isDestroyed()) {
-          window.webContents.insertCSS(isInteractive ? _cursorCssDefault : _cursorCssNone);
-        }
-      });
-      window.setContentProtection(true);
-      if (process.platform === 'linux' && !_warnedNoContentProtection) {
-        _warnedNoContentProtection = true;
-      }
-
-      // More aggressive event listeners to maintain always-on-top behavior
-      const enforceAlwaysOnTop = () => {
-        if (!window.isDestroyed()) {
-          try {
-            if (process.platform === 'darwin') {
-              // Try multiple levels on macOS
-              window.setAlwaysOnTop(true, 'floating', 1);
-              setTimeout(() => {
-                if (!window.isDestroyed()) {
-                  window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
-                }
-              }, 50);
-            } else {
-              window.setAlwaysOnTop(true);
-            }
-          } catch { /* Error setting always-on-top level */ }
-        }
-      };
-
-      // Event-based enforcement
-      window.on('blur', async () => {
-        for (const ms of [50, 200, 500]) { await delay(ms); enforceAlwaysOnTop(); }
-      });
 
-      window.on('show', async () => {
-        for (const ms of [50, 200]) { await delay(ms); enforceAlwaysOnTop(); }
-      });
 
-      window.on('focus', async () => {
-        await delay(50); enforceAlwaysOnTop();
-      });
 
-      window.on('restore', async () => {
-        await delay(50); enforceAlwaysOnTop();
-      });
 
-      // Periodic enforcement every 3 seconds (more frequent)
-      const periodicEnforcement = setInterval(() => {
-        if (window.isDestroyed()) {
-          clearInterval(periodicEnforcement);
-          return;
-        }
-        enforceAlwaysOnTop();
-      }, 3000);
 
-    }
 
 
 
-  function moveBoundWindows(deltaX, deltaY) {
-    if (!bindWindows) return;
 
-    const mainWindow = windows.get('main');
-    const llmWindow = windows.get('llmResponse');
 
-    if (!mainWindow || !llmWindow) return;
 
-    const display = currentDisplay ?? screen.getPrimaryDisplay();
-    const { x: displayX, y: displayY, width: screenWidth, height: screenHeight } = display.workArea;
 
-    // Get current positions and sizes
-    const [mainX, mainY] = mainWindow.getPosition();
-    const [llmX] = llmWindow.getPosition();
-    const [mainWidth, mainHeight] = mainWindow.getSize();
-    const [llmWidth, llmHeight] = llmWindow.getSize();
 
-    // Calculate total height for bounds checking
-    const totalHeight = mainHeight + windowGap + llmHeight;
-    const topMargin = 20;
-    const minY = displayY + topMargin;
 
-    const newMainX = Math.max(displayX, Math.min(displayX + screenWidth - mainWidth, mainX + deltaX));
-    const newMainY = Math.max(minY, Math.min(displayY + screenHeight - totalHeight, mainY + deltaY));
 
-    const newLlmX = Math.max(displayX, Math.min(displayX + screenWidth - llmWidth, llmX + deltaX));
-    const newLlmY = newMainY + mainHeight + windowGap;
-
-    // Move both windows
-    mainWindow.setPosition(newMainX, newMainY);
-    llmWindow.setPosition(newLlmX, newLlmY);
-
-    // Update stored position (use main window as reference)
-    boundWindowsPosition.x = newMainX;
-    boundWindowsPosition.y = newMainY;
-
-  }
-
-
-
-
-  function handleScreenSharingStarted() {
-
-    windows.forEach((window, _type) => {
-      if (!window.isDestroyed()) {
-        window.hide();
-        window.setPosition(-10000, -10000);
-      }
-    });
-  }
-
-  function hideAllWindows() {
-    windows.forEach((window, type) => {
-      if (type !== 'llmResponse') {
-        window.hide();
-      }
-    });
-
-    isVisible = false;
-  }
-
-
-  function setInteractive(interactive) {
-    isInteractive = interactive;
-
-    const cursorCss = interactive ? _cursorCssDefault : _cursorCssNone;
-
-    windows.forEach((window, type) => {
-      if (window.isDestroyed()) return;
-
-      if (type === 'main') {
-        window.setIgnoreMouseEvents(false);
-        try {
-          window.webContents.insertCSS(_cursorCssDefault);
-        } catch { /* Error: */ }
-      } else {
-        window.setIgnoreMouseEvents(!interactive);
-        try {
-          window.webContents.insertCSS(cursorCss);
-        } catch { /* Error: */ }
-      }
-      window.webContents.send('interaction-mode-changed', interactive);
-    });
-  }
-
-  function forceAlwaysOnTopForAllWindows() {
-    enforceAlwaysOnTopForAllWindows();
-  }
-
-  function showLLMResponse(content, metadata = {}) {
-
-    function hideLLMResponse() {
-      const llmWindow = windows.get('llmResponse');
-      if (llmWindow) {
-        llmWindow.hide();
-      }
-    }
-
-    function hideSettings() {
-      const settingsWindow = windows.get('settings');
-      if (settingsWindow) {
-        settingsWindow.hide();
-      }
-    }
-
-    function hideOnboarding() {
-      const onboardingWindow = windows.get('onboarding');
-      if (onboardingWindow) {
-        onboardingWindow.hide();
-      }
-    }
-
-    function closeOnboarding() {
-      const onboardingWindow = windows.get('onboarding');
-      if (onboardingWindow && !onboardingWindow.isDestroyed()) {
-        onboardingWindow.close();
-      }
-      windows.delete('onboarding');
-    }
-
-    function calculateOptimalWindowSize(contentMetrics) {
-      const display = currentDisplay ?? screen.getPrimaryDisplay();
-      const { width: screenWidth, height: screenHeight } = display.workArea || display.workAreaSize;
-
-      // Fixed width - never shrink or grow based on content
-      const width = Math.min(840, screenWidth * 0.85);
-      let height = 480;
-
-      if (contentMetrics && typeof contentMetrics === 'object') {
-        const lineCount = Number(contentMetrics.lineCount) || 20;
-        height = Math.min(Math.max(lineCount * 22 + 80, 300), screenHeight * 0.8);
-      }
-
-      return {
-        width: Math.round(Number(width)) || 840,
-        height: Math.round(Number(height)) || 480
-      };
-    }
-
-    function centerWindow(window) {
-      const display = currentDisplay ?? screen.getPrimaryDisplay();
-      const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
-      const [windowWidth] = window.getSize();
-
-      // Center horizontally but position at top
-      const topMargin = 20;
-      const x = displayX + Math.round((screenWidth - windowWidth) / 2);
-      const y = displayY + topMargin;
-
-      window.setPosition(x, y);
-
-    }
-
-    function broadcastToAllWindows(channel, data) {
-      windows.forEach((window: BrowserWindow) => {
-        try {
-          if (!window.isDestroyed() && window.webContents && !window.webContents.isDestroyed()) {
-            window.webContents.send(channel, data);
-          }
-        } catch { /* Window frame disposed */ }
-      });
-
-    }
-
-    function sendToWindow(type: string, channel: string, data: unknown) {
-      const win = windows.get(type);
-      try {
-        if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) {
-          win.webContents.send(channel, data);
-        }
-      } catch { /* Error sending message to window */ }
-    }
-
-    function getWindow(type) {
-      return windows.get(type);
-    }
-
-    function getActiveWindow() {
-      return windows.get(activeWindow);
-    }
-
-    function getWindowStats() {
-      const stats = {};
-
-      windows.forEach((window, type) => {
-        stats[type] = {
-          isVisible: window.isVisible(),
-          isFocused: window.isFocused(),
-          position: window.getPosition(),
-          size: window.getSize()
-        };
-      });
-
-      return {
-        windows: stats,
-        activeWindow: activeWindow,
-        isInteractive: isInteractive,
-        isVisible: isVisible,
-        isScreenBeingShared: isScreenBeingShared,
-        screenCaptureStatus: { ...screenCaptureStatus }
-      };
-    }
-
-    function destroyAllWindows() {
-      windows.forEach((window) => {
-        if (!window.isDestroyed()) {
-          window.destroy();
-        }
-      });
-
-      windows.clear();
-
-      // Clean up all watchers
-      if (screenWatcher) {
-        clearInterval(screenWatcher);
-        screenWatcher = null;
-      }
-
-      if (desktopWatcher) {
-        clearInterval(desktopWatcher);
-        desktopWatcher = null;
-      }
-
-      if (screenCaptureAvailabilityWatcher) {
-        clearInterval(screenCaptureAvailabilityWatcher);
-        screenCaptureAvailabilityWatcher = null;
-      }
-
-    }
-
-    function trackDesktopChanges() {
-      if (isScreenBeingShared) return;
-
-      // Simplified tracking - just log changes
-      if (process.platform === 'darwin') {
-        const cursorPoint = screen.getCursorScreenPoint();
-        const currentSpaceSignature = `${cursorPoint.x}_${cursorPoint.y}`;
-        lastActiveSpace = currentSpaceSignature;
-      }
-    }
-
-    function isInScreenSharingMode() {
-      return isScreenBeingShared;
-    }
-
-    function getWindowBindingStatus() {
-      return {
-        enabled: bindWindows,
-        gap: windowGap,
-        position: boundWindowsPosition
-      };
-    }
-
-    function hideChatWindow() {
-      const chatWindow = windows.get('chat');
-      if (chatWindow && !chatWindow.isDestroyed()) {
-        chatWindow.hide();
-      }
-    }
-
-    function broadcastSkillChange(skill) {
-      windows.forEach((window) => {
-        if (!window.isDestroyed()) {
-          window.webContents.send('skill-changed', { skill });
-        }
-      });
-    }
-
-
-    function setWindowBinding(enabled) {
-      bindWindows = enabled;
-
-      if (enabled) {
-        // Position bound windows when binding is enabled
-        const mainWindow = windows.get('main');
-        const llmWindow = windows.get('llmResponse');
-
-        if (mainWindow && llmWindow) {
-          positionBoundWindows();
-        }
-      }
-      return bindWindows;
-    }
-
-    function setWindowGap(gap) {
-      windowGap = Math.max(0, gap);
-
-      // Re-position if currently bound
-      if (bindWindows) {
-        positionBoundWindows();
-      }
-
-      return windowGap;
-    }
-
-    function showAllWindows() {
-      if (isScreenBeingShared) {
-        return;
-      }
-
-      windows.forEach((window, type) => {
-        if (type !== 'llmResponse') { // Don't show LLM response unless it has content
-          showOnCurrentDesktop(window);
-        }
-      });
-
-      isVisible = true;
-      const activeWindow = windows.get(activeWindow);
-      if (activeWindow) {
-        activeWindow.focus();
-      }
-
-    }
-
-    function showLLMLoading() {
-      if (isScreenBeingShared) {
-        return;
-      }
-
-      const llmWindow = windows.get('llmResponse');
-      if (llmWindow) {
-        llmWindow.webContents.send('show-loading');
-        showOnCurrentDesktop(llmWindow);
-
-        // Position bound windows when LLM loading is shown
-        if (bindWindows) {
-          positionBoundWindows();
-        }
-      }
-    }
-
-    function moveWindowsToActiveScreen() {
-      if (!currentDisplay || isScreenBeingShared) return;
-
-      const { x: displayX, y: displayY, width: displayWidth } = currentDisplay.workArea;
-
-      // Handle bound windows specially
-      if (bindWindows) {
-        const mainWindow = windows.get('main');
-        const llmWindow = windows.get('llmResponse');
-
-        if (mainWindow && llmWindow && !mainWindow.isDestroyed() && !llmWindow.isDestroyed()) {
-          // Position bound windows on the new screen and ensure they appear on current desktop
-          positionBoundWindows();
-          if (mainWindow.isVisible()) showOnCurrentDesktop(mainWindow);
-          if (llmWindow.isVisible()) showOnCurrentDesktop(llmWindow);
-        }
-      }
-
-      windows.forEach((window, type) => {
-        if (!window?.isDestroyed()) {
-          // Skip main and llmResponse if they're bound (already handled above)
-          if (bindWindows && (type === 'main' || type === 'llmResponse')) {
-            return;
-          }
-
-          const [windowWidth] = window.getSize();
-
-          let newX, newY;
-
-          // All windows positioned at top of screen
-          const topMargin = 20;
-
-          switch (type) {
-            case 'main':
-              newX = displayX + 50;
-              newY = displayY + topMargin;
-              break;
-            case 'chat':
-              newX = displayX + displayWidth - windowWidth - 50;
-              newY = displayY + topMargin;
-              break;
-            case 'skills':
-              newX = displayX + 50;
-              newY = displayY + topMargin + 100; // Slightly lower to avoid overlap
-              break;
-            case 'llmResponse':
-            case 'settings':
-              newX = displayX + (displayWidth - windowWidth) / 2;
-              newY = displayY + topMargin;
-              break;
-            default:
-              newX = displayX + 100;
-              newY = displayY + topMargin;
-          }
-
-          window.setPosition(Math.round(newX), Math.round(newY));
-
-          // Ensure always-on-top is maintained after moving
-          if (process.platform === 'darwin') {
-            window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
-          } else {
-            window.setAlwaysOnTop(true);
-          }
-
-          // Ensure window appears on current desktop if it's visible
-          if (window.isVisible()) {
-            showOnCurrentDesktop(window);
-          }
-
-        }
-      });
-    }
-
-    function showChatWindow() {
-      const chatWindow = windows.get('chat');
-      if (chatWindow && !chatWindow.isDestroyed()) {
-        showOnCurrentDesktop(chatWindow);
-      }
-    }
-
-    function startScreenSharingMode() {
-      if (!isScreenBeingShared) {
-        isScreenBeingShared = true;
-        wasVisibleBeforeSharing = isVisible;
-        handleScreenSharingStarted();
-      }
-    }
-
-
-
-    function toggleInteraction() {
-      setInteractive(!isInteractive);
-
-      // Ensure all windows remain always-on-top after interaction mode change
-      enforceAlwaysOnTopForAllWindows();
-
-      return isInteractive;
-    }
-
-    function showSettings() {
-      if (isScreenBeingShared) return;
-
-      const settingsWindow = windows.get('settings');
-      if (settingsWindow) {
-        showOnCurrentDesktop(settingsWindow);
-        centerWindow(settingsWindow); // This now positions at top-center
-
-        // Notify that settings window is shown
-        setTimeout(() => {
-          settingsWindow.webContents.send('settings-window-shown');
-        }, 50);
-
-      }
-    }
-
-    function expandLLMWindow(contentMetrics = null) {
-      const llmWindow = windows.get('llmResponse');
-      if (!llmWindow || isScreenBeingShared) return;
-
-      const optimalSize = calculateOptimalWindowSize(contentMetrics);
-
-      // Ensure we have valid numbers for setSize
-      const width = Math.round(Number(optimalSize.width)) || 840;
-      const height = Math.round(Number(optimalSize.height)) || 480;
-
-      llmWindow.setSize(width, height);
-
-      // If windows are bound, position them together; otherwise center the LLM window
-      if (bindWindows) {
-        positionBoundWindows();
-      } else {
-        centerWindow(llmWindow);
-      }
-
-    }
-
-    function handleRecordingStopped() {
-      isRecording = false;
-      // Notify all windows about recording state
-      broadcastToAllWindows('recording-stopped');
-    }
-
-    function setupDesktopTracking() {
-      // MUCH less aggressive desktop tracking
-      desktopWatcher = setInterval(() => {
-        trackDesktopChanges();
-      }, 10000); // Changed from 1500ms to 10000ms (10 seconds)
-
-    }
-
-    function switchToWindow(windowType) {
-      if (windows.has('chat') && windows.get('chat').isVisible()) {
-        hideChatWindow();
-        return;
-      }
-
-      if (!windowConfigs[windowType]) {
-        return;
-      }
-
-      if (isScreenBeingShared) {
-        return;
-      }
-
-      const targetWindow = windows.get(windowType);
-      if (targetWindow) {
-        showOnCurrentDesktop(targetWindow);
-
-        activeWindow = windowType;
-
-      }
-    }
-
-    function toggleWindowBinding() {
-      return setWindowBinding(!bindWindows);
-    }
-
-    function toggleVisibility() {
-      if (isScreenBeingShared) {
-        return isVisible;
-      }
-
-      if (isVisible) {
-        hideAllWindows();
-      } else {
-        showAllWindows();
-      }
-
-      return isVisible;
-    }
-
-    function handleScreenSharingStopped() {
-
-      if (wasVisibleBeforeSharing) {
-        moveWindowsToActiveScreen();
-        showAllWindows();
-      }
-    }
-
-    function handleDisplayChange() {
-      setTimeout(() => {
-        moveWindowsToActiveScreen();
-      }, 500);
-    }
-
-    function trackActiveScreen() {
-      if (isScreenBeingShared) return;
-
-      const cursorPoint = screen.getCursorScreenPoint();
-      const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
-
-      if (activeDisplay.id !== currentDisplay?.id) {
-        currentDisplay = activeDisplay;
-        moveWindowsToActiveScreen();
-
-      }
-    }
-
-    function handleRecordingStarted() {
-      isRecording = true;
-      showChatWindow();
-      // Notify all windows about recording state
-      broadcastToAllWindows('recording-started');
-    }
-
-    function enableScreenSharingMode() {
-      startScreenSharingMode();
-    }
-
-    function stopScreenSharingMode() {
-      if (isScreenBeingShared) {
-        isScreenBeingShared = false;
-        handleScreenSharingStopped();
-      }
-    }
-
-
-    function disableScreenSharingMode() {
-      stopScreenSharingMode();
-    }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
