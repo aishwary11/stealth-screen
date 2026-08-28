@@ -297,6 +297,8 @@ class ApplicationController {
         return false;
       }
       try {
+        const url = webContents.getURL();
+        if (!url) return true;
         const pagePath = path.resolve(fileURLToPath(webContents.getURL()));
         const appRoot = path.resolve(__dirname);
         const normalizeForComparison = (value: string) => process.platform === "win32"
