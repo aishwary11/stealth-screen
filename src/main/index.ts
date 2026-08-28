@@ -77,10 +77,10 @@ import sessionManager from './session-manager';
 import windowManager from "./window-manager";
 
 function createApplicationController() {
-  const isReady = false;
-  const starting = false;
-  const activeSkill = "capture";
-  const speechAvailable = false;
+  let isReady = false;
+  let starting = false;
+  let activeSkill = "capture";
+  let speechAvailable = false;
   let _utteranceBuffer = "";
   let _utteranceTimer: ReturnType<typeof setTimeout> | null = null;
   let _utteranceDispatchInFlight = false;
@@ -1094,130 +1094,125 @@ function createApplicationController() {
 
 
   sessionManager.getMemoryUsage();
-}
 
-function getWhisperInstaller() {
-  if (!_whisperInstaller) {
-    import { WhisperInstaller } from "../core/whisper-installer";
+  function getWhisperInstaller() {
+    if (!_whisperInstaller) {
+      import { WhisperInstaller } from "../core/whisper-installer";
 
-    _whisperInstaller = new WhisperInstaller({
-      cwd: process.cwd(),
-      dataDir: app.getPath("userData"),
-      platform: process.platform,
-    });
+      _whisperInstaller = new WhisperInstaller({
+        cwd: process.cwd(),
+        dataDir: app.getPath("userData"),
+        platform: process.platform,
+      });
+    }
+    return _whisperInstaller;
   }
-  return _whisperInstaller;
-}
 
-function getSettings() {
-  return settingsManager.getSettings(this, windowManager, speechService);
-}
+  function getSettings() {
+    return settingsManager.getSettings(null, windowManager, speechService);
+  }
 
-function saveSettings(settings) {
-  try {
-    if (settings.codingLanguage) {
-      codingLanguage = settings.codingLanguage;
-      windowManager.broadcastToAllWindows("coding-language-changed", {
-        language: settings.codingLanguage,
-      });
-    }
-    if (settings.activeSkill) {
-      activeSkill = settings.activeSkill;
-      windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, {
-        skill: settings.activeSkill,
-      });
-    }
-    if (settings.appIcon) {
-      appIcon = settings.appIcon;
-    }
-    if (settings.selectedIcon) {
-      appIcon = settings.selectedIcon;
-      updateAppIcon(settings.selectedIcon);
-    }
-    if (settings.windowGap !== undefined) {
-      const gap = Number(settings.windowGap);
-      if (Number.isFinite(gap)) windowManager.setWindowGap(gap);
-    }
-
-    // ── Persist provider / API-key fields back to .env ──
-    // The settings UI is now the source of truth for these values.
-    // Writing to .env ensures they survive app restarts and are picked
-    // up the next time the app boots.
-    const envUpdates = {};
-    if (settings.speechProvider === "azure" || settings.speechProvider === "whisper") {
-      envUpdates.SPEECH_PROVIDER = settings.speechProvider;
-    }
-    if (settings.azureKey !== undefined) {
-      envUpdates.AZURE_SPEECH_KEY = settings.azureKey;
-    }
-    if (settings.azureRegion !== undefined) {
-      envUpdates.AZURE_SPEECH_REGION = settings.azureRegion;
-    }
-    if (settings.whisperCommand !== undefined) {
-      envUpdates.WHISPER_COMMAND = settings.whisperCommand;
-    }
-    if (settings.whisperModel !== undefined) {
-      envUpdates.WHISPER_MODEL = settings.whisperModel;
-    }
-    if (settings.whisperLanguage !== undefined) {
-      envUpdates.WHISPER_LANGUAGE = settings.whisperLanguage;
-    }
-    if (["auto", "cpu", "cuda"].includes(settings.whisperDevice)) {
-      envUpdates.WHISPER_DEVICE = settings.whisperDevice;
-    }
-    if (["manual", "vad"].includes(settings.whisperCaptureMode)) {
-      envUpdates.WHISPER_CAPTURE_MODE = settings.whisperCaptureMode;
-    }
-    if (["chat", "overlay", "both"].includes(settings.whisperResponseTarget)) {
-      envUpdates.WHISPER_RESPONSE_TARGET = settings.whisperResponseTarget;
-    }
-    if (settings.whisperSegmentMs !== undefined) {
-      envUpdates.WHISPER_SEGMENT_MS = String(settings.whisperSegmentMs);
-    }
-    if (settings.geminiKey !== undefined) {
-      envUpdates.GEMINI_API_KEY = settings.geminiKey;
-    }
-    const prevWhisperCommand = process.env.WHISPER_COMMAND || '';
-
-    const persistedKeys = persistEnvUpdates(envUpdates);
-    if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
-      llmService.initializeClient();
-    }
-    const providerChanged = settings.speechProvider && speechService.provider !== settings.speechProvider;
-    const whisperCommandChanged = settings.whisperCommand !== undefined &&
-      prevWhisperCommand !== String(settings.whisperCommand || '');
-    if (providerChanged || whisperCommandChanged) {
-      try {
-        speechService.initializeClient();
-        speechAvailable = speechService.isAvailable
-          ? speechService.isAvailable()
-          : false;
-        BrowserWindow.getAllWindows().forEach((win) => {
-          if (!win.isDestroyed()) {
-            win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: speechAvailable });
-          }
+  function saveSettings(settings) {
+    try {
+      if (settings.codingLanguage) {
+        codingLanguage = settings.codingLanguage;
+        windowManager.broadcastToAllWindows("coding-language-changed", {
+          language: settings.codingLanguage,
         });
-      } catch { /* Error handling */ }
+      }
+      if (settings.activeSkill) {
+        activeSkill = settings.activeSkill;
+        windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, {
+          skill: settings.activeSkill,
+        });
+      }
+      if (settings.appIcon) {
+        appIcon = settings.appIcon;
+      }
+      if (settings.selectedIcon) {
+        appIcon = settings.selectedIcon;
+        updateAppIcon(settings.selectedIcon);
+      }
+      if (settings.windowGap !== undefined) {
+        const gap = Number(settings.windowGap);
+        if (Number.isFinite(gap)) windowManager.setWindowGap(gap);
+      }
+      const envUpdates = {};
+      if (settings.speechProvider === "azure" || settings.speechProvider === "whisper") {
+        envUpdates.SPEECH_PROVIDER = settings.speechProvider;
+      }
+      if (settings.azureKey !== undefined) {
+        envUpdates.AZURE_SPEECH_KEY = settings.azureKey;
+      }
+      if (settings.azureRegion !== undefined) {
+        envUpdates.AZURE_SPEECH_REGION = settings.azureRegion;
+      }
+      if (settings.whisperCommand !== undefined) {
+        envUpdates.WHISPER_COMMAND = settings.whisperCommand;
+      }
+      if (settings.whisperModel !== undefined) {
+        envUpdates.WHISPER_MODEL = settings.whisperModel;
+      }
+      if (settings.whisperLanguage !== undefined) {
+        envUpdates.WHISPER_LANGUAGE = settings.whisperLanguage;
+      }
+      if (["auto", "cpu", "cuda"].includes(settings.whisperDevice)) {
+        envUpdates.WHISPER_DEVICE = settings.whisperDevice;
+      }
+      if (["manual", "vad"].includes(settings.whisperCaptureMode)) {
+        envUpdates.WHISPER_CAPTURE_MODE = settings.whisperCaptureMode;
+      }
+      if (["chat", "overlay", "both"].includes(settings.whisperResponseTarget)) {
+        envUpdates.WHISPER_RESPONSE_TARGET = settings.whisperResponseTarget;
+      }
+      if (settings.whisperSegmentMs !== undefined) {
+        envUpdates.WHISPER_SEGMENT_MS = String(settings.whisperSegmentMs);
+      }
+      if (settings.geminiKey !== undefined) {
+        envUpdates.GEMINI_API_KEY = settings.geminiKey;
+      }
+      const prevWhisperCommand = process.env.WHISPER_COMMAND || '';
+
+      const persistedKeys = persistEnvUpdates(envUpdates);
+      if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
+        llmService.initializeClient();
+      }
+      const providerChanged = settings.speechProvider && speechService.provider !== settings.speechProvider;
+      const whisperCommandChanged = settings.whisperCommand !== undefined &&
+        prevWhisperCommand !== String(settings.whisperCommand || '');
+      if (providerChanged || whisperCommandChanged) {
+        try {
+          speechService.initializeClient();
+          speechAvailable = speechService.isAvailable
+            ? speechService.isAvailable()
+            : false;
+          BrowserWindow.getAllWindows().forEach((win) => {
+            if (!win.isDestroyed()) {
+              win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: speechAvailable });
+            }
+          });
+        } catch { /* Error handling */ }
+      }
+
+      return { success: true, persistedEnvKeys: persistedKeys };
+    } catch (error) {
+      return { success: false, error: error.message };
     }
-
-    return { success: true, persistedEnvKeys: persistedKeys };
-  } catch (error) {
-    return { success: false, error: error.message };
   }
-}
 
-function persistEnvUpdates(updates) {
-  return settingsManager.persistEnvUpdates(ENV_PATH, updates);
-}
+  function persistEnvUpdates(updates) {
+    return settingsManager.persistEnvUpdates(ENV_PATH, updates);
+  }
 
-function updateAppIcon(iconKey) {
-  return stealthManager.updateAppIcon(iconKey, app, windowManager, this);
-}
+  function updateAppIcon(iconKey) {
+    return stealthManager.updateAppIcon(iconKey, app, windowManager);
+  }
 
-function updateAppName(appName, iconKey) {
-  stealthManager.updateAppName(appName, iconKey, app, windowManager);
-}
+  function updateAppName(appName, iconKey) {
+    stealthManager.updateAppName(appName, iconKey, app, windowManager);
+  }
 
-return { setupStealth, setupEventHandlers, handleSecondInstance, onAppReady, setupNetworkConfiguration, setupPermissions, setupGlobalShortcuts, setupServiceEventHandlers, setupIPCHandlers, toggleSpeechRecognition, clearSessionMemory, handleUpArrow, handleDownArrow, handleLeftArrow, handleRightArrow, navigateSkill, triggerScreenshotOCR, triggerScreenshotOCRWithSkill, processWithLLM, handleTranscriptionFragment, dispatchCoalescedUtterance, processTranscriptionWithLLM, broadcastOCRSuccess, broadcastOCRError, broadcastLLMSuccess, broadcastLLMError, broadcastTranscriptionLLMResponse, sendToChatWindow, getVoiceResponseTarget, shouldShowVoiceOverlay, sendToVoiceResponseWindows, sendTranscriptionLLMResponseToVoiceTargets, onWindowAllClosed, onActivate, onWillQuit, getWhisperInstaller, getSettings, saveSettings, persistSettings, persistEnvUpdates, updateAppIcon, updateAppName };
+  return { setupStealth, setupEventHandlers, handleSecondInstance, onAppReady, setupNetworkConfiguration, setupPermissions, setupGlobalShortcuts, setupServiceEventHandlers, setupIPCHandlers, toggleSpeechRecognition, clearSessionMemory, handleUpArrow, handleDownArrow, handleLeftArrow, handleRightArrow, navigateSkill, triggerScreenshotOCR, triggerScreenshotOCRWithSkill, processWithLLM, handleTranscriptionFragment, dispatchCoalescedUtterance, processTranscriptionWithLLM, broadcastOCRSuccess, broadcastOCRError, broadcastLLMSuccess, broadcastLLMError, broadcastTranscriptionLLMResponse, sendToChatWindow, getVoiceResponseTarget, shouldShowVoiceOverlay, sendToVoiceResponseWindows, sendTranscriptionLLMResponseToVoiceTargets, onWindowAllClosed, onActivate, onWillQuit, getWhisperInstaller, getSettings, saveSettings, persistSettings, persistEnvUpdates, updateAppIcon, updateAppName };
+}
 
 export default createApplicationController;
