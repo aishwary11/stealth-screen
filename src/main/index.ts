@@ -75,7 +75,7 @@ import * as voiceRouter from "./voice-router";
 import { promptLoader } from "./prompt-loader";
 import sessionManager from './session-manager';
 import windowManager from "./window-manager";
-
+import createWhisperInstaller from "../core/whisper-installer";
 function createApplicationController() {
   let isReady = false;
   let starting = false;
@@ -311,9 +311,7 @@ function createApplicationController() {
 
   function getWhisperInstaller() {
     if (!_whisperInstaller) {
-      import { WhisperInstaller } from "../core/whisper-installer";
-
-      _whisperInstaller = new WhisperInstaller({
+            _whisperInstaller = createWhisperInstaller({
         cwd: process.cwd(),
         dataDir: app.getPath("userData"),
         platform: process.platform,

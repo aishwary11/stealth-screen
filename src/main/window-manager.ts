@@ -939,425 +939,425 @@ function createWindowManager() {
 
 
 
-  async function initializeWindows(options = {}) {
-    const { showMainWindow = true } = options;
-    if (isInitialized || isInitializing) {
-      return;
-    }
-
-    isInitializing = true;
-
-    try {
-      await createMainWindow({ autoShow: showMainWindow });
-      await createChatWindow();
-      await createLLMResponseWindow();
-      await createSettingsWindow();
-
-      setupWindowEventHandlers();
-      setupScreenTracking();
-
-      setupScreenCaptureAvailabilityWatcher();
-
-      // Keep main toolbar interactive (buttons, drag).
-      // Apply stealth (cursor:none + click-through) only to overlay windows.
-      applyStealthToOverlays();
-
-      // Optionally show the main window (deferred during onboarding)
-      if (showMainWindow) {
-        await showMainWindow();
+    async function initializeWindows(options = {}) {
+      const { showMainWindow = true } = options;
+      if (isInitialized || isInitializing) {
+        return;
       }
 
-      isInitialized = true;
-      isInitializing = false;
-    } catch (error) {
-      isInitializing = false;
-      throw error;
-    }
-  }
+      isInitializing = true;
 
-  async function showMainWindow() {
-    const mainWindow = windows.get('main');
-    if (!mainWindow) return;
-
-    // Immediate always-on-top enforcement for main window
-    if (process.platform === 'darwin') {
       try {
-        mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-      } catch {
-        mainWindow.setAlwaysOnTop(true, 'floating', 2);
-      }
+        await createMainWindow({ autoShow: showMainWindow });
+        await createChatWindow();
+        await createLLMResponseWindow();
+        await createSettingsWindow();
 
-    } else {
-      mainWindow.setAlwaysOnTop(true);
+        setupWindowEventHandlers();
+        setupScreenTracking();
+
+        setupScreenCaptureAvailabilityWatcher();
+
+        // Keep main toolbar interactive (buttons, drag).
+        // Apply stealth (cursor:none + click-through) only to overlay windows.
+        applyStealthToOverlays();
+
+        // Optionally show the main window (deferred during onboarding)
+        if (showMainWindow) {
+          await showMainWindow();
+        }
+
+        isInitialized = true;
+        isInitializing = false;
+      } catch (error) {
+        isInitializing = false;
+        throw error;
+      }
     }
 
-    // Wait for app to fully initialize and detect current desktop
-    await delay(100);
-    showOnCurrentDesktop(mainWindow);
+    async function showMainWindow() {
+      const mainWindow = windows.get('main');
+      if (!mainWindow) return;
 
-    // Additional enforcement after showing
-    await delay(200);
-    if (!mainWindow.isDestroyed()) {
+      // Immediate always-on-top enforcement for main window
       if (process.platform === 'darwin') {
         try {
           mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
         } catch {
           mainWindow.setAlwaysOnTop(true, 'floating', 2);
         }
+
       } else {
         mainWindow.setAlwaysOnTop(true);
       }
-    }
 
-    isVisible = true;
-    // Notify renderer to refresh speech availability
-    mainWindow.webContents.send('main-window-shown', {});
-  }
-
-  async function createMainWindow(options = {}) {
-    const { autoShow = true } = options;
-    if (windows.has('main')) {
-      return windows.get('main');
-    }
-    const window = await createWindow('main', false); // Don't show during creation
-    windows.set('main', window);
-
-    // Always-on-top must be set even when we're deferring the visual
-    // show — it persists into the future showOnCurrentDesktop call.
-    if (process.platform === 'darwin') {
-      try {
-        window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-      } catch {
-        window.setAlwaysOnTop(true, 'floating', 2);
-      }
-    } else {
-      window.setAlwaysOnTop(true);
-    }
-
-    // Only auto-show when explicitly allowed (e.g. not during first-run
-    // onboarding). The single entry point for showing the overlay is
-    // `showMainWindow()` — callers control timing via the flag below.
-    if (autoShow) {
       // Wait for app to fully initialize and detect current desktop
-      setTimeout(async () => {
-        showOnCurrentDesktop(window);
-        await delay(200);
-        if (!window.isDestroyed()) {
-          if (process.platform === 'darwin') {
-            try {
-              window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-            } catch {
-              window.setAlwaysOnTop(true, 'floating', 2);
-            }
-          } else {
-            window.setAlwaysOnTop(true);
-          }
-        }
-      }, 100);
-    }
+      await delay(100);
+      showOnCurrentDesktop(mainWindow);
 
-    return window;
-  }
-
-  async function createChatWindow() {
-    if (windows.has('chat')) {
-      return windows.get('chat');
-    }
-    const window = await createWindow('chat');
-    windows.set('chat', window);
-    window.hide();
-    return window;
-  }
-
-  async function createLLMResponseWindow() {
-    if (windows.has('llmResponse')) {
-      return windows.get('llmResponse');
-    }
-    const window = await createWindow('llmResponse');
-    windows.set('llmResponse', window);
-
-    window.hide();
-    return window;
-  }
-
-  async function createSettingsWindow() {
-    if (windows.has('settings')) {
-      return windows.get('settings');
-    }
-    const window = await createWindow('settings');
-    windows.set('settings', window);
-    window.hide();
-    return window;
-  }
-
-  async function createWindow(type, showOnCreate = false) {
-    const windowConfig = windowConfigs[type];
-    if (!windowConfig) {
-      throw new Error(`Unknown window type: ${type}`);
-    }
-    const baseOptions = {
-      width: windowConfig.width,
-      height: windowConfig.height,
-      webPreferences: {
-        ...config.get('window.webPreferences'),
-        nodeIntegration: false,
-        contextIsolation: true,
-        backgroundThrottling: false,
-        devTools: true, // Enable DevTools for debugging
-      },
-      show: false, // Never show during creation, use showOnCurrentDesktop instead
-      title: windowConfig.title,
-      skipTaskbar: true,
-      alwaysOnTop: true,
-      contentProtection: true,
-      visibleOnAllWorkspaces: true,
-      fullscreenable: false,
-      // Platform-specific always-on-top settings
-      ...(process.platform === 'darwin' && {
-        level: 'floating' // Start with floating level for macOS
-      })
-    };
-
-    // Type-specific window configurations
-    let browserWindowOptions;
-
-    if (type === 'settings') {
-      // Completely minimal settings window - no decorations at all
-      browserWindowOptions = {
-        ...baseOptions,
-        frame: false,
-        titleBarStyle: 'hidden',
-        transparent: true,
-        resizable: false,
-        minimizable: false,
-        maximizable: false,
-        closable: false,
-        hasShadow: false,
-        backgroundColor: COLOR_TRANSPARENT,
-        level: process.platform === 'darwin' ? 'floating' : undefined,
-        // Additional macOS flags for better always-on-top behavior
-        ...(process.platform === 'darwin' && {
-          type: 'panel',
-          acceptFirstMouse: true,
-          disableAutoHideCursor: true
-        })
-      };
-    } else if (type === 'onboarding') {
-      // First-run onboarding wizard — same frameless/panel style as
-      // settings, but closable (X button) and slightly larger.
-      browserWindowOptions = {
-        ...baseOptions,
-        frame: false,
-        titleBarStyle: 'hidden',
-        transparent: true,
-        resizable: false,
-        minimizable: false,
-        maximizable: false,
-        closable: true,
-        hasShadow: true,
-        backgroundColor: COLOR_TRANSPARENT,
-        level: process.platform === 'darwin' ? 'floating' : undefined,
-        ...(process.platform === 'darwin' && {
-          type: 'panel',
-          acceptFirstMouse: true,
-          disableAutoHideCursor: true
-        })
-      };
-    } else if (type === 'main') {
-      // Main window configuration - fit to content, completely frameless
-      browserWindowOptions = {
-        ...baseOptions,
-        frame: false,
-        titleBarStyle: 'hidden',
-        titleBarOverlay: false,
-        transparent: true,
-        backgroundColor: COLOR_TRANSPARENT,
-        // Allow resizing so users can adjust width; we will lock height in handlers
-        resizable: true,
-        // Keep the original max width as cap; allow small min width so it can collapse to one icon
-        minWidth: 60,
-        maxWidth: windowConfigs.main.width,
-        minimizable: false,
-        maximizable: false,
-        closable: false,
-        hasShadow: false,
-        useContentSize: windowConfig.useContentSize || false,
-        thickFrame: false,
-        focusable: true,
-        ...(process.platform === 'darwin' && {
-          titleBarStyle: 'hiddenInset',
-          trafficLightPosition: { x: -100, y: -100 },
-          acceptFirstMouse: true,
-          disableAutoHideCursor: true
-        }),
-        level: process.platform === 'darwin' ? 'floating' : undefined,
-      };
-    } else if (type === 'llmResponse') {
-      // LLM Response window - completely frameless, just content
-      browserWindowOptions = {
-        ...baseOptions,
-        frame: false,
-        titleBarStyle: 'hidden',
-        transparent: true,
-        backgroundColor: COLOR_TRANSPARENT,
-        resizable: true,
-        minimizable: false,
-        maximizable: false,
-        closable: false,
-        hasShadow: false,
-        thickFrame: false,
-        ...(process.platform === 'darwin' && {
-          titleBarStyle: 'hiddenInset',
-          trafficLightPosition: { x: -100, y: -100 },
-          acceptFirstMouse: true
-        }),
-        level: process.platform === 'darwin' ? 'floating' : undefined,
-      };
-    } else if (type === 'chat') {
-      // Chat window - frameless without window controls
-      browserWindowOptions = {
-        ...baseOptions,
-        minWidth: config.get('window.minWidth'),
-        minHeight: config.get('window.minHeight'),
-        maxWidth: config.get('window.maxWidth'),
-        maxHeight: config.get('window.maxHeight'),
-        frame: false,
-        titleBarStyle: 'hidden',
-        transparent: true,
-        resizable: true,
-        minimizable: false,
-        maximizable: false,
-        closable: false,
-        hasShadow: true,
-        ...(process.platform === 'darwin' && {
-          titleBarStyle: 'hiddenInset',
-          trafficLightPosition: { x: -100, y: -100 },
-          acceptFirstMouse: true
-        }),
-        level: process.platform === 'darwin' ? 'floating' : undefined,
-      };
-    } else {
-      // Other windows (skills)
-      browserWindowOptions = {
-        ...baseOptions,
-        minWidth: config.get('window.minWidth'),
-        minHeight: config.get('window.minHeight'),
-        maxWidth: config.get('window.maxWidth'),
-        maxHeight: config.get('window.maxHeight'),
-        frame: true,
-        titleBarStyle: 'default',
-        transparent: false,
-        resizable: true,
-        minimizable: false,
-        maximizable: true,
-        closable: true,
-        hasShadow: true,
-        level: process.platform === 'darwin' ? 'floating' : undefined,
-      };
-    }
-
-    // Windows-specific settings
-    if (process.platform === 'win32') {
-      browserWindowOptions = {
-        ...browserWindowOptions,
-        parent: null,
-        modal: false,
-        thickFrame: false,
-      };
-    }
-
-    browserWindowOptions.kiosk = false;
-    browserWindowOptions.simpleFullscreen = false;
-
-    const window = new BrowserWindow(browserWindowOptions);
-
-    // Mute all audio output from every window
-    window.webContents.setAudioMuted(true);
-
-    // External links (GitHub, the website, Google AI Studio, etc.) must open in
-    // the user's real browser, never inside the frameless overlay windows.
-    // Deny any in-app window.open and hand http(s) URLs to the OS browser, and
-    // block the current window from navigating away to an external site.
-    window.webContents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:\/\//i.test(url)) {
-        shell.openExternal(url);
-      }
-      return { action: 'deny' };
-    });
-    window.webContents.on('will-navigate', (event, url) => {
-      if (/^https?:\/\//i.test(url) && url !== window.webContents.getURL()) {
-        event.preventDefault();
-        shell.openExternal(url);
-      }
-    });
-
-    // Load the HTML file
-    await window.loadFile(windowConfig.file);
-
-    // Position the window
-    positionWindow(window, type);
-
-    // Apply simplified stealth measures
-    applyStealthMeasures(window, type);
-    if (type === 'main') {
-      window.setIgnoreMouseEvents(false);
-    } else if (_isOverlayType(type)) {
-      window.setIgnoreMouseEvents(true);
-      window.webContents.insertCSS(_cursorCssNone);
-    } else {
-      window.setIgnoreMouseEvents(false);
-    }
-
-    // Horizontal-only resize behavior for main overlay window
-    if (type === 'main') {
-      try {
-        if (typeof window.setMinimumSize === 'function') {
-          // Set a conservative minimum width; height will be adjusted via IPC as needed
-          window.setMinimumSize(60, windowConfig.height);
-        }
-
-        // Intercept user-initiated resizes to lock height and allow width changes only
-        window.on('will-resize', (event, newBounds) => {
+      // Additional enforcement after showing
+      await delay(200);
+      if (!mainWindow.isDestroyed()) {
+        if (process.platform === 'darwin') {
           try {
-            // Keep current content height; only apply the new width
-            const [, currentContentHeight] = window.getContentSize();
-            event.preventDefault();
-            // Enforce width within min/max bounds
-            const minW = 60;
-            const maxW = windowConfigs.main.width;
-            const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
-            window.setContentSize(desiredW, Math.max(1, currentContentHeight));
+            mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
           } catch {
-            // Fallback: lock window height using window size
-            try {
+            mainWindow.setAlwaysOnTop(true, 'floating', 2);
+          }
+        } else {
+          mainWindow.setAlwaysOnTop(true);
+        }
+      }
 
-              const [, currentWindowHeight] = window.getSize();
+      isVisible = true;
+      // Notify renderer to refresh speech availability
+      mainWindow.webContents.send('main-window-shown', {});
+    }
+
+    async function createMainWindow(options = {}) {
+      const { autoShow = true } = options;
+      if (windows.has('main')) {
+        return windows.get('main');
+      }
+      const window = await createWindow('main', false); // Don't show during creation
+      windows.set('main', window);
+
+      // Always-on-top must be set even when we're deferring the visual
+      // show — it persists into the future showOnCurrentDesktop call.
+      if (process.platform === 'darwin') {
+        try {
+          window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
+        } catch {
+          window.setAlwaysOnTop(true, 'floating', 2);
+        }
+      } else {
+        window.setAlwaysOnTop(true);
+      }
+
+      // Only auto-show when explicitly allowed (e.g. not during first-run
+      // onboarding). The single entry point for showing the overlay is
+      // `showMainWindow()` — callers control timing via the flag below.
+      if (autoShow) {
+        // Wait for app to fully initialize and detect current desktop
+        setTimeout(async () => {
+          showOnCurrentDesktop(window);
+          await delay(200);
+          if (!window.isDestroyed()) {
+            if (process.platform === 'darwin') {
+              try {
+                window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
+              } catch {
+                window.setAlwaysOnTop(true, 'floating', 2);
+              }
+            } else {
+              window.setAlwaysOnTop(true);
+            }
+          }
+        }, 100);
+      }
+
+      return window;
+    }
+
+    async function createChatWindow() {
+      if (windows.has('chat')) {
+        return windows.get('chat');
+      }
+      const window = await createWindow('chat');
+      windows.set('chat', window);
+      window.hide();
+      return window;
+    }
+
+    async function createLLMResponseWindow() {
+      if (windows.has('llmResponse')) {
+        return windows.get('llmResponse');
+      }
+      const window = await createWindow('llmResponse');
+      windows.set('llmResponse', window);
+
+      window.hide();
+      return window;
+    }
+
+    async function createSettingsWindow() {
+      if (windows.has('settings')) {
+        return windows.get('settings');
+      }
+      const window = await createWindow('settings');
+      windows.set('settings', window);
+      window.hide();
+      return window;
+    }
+
+    async function createWindow(type, showOnCreate = false) {
+      const windowConfig = windowConfigs[type];
+      if (!windowConfig) {
+        throw new Error(`Unknown window type: ${type}`);
+      }
+      const baseOptions = {
+        width: windowConfig.width,
+        height: windowConfig.height,
+        webPreferences: {
+          ...config.get('window.webPreferences'),
+          nodeIntegration: false,
+          contextIsolation: true,
+          backgroundThrottling: false,
+          devTools: true, // Enable DevTools for debugging
+        },
+        show: false, // Never show during creation, use showOnCurrentDesktop instead
+        title: windowConfig.title,
+        skipTaskbar: true,
+        alwaysOnTop: true,
+        contentProtection: true,
+        visibleOnAllWorkspaces: true,
+        fullscreenable: false,
+        // Platform-specific always-on-top settings
+        ...(process.platform === 'darwin' && {
+          level: 'floating' // Start with floating level for macOS
+        })
+      };
+
+      // Type-specific window configurations
+      let browserWindowOptions;
+
+      if (type === 'settings') {
+        // Completely minimal settings window - no decorations at all
+        browserWindowOptions = {
+          ...baseOptions,
+          frame: false,
+          titleBarStyle: 'hidden',
+          transparent: true,
+          resizable: false,
+          minimizable: false,
+          maximizable: false,
+          closable: false,
+          hasShadow: false,
+          backgroundColor: COLOR_TRANSPARENT,
+          level: process.platform === 'darwin' ? 'floating' : undefined,
+          // Additional macOS flags for better always-on-top behavior
+          ...(process.platform === 'darwin' && {
+            type: 'panel',
+            acceptFirstMouse: true,
+            disableAutoHideCursor: true
+          })
+        };
+      } else if (type === 'onboarding') {
+        // First-run onboarding wizard — same frameless/panel style as
+        // settings, but closable (X button) and slightly larger.
+        browserWindowOptions = {
+          ...baseOptions,
+          frame: false,
+          titleBarStyle: 'hidden',
+          transparent: true,
+          resizable: false,
+          minimizable: false,
+          maximizable: false,
+          closable: true,
+          hasShadow: true,
+          backgroundColor: COLOR_TRANSPARENT,
+          level: process.platform === 'darwin' ? 'floating' : undefined,
+          ...(process.platform === 'darwin' && {
+            type: 'panel',
+            acceptFirstMouse: true,
+            disableAutoHideCursor: true
+          })
+        };
+      } else if (type === 'main') {
+        // Main window configuration - fit to content, completely frameless
+        browserWindowOptions = {
+          ...baseOptions,
+          frame: false,
+          titleBarStyle: 'hidden',
+          titleBarOverlay: false,
+          transparent: true,
+          backgroundColor: COLOR_TRANSPARENT,
+          // Allow resizing so users can adjust width; we will lock height in handlers
+          resizable: true,
+          // Keep the original max width as cap; allow small min width so it can collapse to one icon
+          minWidth: 60,
+          maxWidth: windowConfigs.main.width,
+          minimizable: false,
+          maximizable: false,
+          closable: false,
+          hasShadow: false,
+          useContentSize: windowConfig.useContentSize || false,
+          thickFrame: false,
+          focusable: true,
+          ...(process.platform === 'darwin' && {
+            titleBarStyle: 'hiddenInset',
+            trafficLightPosition: { x: -100, y: -100 },
+            acceptFirstMouse: true,
+            disableAutoHideCursor: true
+          }),
+          level: process.platform === 'darwin' ? 'floating' : undefined,
+        };
+      } else if (type === 'llmResponse') {
+        // LLM Response window - completely frameless, just content
+        browserWindowOptions = {
+          ...baseOptions,
+          frame: false,
+          titleBarStyle: 'hidden',
+          transparent: true,
+          backgroundColor: COLOR_TRANSPARENT,
+          resizable: true,
+          minimizable: false,
+          maximizable: false,
+          closable: false,
+          hasShadow: false,
+          thickFrame: false,
+          ...(process.platform === 'darwin' && {
+            titleBarStyle: 'hiddenInset',
+            trafficLightPosition: { x: -100, y: -100 },
+            acceptFirstMouse: true
+          }),
+          level: process.platform === 'darwin' ? 'floating' : undefined,
+        };
+      } else if (type === 'chat') {
+        // Chat window - frameless without window controls
+        browserWindowOptions = {
+          ...baseOptions,
+          minWidth: config.get('window.minWidth'),
+          minHeight: config.get('window.minHeight'),
+          maxWidth: config.get('window.maxWidth'),
+          maxHeight: config.get('window.maxHeight'),
+          frame: false,
+          titleBarStyle: 'hidden',
+          transparent: true,
+          resizable: true,
+          minimizable: false,
+          maximizable: false,
+          closable: false,
+          hasShadow: true,
+          ...(process.platform === 'darwin' && {
+            titleBarStyle: 'hiddenInset',
+            trafficLightPosition: { x: -100, y: -100 },
+            acceptFirstMouse: true
+          }),
+          level: process.platform === 'darwin' ? 'floating' : undefined,
+        };
+      } else {
+        // Other windows (skills)
+        browserWindowOptions = {
+          ...baseOptions,
+          minWidth: config.get('window.minWidth'),
+          minHeight: config.get('window.minHeight'),
+          maxWidth: config.get('window.maxWidth'),
+          maxHeight: config.get('window.maxHeight'),
+          frame: true,
+          titleBarStyle: 'default',
+          transparent: false,
+          resizable: true,
+          minimizable: false,
+          maximizable: true,
+          closable: true,
+          hasShadow: true,
+          level: process.platform === 'darwin' ? 'floating' : undefined,
+        };
+      }
+
+      // Windows-specific settings
+      if (process.platform === 'win32') {
+        browserWindowOptions = {
+          ...browserWindowOptions,
+          parent: null,
+          modal: false,
+          thickFrame: false,
+        };
+      }
+
+      browserWindowOptions.kiosk = false;
+      browserWindowOptions.simpleFullscreen = false;
+
+      const window = new BrowserWindow(browserWindowOptions);
+
+      // Mute all audio output from every window
+      window.webContents.setAudioMuted(true);
+
+      // External links (GitHub, the website, Google AI Studio, etc.) must open in
+      // the user's real browser, never inside the frameless overlay windows.
+      // Deny any in-app window.open and hand http(s) URLs to the OS browser, and
+      // block the current window from navigating away to an external site.
+      window.webContents.setWindowOpenHandler(({ url }) => {
+        if (/^https?:\/\//i.test(url)) {
+          shell.openExternal(url);
+        }
+        return { action: 'deny' };
+      });
+      window.webContents.on('will-navigate', (event, url) => {
+        if (/^https?:\/\//i.test(url) && url !== window.webContents.getURL()) {
+          event.preventDefault();
+          shell.openExternal(url);
+        }
+      });
+
+      // Load the HTML file
+      await window.loadFile(windowConfig.file);
+
+      // Position the window
+      positionWindow(window, type);
+
+      // Apply simplified stealth measures
+      applyStealthMeasures(window, type);
+      if (type === 'main') {
+        window.setIgnoreMouseEvents(false);
+      } else if (_isOverlayType(type)) {
+        window.setIgnoreMouseEvents(true);
+        window.webContents.insertCSS(_cursorCssNone);
+      } else {
+        window.setIgnoreMouseEvents(false);
+      }
+
+      // Horizontal-only resize behavior for main overlay window
+      if (type === 'main') {
+        try {
+          if (typeof window.setMinimumSize === 'function') {
+            // Set a conservative minimum width; height will be adjusted via IPC as needed
+            window.setMinimumSize(60, windowConfig.height);
+          }
+
+          // Intercept user-initiated resizes to lock height and allow width changes only
+          window.on('will-resize', (event, newBounds) => {
+            try {
+              // Keep current content height; only apply the new width
+              const [, currentContentHeight] = window.getContentSize();
               event.preventDefault();
+              // Enforce width within min/max bounds
               const minW = 60;
               const maxW = windowConfigs.main.width;
               const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
-              window.setSize(desiredW, Math.max(1, currentWindowHeight));
-            } catch { /* noop */ }
-          }
-        });
+              window.setContentSize(desiredW, Math.max(1, currentContentHeight));
+            } catch {
+              // Fallback: lock window height using window size
+              try {
 
-        // When resized (by user or programmatically), keep bound windows aligned at top
-        window.on('resize', () => {
-          if (bindWindows) {
-            positionBoundWindows();
-          }
-        });
-      } catch { /* ignore */ }
+                const [, currentWindowHeight] = window.getSize();
+                event.preventDefault();
+                const minW = 60;
+                const maxW = windowConfigs.main.width;
+                const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
+                window.setSize(desiredW, Math.max(1, currentWindowHeight));
+              } catch { /* noop */ }
+            }
+          });
+
+          // When resized (by user or programmatically), keep bound windows aligned at top
+          window.on('resize', () => {
+            if (bindWindows) {
+              positionBoundWindows();
+            }
+          });
+        } catch { /* ignore */ }
+      }
+
+      // Show window on current desktop if requested
+      if (showOnCreate) {
+        showOnCurrentDesktop(window);
+      }
+
+
+      return window;
     }
-
-    // Show window on current desktop if requested
-    if (showOnCreate) {
-      showOnCurrentDesktop(window);
-    }
-
-
-    return window;
-  }
 
 
 
@@ -1495,7 +1495,7 @@ function createWindowManager() {
     async function testAlwaysOnTopForAllWindows() {
       const results = {};
 
-      windows.forEach((window: BrowserWindow, type: string) => {
+      for (const [type, window] of windows) {
         if (!window.isDestroyed()) {
           try {
             const isAlwaysOnTop = window.isAlwaysOnTop();
@@ -1507,7 +1507,6 @@ function createWindowManager() {
               await delay(50);
               if (!window.isDestroyed()) window.setAlwaysOnTop(true, 'floating', 2);
             } else {
-              // For other platforms
               window.setAlwaysOnTop(true);
               await delay(50);
               if (!window.isDestroyed()) window.setAlwaysOnTop(true);
@@ -1519,7 +1518,6 @@ function createWindowManager() {
               isVisible: window.isVisible(),
               isDestroyed: window.isDestroyed()
             };
-
           } catch (error) {
             results[type] = {
               success: false,
@@ -1533,7 +1531,7 @@ function createWindowManager() {
             error: 'Window is destroyed'
           };
         }
-      });
+      }
 
 
       return results;
