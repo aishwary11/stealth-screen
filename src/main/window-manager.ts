@@ -8,6 +8,7 @@ import { BrowserWindow, desktopCapturer, screen, shell } from "electron";
 import * as config from '../core/config';
 
 class WindowManager {
+  private delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
   windows: Map<string, any> = new Map();
   activeWindow: string = "main";
   isInteractive: boolean = true;
@@ -183,11 +184,11 @@ class WindowManager {
     }
 
     // Wait for app to fully initialize and detect current desktop
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await this.delay(100);
     this.showOnCurrentDesktop(mainWindow);
 
     // Additional enforcement after showing
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await this.delay(200);
     if (!mainWindow.isDestroyed()) {
       if (process.platform === 'darwin') {
         try {
@@ -692,23 +693,20 @@ class WindowManager {
     };
 
     // Event-based enforcement
-    window.on('blur', () => {
-      setTimeout(enforceAlwaysOnTop, 50);
-      setTimeout(enforceAlwaysOnTop, 200);
-      setTimeout(enforceAlwaysOnTop, 500);
+    window.on('blur', async () => {
+      for (const ms of [50, 200, 500]) { await this.delay(ms); enforceAlwaysOnTop(); }
     });
 
-    window.on('show', () => {
-      setTimeout(enforceAlwaysOnTop, 50);
-      setTimeout(enforceAlwaysOnTop, 200);
+    window.on('show', async () => {
+      for (const ms of [50, 200]) { await this.delay(ms); enforceAlwaysOnTop(); }
     });
 
-    window.on('focus', () => {
-      setTimeout(enforceAlwaysOnTop, 50);
+    window.on('focus', async () => {
+      await this.delay(50); enforceAlwaysOnTop();
     });
 
-    window.on('restore', () => {
-      setTimeout(enforceAlwaysOnTop, 50);
+    window.on('restore', async () => {
+      await this.delay(50); enforceAlwaysOnTop();
     });
 
     // Periodic enforcement every 3 seconds (more frequent)

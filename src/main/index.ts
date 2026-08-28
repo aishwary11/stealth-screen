@@ -86,6 +86,7 @@ import sessionManager from './session-manager';
 import windowManager from "./window-manager";
 
 class ApplicationController {
+  private delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
   isReady = false;
   starting = false;
   activeSkill: string = "capture";
@@ -221,7 +222,7 @@ class ApplicationController {
       this.setupNetworkConfiguration();
 
       // Small delay to ensure desktop/space detection is accurate
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await this.delay(200);
 
       // First-run onboarding: ensure .env exists and read status once
       // so we can decide whether to defer showing the main overlay.

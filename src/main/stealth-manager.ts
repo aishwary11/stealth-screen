@@ -105,8 +105,7 @@ export function updateAppIcon(
         const retryDockIcon = (): void => {
           try { app.dock?.setIcon(fullIconPath); } catch { /* dock may not be available */ }
         };
-        setTimeout(retryDockIcon, 100);
-        setTimeout(retryDockIcon, 500);
+        for (const ms of [100, 500]) setTimeout(retryDockIcon, ms);
       }
     } else {
       windowManager.windows.forEach((window) => {
