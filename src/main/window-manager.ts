@@ -394,9 +394,7 @@ function createWindowManager() {
       window.setIgnoreMouseEvents(false);
     } else if (_isOverlayType(type)) {
       window.setIgnoreMouseEvents(true);
-      try {
-        window.webContents.insertCSS(_cursorCssNone);
-      } catch { /* Error: */ }
+      window.webContents.insertCSS(_cursorCssNone);
     } else {
       window.setIgnoreMouseEvents(false);
     }
@@ -480,15 +478,14 @@ function createWindowManager() {
           window.setAlwaysOnTop(true);
         }
 
-        setTimeout(() => {
+        setTimeout(async () => {
           if (!window.isDestroyed()) {
             try {
               window.setAlwaysOnTop(false);
-              setTimeout(() => {
-                if (!window.isDestroyed()) {
-                  window.setAlwaysOnTop(true, 'floating', 1);
-                }
-              }, 50);
+              await new Promise(r => setTimeout(r, 50));
+              if (!window.isDestroyed()) {
+                window.setAlwaysOnTop(true, 'floating', 1);
+              }
             } catch { /* Error */ }
           }
         }, 200);
@@ -498,26 +495,13 @@ function createWindowManager() {
       }
     } else if (process.platform === 'win32') {
       window.setAlwaysOnTop(true);
+      // Re-enforce after a delay to survive OS re-ordering
       setTimeout(() => {
-        if (!window.isDestroyed()) {
-          window.setAlwaysOnTop(true);
-        }
-      }, 100);
-
-      setTimeout(() => {
-        if (!window.isDestroyed()) {
-          window.setAlwaysOnTop(true);
-        }
+        if (!window.isDestroyed()) window.setAlwaysOnTop(true);
       }, 500);
 
     } else {
       window.setAlwaysOnTop(true);
-
-      setTimeout(() => {
-        if (!window.isDestroyed()) {
-          window.setAlwaysOnTop(true);
-        }
-      }, 100);
     }
 
     // Ensure window appears on all workspaces/desktops initially
@@ -534,26 +518,16 @@ function createWindowManager() {
     _cursorCssNone = CURSOR_CSS_NONE;
     _cursorCssDefault = CURSOR_CSS_DEFAULT;
     const initialCursorCss = isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
-    try {
-      window.webContents.insertCSS(initialCursorCss);
-    } catch { /* webContents may not be ready yet */ }
-
-    // Re-inject after page load to guarantee the override sticks
+    window.webContents.insertCSS(initialCursorCss);
     window.webContents.on('dom-ready', () => {
       if (!window.isDestroyed()) {
-        try {
-          window.webContents.insertCSS(isInteractive ? _cursorCssDefault : _cursorCssNone);
-        } catch { /* Error: */ }
+        window.webContents.insertCSS(isInteractive ? _cursorCssDefault : _cursorCssNone);
       }
     });
-
-    // Make window undetectable by screen capture (if supported)
-    try {
-      window.setContentProtection(true);
-      if (process.platform === 'linux' && !_warnedNoContentProtection) {
-        _warnedNoContentProtection = true;
-      }
-    } catch { /* Error setting content protection */ }
+    window.setContentProtection(true);
+    if (process.platform === 'linux' && !_warnedNoContentProtection) {
+      _warnedNoContentProtection = true;
+    }
 
     // More aggressive event listeners to maintain always-on-top behavior
     const enforceAlwaysOnTop = () => {
@@ -606,7 +580,7 @@ function createWindowManager() {
   }
 
   function positionWindow(window, type) {
-    const display = currentDisplay || screen.getPrimaryDisplay();
+    const display = currentDisplay ?? screen.getPrimaryDisplay();
     const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
 
     if (bindWindows && (type === 'main' || type === 'llmResponse')) {
@@ -637,7 +611,7 @@ function createWindowManager() {
 
     if (!mainWindow || !llmWindow) return;
 
-    const display = currentDisplay || screen.getPrimaryDisplay();
+    const display = currentDisplay ?? screen.getPrimaryDisplay();
     const { x: displayX, y: displayY, width: screenWidth } = display.workArea;
 
     const [mainWidth, mainHeight] = mainWindow.getSize();
@@ -680,7 +654,7 @@ function createWindowManager() {
 
     if (!mainWindow || !llmWindow) return;
 
-    const display = currentDisplay || screen.getPrimaryDisplay();
+    const display = currentDisplay ?? screen.getPrimaryDisplay();
     const { x: displayX, y: displayY, width: screenWidth, height: screenHeight } = display.workArea;
 
     // Get current positions and sizes
@@ -1236,7 +1210,7 @@ function createWindowManager() {
   }
 
   function calculateOptimalWindowSize(contentMetrics) {
-    const display = currentDisplay || screen.getPrimaryDisplay();
+    const display = currentDisplay ?? screen.getPrimaryDisplay();
     const { width: screenWidth, height: screenHeight } = display.workArea || display.workAreaSize;
 
     // Fixed width - never shrink or grow based on content
@@ -1255,7 +1229,7 @@ function createWindowManager() {
   }
 
   function centerWindow(window) {
-    const display = currentDisplay || screen.getPrimaryDisplay();
+    const display = currentDisplay ?? screen.getPrimaryDisplay();
     const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
     const [windowWidth] = window.getSize();
 
@@ -1384,7 +1358,7 @@ function createWindowManager() {
     const cursorPoint = screen.getCursorScreenPoint();
     const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
 
-    if (!currentDisplay || activeDisplay.id !== currentDisplay.id) {
+    if (activeDisplay.id !== currentDisplay?.id) {
       currentDisplay = activeDisplay;
       moveWindowsToActiveScreen();
 
@@ -1437,9 +1411,6 @@ function createWindowManager() {
             newY = displayY + topMargin + 100; // Slightly lower to avoid overlap
             break;
           case 'llmResponse':
-            newX = displayX + (displayWidth - windowWidth) / 2;
-            newY = displayY + topMargin;
-            break;
           case 'settings':
             newX = displayX + (displayWidth - windowWidth) / 2;
             newY = displayY + topMargin;
