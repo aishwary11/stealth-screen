@@ -1247,3 +1247,13 @@ function createApplicationController() {
 }
 
 export default createApplicationController;
+
+// Bootstrap: create controller and start the app
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  const controller = createApplicationController();
+  app.on('second-instance', () => controller.handleSecondInstance());
+}
