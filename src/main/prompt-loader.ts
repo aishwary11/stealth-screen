@@ -163,342 +163,135 @@ const getProgrammingLanguageMeta = (programmingLanguage = ''): LanguageMetaResul
   return { key: normalized, label: fallbackLabel, fenceTag: normalized || 'text' };
 };
 
-class PromptLoader {
-  private prompts: Map<string, string>;
-  private promptsLoaded: boolean;
-  private skillPromptSent: Set<string>;
-  private skillsRequiringProgrammingLanguage: string[];
+// Module-level state
+let prompts: Map<string, string> = new Map();
+let promptsLoaded = false;
+let skillPromptSent: Set<string> = new Set();
+const skillsRequiringProgrammingLanguage: string[] = ['dsa', 'programming', 'capture'];
 
-  constructor() {
-    this.prompts = new Map();
-    this.promptsLoaded = false;
-    this.skillPromptSent = new Set();
-    this.skillsRequiringProgrammingLanguage = ['dsa', 'programming', 'capture'];
-  }
+// ── Functions ──
 
-  loadPrompts(): void {
-    if (this.promptsLoaded) {
-      return;
-    }
-
-    const promptsDir = path.join(__dirname, '../../prompts');
-
-    try {
-      const files = fs.readdirSync(promptsDir);
-
-      for (const file of files) {
-        if (file.endsWith('.md')) {
-          const skillName = path.basename(file, '.md');
-          if (skillName !== 'dsa' && skillName !== 'programming' && skillName !== 'capture') continue;
-          const filePath = path.join(promptsDir, file);
-          const promptContent = fs.readFileSync(filePath, 'utf8');
-
-          this.prompts.set(skillName, promptContent);
-        }
-      }
-
-      this.promptsLoaded = true;
-
-    } catch (error) {
-      console.error('Error loading skill prompts:', error);
-      throw new Error(`Failed to load skill prompts: ${(error as Error).message}`);
-    }
-  }
-
-  getSkillPrompt(skillName: string, programmingLanguage: string | null = null): string | null {
-    if (!this.promptsLoaded) {
-      this.loadPrompts();
-    }
-
-    const normalizedSkillName = this.normalizeSkillName(skillName);
-    let promptContent = this.prompts.get(normalizedSkillName) || null;
-
-    if (!promptContent) {
-      return null;
-    }
-
-    if (programmingLanguage && this.skillsRequiringProgrammingLanguage.includes(normalizedSkillName)) {
-      promptContent = this.injectProgrammingLanguage(promptContent, programmingLanguage, normalizedSkillName);
-    }
-
-    return promptContent;
-  }
-
-  injectProgrammingLanguage(promptContent: string, programmingLanguage: string, skillName: string): string {
-    const normalizedLanguage = normalizeProgrammingLanguage(programmingLanguage);
-    const languageMeta = getProgrammingLanguageMeta(normalizedLanguage || programmingLanguage);
-    const languageTitle = languageMeta.label;
-    const fenceTag = languageMeta.fenceTag;
-
-    let languageInjection = '';
-
-    if (skillName === 'dsa') {
-      if (normalizedLanguage === 'go' || normalizedLanguage === 'golang') {
-        // Go needs explicit reinforcement — models drift to Python idioms without it
-        languageInjection = `
-
-Language: Go. All code uses \`\`\`go\`\`\` fences.
-Go-specific rules (MANDATORY):
-- Output ONLY the function body. No package declaration. No func main.
-- Add imports only if strictly required (e.g. "fmt"); omit otherwise.
-- Use []byte instead of []rune for string byte manipulation.
-- Do NOT use built-in helpers like sort.Slice, strings.Split, etc. Write loops manually.
-- Use := for short variable declarations. Use var only when needed.`;
-      } else {
-        // Minimal language injection — skill prompt handles behavior rules
-        languageInjection = `
-
-Language: ${languageTitle}. All code uses \`\`\`${fenceTag}\`\`\` fences.`;
-      }
-    } else {
-      languageInjection = `
-
-Language: ${languageTitle}. Use \`\`\`${fenceTag}\`\`\` code fences.`;
-    }
-
-    return promptContent + languageInjection;
-  }
-
-  isFirstTimeInteraction(storedMemory: StoredMemoryEvent[]): boolean {
-    return !storedMemory || storedMemory.length === 0;
-  }
-
-  shouldSendAsModelMemory(skillName: string, storedMemory: StoredMemoryEvent[]): boolean {
-    const normalizedSkillName = this.normalizeSkillName(skillName);
-
-    if (this.isFirstTimeInteraction(storedMemory)) {
-      return true;
-    }
-
-    const hasSkillInMemory = storedMemory.some(event =>
-      event.skillUsed === normalizedSkillName && event.promptSentAsMemory === true
-    );
-
-    if (!hasSkillInMemory) {
-      return true;
-    }
-
-    return false;
-  }
-
-  prepareGeminiRequest(
-    skillName: string,
-    userMessage: string,
-    storedMemory: StoredMemoryEvent[],
-    programmingLanguage: string | null = null
-  ): GeminiRequestConfig {
-    const normalizedSkillName = this.normalizeSkillName(skillName);
-    const skillPrompt = this.getSkillPrompt(normalizedSkillName, programmingLanguage);
-
-    const requestConfig: GeminiRequestConfig = {
-      model: 'gemini-pro',
-      contents: [],
-      systemInstruction: null,
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 2048,
-      }
-    };
-
-    if (this.shouldSendAsModelMemory(skillName, storedMemory)) {
-      if (skillPrompt) {
-        requestConfig.systemInstruction = {
-          parts: [{ text: skillPrompt }]
-        };
-
-        requestConfig.contents.push({
-          role: 'user',
-          parts: [{ text: userMessage }]
-        });
-
-        this.skillPromptSent.add(normalizedSkillName);
-
-        return {
-          ...requestConfig,
-          isUsingModelMemory: true,
-          skillUsed: normalizedSkillName,
-          programmingLanguage
-        };
-      } else {
-        console.warn(`No system prompt found for skill: ${normalizedSkillName}`);
+export function loadPrompts(): void {
+  if (promptsLoaded) return;
+  const promptsDir = path.join(__dirname, '../../prompts');
+  try {
+    const files = fs.readdirSync(promptsDir);
+    for (const file of files) {
+      if (file.endsWith('.md')) {
+        const skillName = path.basename(file, '.md');
+        if (skillName !== 'dsa' && skillName !== 'programming' && skillName !== 'capture') continue;
+        const filePath = path.join(promptsDir, file);
+        const promptContent = fs.readFileSync(filePath, 'utf8');
+        prompts.set(skillName, promptContent);
       }
     }
-
-    requestConfig.contents.push({
-      role: 'user',
-      parts: [{ text: userMessage }]
-    });
-
-    return {
-      ...requestConfig,
-      isUsingModelMemory: false,
-      skillUsed: normalizedSkillName,
-      programmingLanguage
-    };
-  }
-
-  getRequestComponents(
-    skillName: string,
-    userMessage: string,
-    storedMemory: StoredMemoryEvent[],
-    programmingLanguage: string | null = null
-  ): RequestComponents {
-    const normalizedSkillName = this.normalizeSkillName(skillName);
-    const shouldUseModelMemory = this.shouldSendAsModelMemory(skillName, storedMemory);
-    const skillPrompt = this.getSkillPrompt(normalizedSkillName, programmingLanguage);
-
-    return {
-      skillName: normalizedSkillName,
-      userMessage,
-      skillPrompt,
-      shouldUseModelMemory,
-      isFirstTime: this.isFirstTimeInteraction(storedMemory),
-      modelMemory: shouldUseModelMemory && skillPrompt ? skillPrompt : null,
-      messageContent: userMessage,
-      programmingLanguage,
-      requiresProgrammingLanguage: this.skillsRequiringProgrammingLanguage.includes(normalizedSkillName)
-    };
-  }
-
-  updateStoredMemory(
-    storedMemory: StoredMemoryEvent[],
-    skillName: string,
-    wasModelMemoryUsed: boolean,
-    userMessage: string,
-    aiResponse: string,
-    programmingLanguage: string | null = null
-  ): MemoryEntry[] {
-    const normalizedSkillName = this.normalizeSkillName(skillName);
-    const updatedMemory = [...(storedMemory || [])] as unknown as MemoryEntry[];
-
-    const memoryEntry: MemoryEntry = {
-      timestamp: new Date().toISOString(),
-      skillUsed: normalizedSkillName,
-      promptSentAsMemory: wasModelMemoryUsed,
-      userMessage,
-      aiResponse: aiResponse ? aiResponse.substring(0, 200) + '...' : null,
-      action: wasModelMemoryUsed ? 'MODEL_MEMORY_SENT' : 'REGULAR_MESSAGE',
-      programmingLanguage: programmingLanguage || null
-    };
-
-    updatedMemory.push(memoryEntry);
-
-    return updatedMemory;
-  }
-
-  async processUserRequest(
-    skillName: string,
-    userMessage: string,
-    storedMemory: StoredMemoryEvent[],
-    programmingLanguage: string | null = null
-  ): Promise<ProcessResult> {
-    try {
-      const components = this.getRequestComponents(skillName, userMessage, storedMemory, programmingLanguage);
-      const geminiRequest = this.prepareGeminiRequest(skillName, userMessage, storedMemory, programmingLanguage);
-
-      return {
-        requestReady: true,
-        geminiRequest,
-        components,
-        needsMemoryUpdate: true,
-        programmingLanguage
-      };
-
-    } catch (error) {
-      console.error('Error processing user request:', error);
-      return {
-        requestReady: false,
-        error: (error as Error).message,
-        programmingLanguage
-      };
-    }
-  }
-
-  requiresProgrammingLanguage(skillName: string): boolean {
-    const normalizedSkillName = this.normalizeSkillName(skillName);
-    return this.skillsRequiringProgrammingLanguage.includes(normalizedSkillName);
-  }
-
-  getSkillsRequiringProgrammingLanguage(): string[] {
-    return [...this.skillsRequiringProgrammingLanguage];
-  }
-
-  normalizeSkillName(skillName: string): string {
-    if (!skillName) return 'general';
-
-    const normalized = skillName.toLowerCase().trim();
-
-    const skillMap: Record<string, string> = {
-      'dsa': 'dsa',
-      'data-structures': 'dsa',
-      'algorithms': 'dsa',
-      'data-structures-algorithms': 'dsa',
-      'capture': 'capture',
-      [SKILL_BEHAVIORAL]: SKILL_BEHAVIORAL,
-      'behavioral-interview': 'behavioral',
-      'behavior': 'behavioral',
-      [SKILL_SALES]: SKILL_SALES,
-      'selling': 'sales',
-      'business-development': 'sales',
-      [SKILL_PRESENTATION]: SKILL_PRESENTATION,
-      'presentations': 'presentation',
-      'public-speaking': 'presentation',
-      [SKILL_DATA_SCIENCE]: SKILL_DATA_SCIENCE,
-      'datascience': 'data-science',
-      'machine-learning': 'data-science',
-      'ml': 'data-science',
-      [SKILL_PROGRAMMING]: SKILL_PROGRAMMING,
-      'coding': 'programming',
-      'software-development': 'programming',
-      'development': 'programming',
-      [SKILL_DEVOPS]: SKILL_DEVOPS,
-      'dev-ops': 'devops',
-      'infrastructure': 'devops',
-      [SKILL_SYSTEM_DESIGN]: SKILL_SYSTEM_DESIGN,
-      'systems-design': 'system-design',
-      'architecture': 'system-design',
-      'distributed-systems': 'system-design',
-      'negotiation': 'negotiation',
-      'negotiating': 'negotiation',
-      'conflict-resolution': 'negotiation'
-    };
-
-    return skillMap[normalized] || normalized;
-  }
-
-  getAvailableSkills(): string[] {
-    if (!this.promptsLoaded) {
-      this.loadPrompts();
-    }
-    return ['dsa', 'programming', 'capture'];
-  }
-
-  resetSession(): void {
-    this.skillPromptSent.clear();
-  }
-
-  getSessionStats(): SessionStats {
-    if (!this.promptsLoaded) {
-      this.loadPrompts();
-    }
-
-    return {
-      totalPrompts: this.prompts.size,
-      skillsUsedInSession: this.skillPromptSent.size,
-      availableSkills: this.getAvailableSkills(),
-      skillsUsed: Array.from(this.skillPromptSent),
-      skillsRequiringProgrammingLanguage: this.skillsRequiringProgrammingLanguage
-    };
+    promptsLoaded = true;
+  } catch (error) {
+    console.error('Error loading skill prompts:', error);
+    throw new Error();
   }
 }
 
-// Export singleton instance
-const promptLoader = new PromptLoader();
+export function getSkillPrompt(skillName: string, programmingLanguage: string | null = null): string | null {
+  if (!promptsLoaded) loadPrompts();
+  const normalizedSkillName = normalizeSkillName(skillName);
+  let promptContent = prompts.get(normalizedSkillName) || null;
+  if (!promptContent) return null;
+  if (programmingLanguage && skillsRequiringProgrammingLanguage.includes(normalizedSkillName)) {
+    promptContent = injectProgrammingLanguage(promptContent, programmingLanguage, normalizedSkillName);
+  }
+  return promptContent;
+}
 
-export {
-  PromptLoader,
-  promptLoader,
-  PROGRAMMING_LANGUAGE_META,
-  normalizeProgrammingLanguage,
-  getProgrammingLanguageMeta
+export function isFirstTimeInteraction(storedMemory: StoredMemoryEvent[]): boolean {
+  return !storedMemory || storedMemory.length === 0;
+}
+
+export function shouldSendAsModelMemory(skillName: string, storedMemory: StoredMemoryEvent[]): boolean {
+  const normalizedSkillName = normalizeSkillName(skillName);
+  if (isFirstTimeInteraction(storedMemory)) return true;
+  const hasSkillInMemory = storedMemory.some(event => event.skillUsed === normalizedSkillName && event.promptSentAsMemory === true);
+  return !hasSkillInMemory;
+}
+
+export function getAvailableSkills(): string[] {
+  if (!promptsLoaded) loadPrompts();
+  return ['dsa', 'programming', 'capture'];
+}
+
+export function requiresProgrammingLanguage(skillName: string): boolean {
+  return skillsRequiringProgrammingLanguage.includes(normalizeSkillName(skillName));
+}
+
+export function getSkillsRequiringProgrammingLanguage(): string[] {
+  return [...skillsRequiringProgrammingLanguage];
+}
+
+export function normalizeSkillName(skillName: string): string {
+  if (!skillName) return 'general';
+  const normalized = skillName.toLowerCase().trim();
+  const skillMap: Record<string, string> = {
+    'dsa': 'dsa', 'data-structures': 'dsa', 'algorithms': 'dsa',
+    'capture': 'capture', 'programming': 'programming', 'coding': 'programming',
+  };
+  return skillMap[normalized] || normalized;
+}
+
+export function resetSession(): void {
+  skillPromptSent.clear();
+}
+
+
+export function getRequestComponents(
+  skillName: string,
+  userMessage: string,
+  storedMemory: StoredMemoryEvent[],
+  programmingLanguage: string | null = null
+): RequestComponents {
+  const normalizedSkillName = normalizeSkillName(skillName);
+  const shouldUseMemory = shouldSendAsModelMemory(skillName, storedMemory);
+  const skillPrompt = getSkillPrompt(normalizedSkillName, programmingLanguage);
+  return {
+    skillName: normalizedSkillName,
+    userMessage,
+    skillPrompt,
+    shouldUseModelMemory: shouldUseMemory,
+    isFirstTime: isFirstTimeInteraction(storedMemory),
+    modelMemory: shouldUseMemory && skillPrompt ? skillPrompt : null,
+    messageContent: userMessage,
+    programmingLanguage,
+    requiresProgrammingLanguage: skillsRequiringProgrammingLanguage.includes(normalizedSkillName)
+  };
+}
+
+export function getSessionStats(): SessionStats {
+  if (!promptsLoaded) loadPrompts();
+  return {
+    totalPrompts: prompts.size,
+    skillsUsedInSession: skillPromptSent.size,
+    availableSkills: getAvailableSkills(),
+    skillsUsed: Array.from(skillPromptSent),
+    skillsRequiringProgrammingLanguage
+  };
+}
+
+
+// Export singleton instance
+
+
+export { PROGRAMMING_LANGUAGE_META, normalizeProgrammingLanguage, getProgrammingLanguageMeta };
+
+// ── Singleton object for backward compatibility ──
+export const promptLoader = {
+  loadPrompts,
+  getSkillPrompt,
+  isFirstTimeInteraction,
+  shouldSendAsModelMemory,
+  getRequestComponents,
+  getAvailableSkills,
+  requiresProgrammingLanguage,
+  getSkillsRequiringProgrammingLanguage,
+  normalizeSkillName,
+  resetSession,
+  getSessionStats,
 };

@@ -1360,4 +1360,26 @@ class LLMService {
   }
 }
 
+
+
+// ── Functional API ──
+// Factory function creating an LLM service instance with closure state
+export function createLLMService() {
+  const instance = new LLMService();
+  return {
+    initializeClient: () => instance.initializeClient(),
+    processImageWithSkill: (...args: Parameters<LLMService['processImageWithSkill']>) => instance.processImageWithSkill(...args),
+    processImageWithSkillStream: (...args: Parameters<LLMService['processImageWithSkillStream']>) => instance.processImageWithSkillStream(...args),
+    processTextWithSkill: (...args: Parameters<LLMService['processTextWithSkill']>) => instance.processTextWithSkill(...args),
+    processTextWithSkillStream: (...args: Parameters<LLMService['processTextWithSkillStream']>) => instance.processTextWithSkillStream(...args),
+    processTranscriptionWithIntelligentResponse: (...args: Parameters<LLMService['processTranscriptionWithIntelligentResponse']>) => instance.processTranscriptionWithIntelligentResponse(...args),
+    processTranscriptionWithIntelligentResponseStream: (...args: Parameters<LLMService['processTranscriptionWithIntelligentResponseStream']>) => instance.processTranscriptionWithIntelligentResponseStream(...args),
+    enforceProgrammingLanguage: (...args: Parameters<LLMService['enforceProgrammingLanguage']>) => instance.enforceProgrammingLanguage(...args),
+    testConnection: () => instance.testConnection(),
+    checkNetworkConnectivity: () => instance.checkNetworkConnectivity(),
+    updateApiKey: (...args: Parameters<LLMService['updateApiKey']>) => instance.updateApiKey(...args),
+    getStats: () => instance.getStats(),
+  };
+}
+
 export default new LLMService();

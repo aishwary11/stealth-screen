@@ -179,7 +179,8 @@ class ApplicationController {
         if (this.isReady) {
           windowManager.showAllWindows();
         }
-      } catch (_error) {
+      } catch (error) {
+        console.error("", error);
       }
     };
 
@@ -919,7 +920,7 @@ class ApplicationController {
     try {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
-    } catch (_error) {
+    } catch (error) {
     }
   }
 

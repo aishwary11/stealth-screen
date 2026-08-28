@@ -1079,3 +1079,15 @@ if (typeof document !== 'undefined') {
 }
 
 // module.exports = MainWindowUI; // Not needed in browser context
+
+// ── Functional API ──
+// Create and initialize the toolbar using a factory function
+export function createMainWindowUI() {
+  const ui = new MainWindowUI();
+  return {
+    init: () => ui.init(),
+    getCurrentSkill: () => ui.currentSkill,
+    getIsRecording: () => ui.isRecording,
+    getIsInteractive: () => ui.isInteractive,
+  };
+}
