@@ -85,7 +85,39 @@ function createApplicationController() {
   let _utteranceTimer: ReturnType<typeof setTimeout> | null = null;
   let _utteranceDispatchInFlight = false;
   const _utteranceCoalesceMs = 800;
-  let _whisperInstaller: any = null;
+  const _whisperInstaller: any = null;
+
+  function onWindowAllClosed() {
+    if (process.platform !== "darwin") {
+      app.quit();
+    }
+  }
+
+  function onActivate() {
+    if (!isReady && !starting) {
+      onAppReady();
+    } else if (isReady) {
+      // When app is activated, ensure windows appear on current desktop
+      const mainWindow = windowManager.getWindow("main");
+      if (mainWindow?.isVisible()) {
+        windowManager.showOnCurrentDesktop(mainWindow);
+      }
+
+      // Also handle other visible windows
+      windowManager.windows.forEach((window, _type) => {
+        if (window.isVisible()) {
+          windowManager.showOnCurrentDesktop(window);
+        }
+      });
+
+    }
+  }
+
+  function onWillQuit() {
+    globalShortcut.unregisterAll();
+    speechService.shutdown();
+    windowManager.destroyAllWindows();
+  }
 
   function setupStealth() {
     stealthManager.setupStealth(config, app);
@@ -1060,194 +1092,134 @@ function createApplicationController() {
     voiceRouter.sendTranscriptionLLMResponseToVoiceTargets(windowManager, llmResult, activeSkill);
   }
 
-  function onWindowAllClosed() {
-    if (process.platform !== "darwin") {
-      app.quit();
-    }
-  }
 
-  function onActivate() {
-    if (!isReady && !starting) {
-      onAppReady();
-    } else if (isReady) {
-      // When app is activated, ensure windows appear on current desktop
-      const mainWindow = windowManager.getWindow("main");
-      if (mainWindow?.isVisible()) {
-        windowManager.showOnCurrentDesktop(mainWindow);
-      }
-
-      // Also handle other visible windows
-      windowManager.windows.forEach((window, _type) => {
-        if (window.isVisible()) {
-          windowManager.showOnCurrentDesktop(window);
-        }
-      });
-
-    }
-  }
-
-  function onWillQuit() {
-    globalShortcut.unregisterAll();
-    speechService.shutdown();
-    windowManager.destroyAllWindows();
-
-    sessionManager.getMemoryUsage();
-  }
-
-  function getWhisperInstaller() {
-    if (!_whisperInstaller) {
-      import { WhisperInstaller } from "../core/whisper-installer";
-
-      _whisperInstaller = new WhisperInstaller({
-        cwd: process.cwd(),
-        dataDir: app.getPath("userData"),
-        platform: process.platform,
-      });
-    }
-    return _whisperInstaller;
-  }
-
-  function getSettings() {
-    return settingsManager.getSettings(this, windowManager, speechService);
-  }
-
-  function saveSettings(settings) {
-    try {
-      // ── In-memory updates + window broadcasts ──
-      if (settings.codingLanguage) {
-        codingLanguage = settings.codingLanguage;
-        windowManager.broadcastToAllWindows("coding-language-changed", {
-          language: settings.codingLanguage,
-        });
-      }
-      if (settings.activeSkill) {
-        activeSkill = settings.activeSkill;
-        windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, {
-          skill: settings.activeSkill,
-        });
-      }
-      if (settings.appIcon) {
-        appIcon = settings.appIcon;
-      }
-      if (settings.selectedIcon) {
-        appIcon = settings.selectedIcon;
-        updateAppIcon(settings.selectedIcon);
-      }
-      if (settings.windowGap !== undefined) {
-        const gap = Number(settings.windowGap);
-        if (Number.isFinite(gap)) windowManager.setWindowGap(gap);
-      }
-
-      // ── Persist provider / API-key fields back to .env ──
-      // The settings UI is now the source of truth for these values.
-      // Writing to .env ensures they survive app restarts and are picked
-      // up the next time the app boots.
-      const envUpdates = {};
-      if (settings.speechProvider === "azure" || settings.speechProvider === "whisper") {
-        envUpdates.SPEECH_PROVIDER = settings.speechProvider;
-      }
-      if (settings.azureKey !== undefined) {
-        envUpdates.AZURE_SPEECH_KEY = settings.azureKey;
-      }
-      if (settings.azureRegion !== undefined) {
-        envUpdates.AZURE_SPEECH_REGION = settings.azureRegion;
-      }
-      if (settings.whisperCommand !== undefined) {
-        envUpdates.WHISPER_COMMAND = settings.whisperCommand;
-      }
-      if (settings.whisperModel !== undefined) {
-        envUpdates.WHISPER_MODEL = settings.whisperModel;
-      }
-      if (settings.whisperLanguage !== undefined) {
-        envUpdates.WHISPER_LANGUAGE = settings.whisperLanguage;
-      }
-      if (["auto", "cpu", "cuda"].includes(settings.whisperDevice)) {
-        envUpdates.WHISPER_DEVICE = settings.whisperDevice;
-      }
-      if (["manual", "vad"].includes(settings.whisperCaptureMode)) {
-        envUpdates.WHISPER_CAPTURE_MODE = settings.whisperCaptureMode;
-      }
-      if (["chat", "overlay", "both"].includes(settings.whisperResponseTarget)) {
-        envUpdates.WHISPER_RESPONSE_TARGET = settings.whisperResponseTarget;
-      }
-      if (settings.whisperSegmentMs !== undefined) {
-        envUpdates.WHISPER_SEGMENT_MS = String(settings.whisperSegmentMs);
-      }
-      if (settings.geminiKey !== undefined) {
-        envUpdates.GEMINI_API_KEY = settings.geminiKey;
-      }
-
-      // Capture the previous whisper command BEFORE persisting — persistEnvUpdates
-      // mutates process.env in place, so comparing afterwards would always read
-      // equal and skip the speech re-init below (the exact stale-mic-after-install
-      // bug the re-init guards against).
-      const prevWhisperCommand = process.env.WHISPER_COMMAND || '';
-
-      const persistedKeys = persistEnvUpdates(envUpdates);
-
-      // If the Gemini key was just saved, reinitialize the LLM service
-      // so the new client picks up the key. Without this, the test-
-      // connection button in the onboarding wizard fails with
-      // "Service not initialized" because the client was first created
-      // at app startup, before any key was set.
-      if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
-        try {
-          llmService.initializeClient();
-        } catch { /* Error handling */ }
-      }
-
-      // Reinitialize speech service when provider OR whisper command
-      // changes. Without the second check, the install flow (which
-      // writes a new whisperCommand after install but keeps the same
-      // provider) would leave the speech service pointing at a stale
-      // (or non-existent) binary, and the main overlay's mic button
-      // would stay hidden / non-functional.
-      const providerChanged = settings.speechProvider && speechService.provider !== settings.speechProvider;
-      const whisperCommandChanged = settings.whisperCommand !== undefined &&
-        prevWhisperCommand !== String(settings.whisperCommand || '');
-      if (providerChanged || whisperCommandChanged) {
-        try {
-          speechService.initializeClient();
-          speechAvailable = speechService.isAvailable
-            ? speechService.isAvailable()
-            : false;
-          // Broadcast so any open window (settings, overlay, chat)
-          // can react immediately — especially the main overlay's
-          // mic button, which queries availability on load.
-
-          BrowserWindow.getAllWindows().forEach((win) => {
-            if (!win.isDestroyed()) {
-              win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: speechAvailable });
-            }
-          });
-        } catch { /* Error handling */ }
-      }
-
-      return { success: true, persistedEnvKeys: persistedKeys };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  }
-
-  function persistSettings(_settings) {
-    // You can extend this to save to a file or database
-    // For now, we'll just keep them in memory
-  }
-
-  function persistEnvUpdates(updates) {
-    return settingsManager.persistEnvUpdates(ENV_PATH, updates);
-  }
-
-  function updateAppIcon(iconKey) {
-    return stealthManager.updateAppIcon(iconKey, app, windowManager, this);
-  }
-
-  function updateAppName(appName, iconKey) {
-    stealthManager.updateAppName(appName, iconKey, app, windowManager);
-  }
-
-  return { setupStealth, setupEventHandlers, handleSecondInstance, onAppReady, setupNetworkConfiguration, setupPermissions, setupGlobalShortcuts, setupServiceEventHandlers, setupIPCHandlers, toggleSpeechRecognition, clearSessionMemory, handleUpArrow, handleDownArrow, handleLeftArrow, handleRightArrow, navigateSkill, triggerScreenshotOCR, triggerScreenshotOCRWithSkill, processWithLLM, handleTranscriptionFragment, dispatchCoalescedUtterance, processTranscriptionWithLLM, broadcastOCRSuccess, broadcastOCRError, broadcastLLMSuccess, broadcastLLMError, broadcastTranscriptionLLMResponse, sendToChatWindow, getVoiceResponseTarget, shouldShowVoiceOverlay, sendToVoiceResponseWindows, sendTranscriptionLLMResponseToVoiceTargets, onWindowAllClosed, onActivate, onWillQuit, getWhisperInstaller, getSettings, saveSettings, persistSettings, persistEnvUpdates, updateAppIcon, updateAppName };
+  sessionManager.getMemoryUsage();
 }
+
+function getWhisperInstaller() {
+  if (!_whisperInstaller) {
+    import { WhisperInstaller } from "../core/whisper-installer";
+
+    _whisperInstaller = new WhisperInstaller({
+      cwd: process.cwd(),
+      dataDir: app.getPath("userData"),
+      platform: process.platform,
+    });
+  }
+  return _whisperInstaller;
+}
+
+function getSettings() {
+  return settingsManager.getSettings(this, windowManager, speechService);
+}
+
+function saveSettings(settings) {
+  try {
+    // ── In-memory updates + window broadcasts ──
+    if (settings.codingLanguage) {
+      codingLanguage = settings.codingLanguage;
+      windowManager.broadcastToAllWindows("coding-language-changed", {
+        language: settings.codingLanguage,
+      });
+    }
+    if (settings.activeSkill) {
+      activeSkill = settings.activeSkill;
+      windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, {
+        skill: settings.activeSkill,
+      });
+    }
+    if (settings.appIcon) {
+      appIcon = settings.appIcon;
+    }
+    if (settings.selectedIcon) {
+      appIcon = settings.selectedIcon;
+      updateAppIcon(settings.selectedIcon);
+    }
+    if (settings.windowGap !== undefined) {
+      const gap = Number(settings.windowGap);
+      if (Number.isFinite(gap)) windowManager.setWindowGap(gap);
+    }
+
+    // ── Persist provider / API-key fields back to .env ──
+    // The settings UI is now the source of truth for these values.
+    // Writing to .env ensures they survive app restarts and are picked
+    // up the next time the app boots.
+    const envUpdates = {};
+    if (settings.speechProvider === "azure" || settings.speechProvider === "whisper") {
+      envUpdates.SPEECH_PROVIDER = settings.speechProvider;
+    }
+    if (settings.azureKey !== undefined) {
+      envUpdates.AZURE_SPEECH_KEY = settings.azureKey;
+    }
+    if (settings.azureRegion !== undefined) {
+      envUpdates.AZURE_SPEECH_REGION = settings.azureRegion;
+    }
+    if (settings.whisperCommand !== undefined) {
+      envUpdates.WHISPER_COMMAND = settings.whisperCommand;
+    }
+    if (settings.whisperModel !== undefined) {
+      envUpdates.WHISPER_MODEL = settings.whisperModel;
+    }
+    if (settings.whisperLanguage !== undefined) {
+      envUpdates.WHISPER_LANGUAGE = settings.whisperLanguage;
+    }
+    if (["auto", "cpu", "cuda"].includes(settings.whisperDevice)) {
+      envUpdates.WHISPER_DEVICE = settings.whisperDevice;
+    }
+    if (["manual", "vad"].includes(settings.whisperCaptureMode)) {
+      envUpdates.WHISPER_CAPTURE_MODE = settings.whisperCaptureMode;
+    }
+    if (["chat", "overlay", "both"].includes(settings.whisperResponseTarget)) {
+      envUpdates.WHISPER_RESPONSE_TARGET = settings.whisperResponseTarget;
+    }
+    if (settings.whisperSegmentMs !== undefined) {
+      envUpdates.WHISPER_SEGMENT_MS = String(settings.whisperSegmentMs);
+    }
+    if (settings.geminiKey !== undefined) {
+      envUpdates.GEMINI_API_KEY = settings.geminiKey;
+    }
+    const prevWhisperCommand = process.env.WHISPER_COMMAND || '';
+
+    const persistedKeys = persistEnvUpdates(envUpdates);
+    if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
+      llmService.initializeClient();
+    }
+    const providerChanged = settings.speechProvider && speechService.provider !== settings.speechProvider;
+    const whisperCommandChanged = settings.whisperCommand !== undefined &&
+      prevWhisperCommand !== String(settings.whisperCommand || '');
+    if (providerChanged || whisperCommandChanged) {
+      try {
+        speechService.initializeClient();
+        speechAvailable = speechService.isAvailable
+          ? speechService.isAvailable()
+          : false;
+        BrowserWindow.getAllWindows().forEach((win) => {
+          if (!win.isDestroyed()) {
+            win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: speechAvailable });
+          }
+        });
+      } catch { /* Error handling */ }
+    }
+
+    return { success: true, persistedEnvKeys: persistedKeys };
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+}
+
+function persistEnvUpdates(updates) {
+  return settingsManager.persistEnvUpdates(ENV_PATH, updates);
+}
+
+function updateAppIcon(iconKey) {
+  return stealthManager.updateAppIcon(iconKey, app, windowManager, this);
+}
+
+function updateAppName(appName, iconKey) {
+  stealthManager.updateAppName(appName, iconKey, app, windowManager);
+}
+
+return { setupStealth, setupEventHandlers, handleSecondInstance, onAppReady, setupNetworkConfiguration, setupPermissions, setupGlobalShortcuts, setupServiceEventHandlers, setupIPCHandlers, toggleSpeechRecognition, clearSessionMemory, handleUpArrow, handleDownArrow, handleLeftArrow, handleRightArrow, navigateSkill, triggerScreenshotOCR, triggerScreenshotOCRWithSkill, processWithLLM, handleTranscriptionFragment, dispatchCoalescedUtterance, processTranscriptionWithLLM, broadcastOCRSuccess, broadcastOCRError, broadcastLLMSuccess, broadcastLLMError, broadcastTranscriptionLLMResponse, sendToChatWindow, getVoiceResponseTarget, shouldShowVoiceOverlay, sendToVoiceResponseWindows, sendTranscriptionLLMResponseToVoiceTargets, onWindowAllClosed, onActivate, onWillQuit, getWhisperInstaller, getSettings, saveSettings, persistSettings, persistEnvUpdates, updateAppIcon, updateAppName };
 
 export default createApplicationController;
 
