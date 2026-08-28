@@ -1,13 +1,4 @@
 /* eslint-disable no-console */
-// eslint-disable-next-line sonarjs/no-duplicate-string
-const SKILL_DATA_SCIENCE = 'data-science';
-// eslint-disable-next-line sonarjs/no-duplicate-string
-const SKILL_SYSTEM_DESIGN = 'system-design';
-const SKILL_PROGRAMMING = 'programming';
-const SKILL_DEVOPS = 'devops';
-const SKILL_BEHAVIORAL = 'behavioral';
-const SKILL_SALES = 'sales';
-const SKILL_PRESENTATION = 'presentation';
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,18 +14,7 @@ interface LanguageMetaResult {
   fenceTag: string;
 }
 
-interface GeminiRequestConfig {
-  model: string;
-  contents: Array<{ role: string; parts: Array<{ text: string }> }>;
-  systemInstruction: { parts: Array<{ text: string }> } | null;
-  generationConfig: {
-    temperature: number;
-    maxOutputTokens: number;
-  };
-  isUsingModelMemory?: boolean;
-  skillUsed?: string;
-  programmingLanguage?: string | null;
-}
+
 
 interface RequestComponents {
   skillName: string;
@@ -48,15 +28,7 @@ interface RequestComponents {
   requiresProgrammingLanguage: boolean;
 }
 
-interface MemoryEntry {
-  timestamp: string;
-  skillUsed: string;
-  promptSentAsMemory: boolean;
-  userMessage: string;
-  aiResponse: string | null;
-  action: string;
-  programmingLanguage?: string | null;
-}
+
 
 interface StoredMemoryEvent {
   skillUsed: string;
@@ -64,14 +36,7 @@ interface StoredMemoryEvent {
   [key: string]: unknown;
 }
 
-interface ProcessResult {
-  requestReady: boolean;
-  geminiRequest?: GeminiRequestConfig;
-  components?: RequestComponents;
-  needsMemoryUpdate?: boolean;
-  programmingLanguage?: string | null;
-  error?: string;
-}
+
 
 interface SessionStats {
   totalPrompts: number;

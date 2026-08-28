@@ -16,7 +16,7 @@
       "noFallthroughCasesInSwitch": true,
       "noImplicitOverride": true,
       "noUncheckedIndexedAccess": false,
-      "noUnusedLocals": false,
+      "noUnusedLocals": true,
       "noUnusedParameters": false,
       "outDir": ".",
       "removeComments": false,

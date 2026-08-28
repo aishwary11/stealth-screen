@@ -1,10 +1,10 @@
 // @ts-nocheck
 import "dotenv/config";
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, session, shell } from 'electron';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CAPTURE_STEALTH, describeCapabilities } from '../core/stealth-capabilities';
 
 // IPC channel name constants — eliminates sonarjs/no-duplicate-string
@@ -80,9 +80,9 @@ import * as voiceRouter from "./voice-router";
 
 
 // Managers
+import { WhisperInstaller } from "../core/whisper-installer";
 import { promptLoader } from "./prompt-loader";
 import sessionManager from './session-manager';
-import { WhisperInstaller } from "../core/whisper-installer";
 import windowManager from "./window-manager";
 
 class ApplicationController {
@@ -230,7 +230,7 @@ class ApplicationController {
         this.firstRunManager.ensureEnv();
         status = this.firstRunManager.getStatus();
         this.isFirstRun = status.needsOnboarding;
-      } catch (error) {
+      } catch {
         status = { needsOnboarding: false };
         this.isFirstRun = false;
       }
@@ -253,7 +253,7 @@ class ApplicationController {
           try {
             windowManager.showOnboarding();
             windowManager.broadcastToAllWindows("first-run", status);
-          } catch (error) {
+          } catch {
             // Fallback to legacy settings prompt
             try { windowManager.showSettings(); } catch (error) { console.error("Error:", error); /* logged */ }
           }
