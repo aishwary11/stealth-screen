@@ -67,16 +67,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   notifyMainWindowReady: () => {
     try {
       ipcRenderer.send('main-window-ready');
-    } catch (error) {
-      console.error('Error notifying main window ready:', error);
-    }
+    } catch { /* notify failed */ }
   },
   quit: () => {
     try {
       ipcRenderer.send('quit-app');
-    } catch (error) {
-      console.error('Error in quit:', error);
-    }
+    } catch { /* quit failed */ }
   },
 
   // LLM window specific methods
@@ -87,10 +83,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   copyToClipboard: async (text: unknown) => {
     try {
       return ipcRenderer.invoke('copy-to-clipboard', String(text ?? ''));
-    } catch (error) {
-      console.error('copyToClipboard failed:', e);
-      return false;
-    }
+    } catch { return false; }
   },
 
   // Scroll LLM response window

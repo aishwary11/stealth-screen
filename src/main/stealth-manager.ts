@@ -55,7 +55,7 @@ export function setupStealth(config: StealthConfig, app: StealthApp): void {
   if (process.platform === "darwin" && app.dock) {
     try {
       app.dock.hide();
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
   }
 
   if (process.platform === "darwin" && config.get("stealth.noAttachConsole")) {
@@ -145,7 +145,7 @@ export function updateAppName(
             app.dock?.setIcon(
               path.resolve(__dirname, '../../', `assets/icons/${iconKey}.png`)
             );
-          } catch (error) { console.error("Error:", error); }
+          } catch { /* Error: */ }
         }, 50);
       }
     }
@@ -172,5 +172,5 @@ export function updateAppName(
         }
       }, delay);
     });
-  } catch (error) { console.error("Error:", error); }
+  } catch { /* Error: */ }
 }

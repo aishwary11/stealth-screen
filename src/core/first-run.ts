@@ -44,7 +44,7 @@ function createFirstRunManager(options: FirstRunOptions = {}) {
 
   function markCompleted() {
   try { fs.writeFileSync(sentinelPath, new Date().toISOString(), 'utf8'); }
-  catch (error) { console.error("Error:", error); /* sentinel */ }
+  catch { /* sentinel */ }
     }
 
   function getStatus() {

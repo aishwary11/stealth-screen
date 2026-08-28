@@ -118,9 +118,7 @@ function createApplicationController() {
         if (isReady) {
           windowManager.showAllWindows();
         }
-      } catch (error) {
-        console.error("", error);
-      }
+      } catch { /* Window focus check */ }
     };
 
     if (app.isReady()) {
@@ -171,7 +169,7 @@ function createApplicationController() {
         firstRunManager.ensureEnv();
         status = firstRunManager.getStatus();
         isFirstRun = status.needsOnboarding;
-      } catch (error) {
+      } catch (_error) {
         status = { needsOnboarding: false };
         isFirstRun = false;
       }
@@ -196,7 +194,7 @@ function createApplicationController() {
             windowManager.broadcastToAllWindows("first-run", status);
           } catch {
             // Fallback to legacy settings prompt
-            try { windowManager.showSettings(); } catch { console.error("showSettings failed"); }
+            try { windowManager.showSettings(); } catch { /* showSettings failed */ }
           }
         }, 800);
       } else {
@@ -246,10 +244,7 @@ function createApplicationController() {
         const page = normalizeForComparison(pagePath);
         const root = normalizeForComparison(appRoot + path.sep);
         return page.startsWith(root);
-      } catch (error) {
-        console.error("Error occurred while checking trusted app contents:", error);
-        return false;
-      }
+      } catch { return false; }
     };
     appSession.setPermissionCheckHandler(
       (webContents: any, permission: string, _requestingOrigin: string, details: any = {}) => {
@@ -453,7 +448,7 @@ function createApplicationController() {
         try {
           // Match content size to the DOM so no extra transparent area remains
           mainWindow.setContentSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
-        } catch (error) {
+        } catch (_error) {
           // Fallback in case setContentSize isn’t available on some platform
           mainWindow.setSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
         }
@@ -512,19 +507,13 @@ function createApplicationController() {
         try {
           const sessionHistory = sessionManager.getOptimizedHistory();
           await processWithLLM(text, sessionHistory);
-        } catch (error) { console.error("Error:", error); }
+        } catch { /* Error handling */ }
       })();
 
       return { success: true };
     });
 
-    ipcMain.handle("get-skill-prompt", (_event, skillName) => {
-      try {
-        return promptLoader.getSkillPrompt(skillName);
-      } catch (error) {
-        return null;
-      }
-    });
+    ipcMain.handle("get-skill-prompt", (_event, skillName) => promptLoader.getSkillPrompt(skillName));
 
     ipcMain.handle("set-gemini-api-key", (_event, apiKey) => {
       llmService.updateApiKey(apiKey);
@@ -784,7 +773,7 @@ function createApplicationController() {
         setTimeout(() => {
           process.exit(0);
         }, 2000);
-      } catch (error) {
+      } catch (_error) {
         process.exit(1);
       }
     });
@@ -816,7 +805,7 @@ function createApplicationController() {
         globalShortcut.unregisterAll();
         app.quit();
         setTimeout(() => process.exit(0), 1000);
-      } catch (error) {
+      } catch (_error) {
         process.exit(1);
       }
     });
@@ -828,19 +817,19 @@ function createApplicationController() {
       try {
         windowManager.broadcastToAllWindows("speech-status", { status: 'Speech recognition unavailable', available: false });
         windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
-      } catch (error) { console.error("Error:", error); }
+      } catch { /* Error handling */ }
       return;
     }
     const currentStatus = speechService.getStatus();
     if (currentStatus.isRecording) {
       try {
         speechService.stopRecording();
-      } catch (error) { console.error("Error:", error); }
+      } catch { /* Error handling */ }
     } else {
       try {
         speechService.startRecording();
         windowManager.showChatWindow();
-      } catch (error) { console.error("Error:", error); }
+      } catch { /* Error handling */ }
     }
   }
 
@@ -848,7 +837,7 @@ function createApplicationController() {
     try {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error handling */ }
   }
 
   function handleUpArrow() {
@@ -1008,7 +997,7 @@ function createApplicationController() {
     try {
       const sessionHistory = sessionManager.getOptimizedHistory();
       await processTranscriptionWithLLM(combined, sessionHistory);
-    } catch (error) { console.error("Error:", error); } finally {
+    } catch { /* Error handling */ } finally {
       _utteranceDispatchInFlight = false;
       // Anything that arrived while we were busy gets answered now.
       if (_utteranceBuffer.trim()) {
@@ -1204,7 +1193,7 @@ function createApplicationController() {
       if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
         try {
           llmService.initializeClient();
-        } catch (error) { console.error("Error:", error); }
+        } catch { /* Error handling */ }
       }
 
       // Reinitialize speech service when provider OR whisper command
@@ -1231,7 +1220,7 @@ function createApplicationController() {
               win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: speechAvailable });
             }
           });
-        } catch (error) { console.error("Error:", error); }
+        } catch { /* Error handling */ }
       }
 
       return { success: true, persistedEnvKeys: persistedKeys };

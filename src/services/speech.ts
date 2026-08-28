@@ -228,12 +228,12 @@ const PROVIDER_AZURE = 'azure';
 let sdk = null;
 try {
   sdk = require('microsoft-cognitiveservices-speech-sdk');
-} catch (error) { console.error("Error:", error); }
+} catch { /* Error: */ }
 
 let recorder = null;
 try {
   recorder = require('node-record-lpcm16');
-} catch (error) { console.error("Error:", error); }
+} catch { /* Error: */ }
 
 function createSpeechService(options: any = {}) {
   const recognizer = null;
@@ -418,7 +418,7 @@ function createSpeechService(options: any = {}) {
       if (e.result.reason === sdk.ResultReason.RecognizingSpeech) {
         emit('interim-transcription', e.result.text);
       }
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
   };
   
   recognizer.recognized = (s, e) => {
@@ -426,7 +426,7 @@ function createSpeechService(options: any = {}) {
       if (e.result.reason === sdk.ResultReason.RecognizedSpeech && e.result.text && e.result.text.trim()) {
         emit('transcription', e.result.text);
       }
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
   };
   
   recognizer.canceled = (s, e) => {
@@ -755,7 +755,7 @@ function createSpeechService(options: any = {}) {
   if (recording) {
     try {
       recording.stop();
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
     recording = null;
   }
   
@@ -790,7 +790,7 @@ function createSpeechService(options: any = {}) {
   if (recognizer) {
     try {
       recognizer.close();
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
     recognizer = null;
   }
   
@@ -799,14 +799,14 @@ function createSpeechService(options: any = {}) {
       if (typeof audioConfig.close === 'function') {
         audioConfig.close();
       }
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
     audioConfig = null;
   }
   
   if (recording) {
     try {
       recording.stop();
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
     recording = null;
   }
   
@@ -815,7 +815,7 @@ function createSpeechService(options: any = {}) {
       if (typeof pushStream.close === 'function') {
         pushStream.close();
       }
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
     pushStream = null;
   }
   
@@ -898,7 +898,7 @@ function createSpeechService(options: any = {}) {
           message: `Persistent Whisper worker ready${gpu}`,
           workerInfo: info
         };
-      } catch (error) { console.error("Error:", error); }
+      } catch { /* Error: */ }
     }
   
     // --- CLI fallback probe -----------------------------------------------
@@ -1480,7 +1480,7 @@ function createSpeechService(options: any = {}) {
         if (recording) {
           try {
             recording.stop();
-          } catch (error) { console.error("Error:", error); }
+          } catch { /* Error: */ }
           recording = null;
         }
   
@@ -1509,7 +1509,7 @@ function createSpeechService(options: any = {}) {
   if (provider === PROVIDER_AZURE && pushStream) {
     try {
       pushStream.write(chunk);
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
     return;
   }
   
@@ -1613,7 +1613,7 @@ function createSpeechService(options: any = {}) {
         device: _getWhisperDevice()
       });
       return result.text || '';
-    } catch (error) { console.error("Error:", error); }
+    } catch { /* Error: */ }
   }
   
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stealth-screen-whisper-out-'));
@@ -1701,7 +1701,7 @@ function createSpeechService(options: any = {}) {
   function _removeTempDir(tempDir: string) {
   try {
     fs.rmSync(tempDir, { recursive: true, force: true });
-  } catch (error) { console.error("Error:", error); }
+  } catch { /* Error: */ }
     }
 
   return { initializeClient, _initializeAzureClient, _initializeWhisperClient, startRecording, _startAzureRecording, _startWhisperRecording, _resetVadState, _startSegmentWatchdog, handleAudioChunkFromRenderer, _chunkRmsEnergy, _ingestWhisperAudio, _endUtteranceFlush, _chunkDurationMs, stopRecording, _finalizeWhisperStop, _finalizeStop, _cleanup, recognizeFromFile, testConnection, getStatus, isAvailable, isManualCaptureMode, shutdown, updateSettings, _getConfiguredProvider, _getWhisperModel, _getWhisperModelDir, _getUserDataModelDir, _getWhisperLanguage, _getWhisperSegmentMs, _vadNumber, _isVadEnabled, _getSilenceHangoverMs, _getMinUtteranceMs, _getMaxUtteranceMs, _getPreRollMs, _getVadEnergyFloor, _getSetting, _isManualCaptureMode, _getWhisperCaptureMode, _getManualCaptureMaxMs, _getWhisperDevice, _getWhisperPythonPath, _getWhisperWorkerScriptPath, _configureWhisperWorker, _getUserDataWhisperCandidate, _resolveWhisperCommand, _probeWhisperModuleFast, _probeWhisperCandidate, _expandConfiguredWhisperCandidates, _parseCommand, _startMicrophoneCapture, _audioProgramExists, _startMicrophoneCaptureWithFallback, _handleAudioChunk, _flushWhisperSegment, _isHallucinatedTranscript, _transcribeWhisperBuffer, _transcribeWhisperFile, _createWavBuffer, _removeTempDir };

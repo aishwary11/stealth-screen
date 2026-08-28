@@ -136,9 +136,7 @@ export function persistEnvUpdates(envPath: string, updates: EnvUpdates): string[
   let existing = "";
   try {
     existing = fs.readFileSync(envPath, "utf8");
-  } catch (error) {
-    existing = "";
-  }
+  } catch { existing = ""; }
 
   const existingLines = existing.length > 0 ? existing.split(/\r?\n/) : [];
   const updated = new Set<string>();

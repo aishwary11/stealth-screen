@@ -363,7 +363,7 @@ function createWhisperInstaller(options: any = {}) {
       const ffmpegPath = (r.stdout || '').toString().split(/\r?\n/)[0].trim();
       return { found: true, path: ffmpegPath };
     }
-  } catch (error) { console.error("Error:", error); /* logged */ }
+  } catch { /* Error: */ }
   return { found: false, path: null };
     }
 
@@ -479,7 +479,7 @@ function createWhisperInstaller(options: any = {}) {
         }
         if (c === 'py') return c;
       }
-    } catch (error) { console.error("Error:", error); /* logged */ }
+    } catch { /* Error: */ }
   }
   return null;
     }
