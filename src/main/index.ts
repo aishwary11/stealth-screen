@@ -1115,7 +1115,6 @@ function getSettings() {
 
 function saveSettings(settings) {
   try {
-    // ── In-memory updates + window broadcasts ──
     if (settings.codingLanguage) {
       codingLanguage = settings.codingLanguage;
       windowManager.broadcastToAllWindows("coding-language-changed", {
@@ -1222,12 +1221,3 @@ function updateAppName(appName, iconKey) {
 return { setupStealth, setupEventHandlers, handleSecondInstance, onAppReady, setupNetworkConfiguration, setupPermissions, setupGlobalShortcuts, setupServiceEventHandlers, setupIPCHandlers, toggleSpeechRecognition, clearSessionMemory, handleUpArrow, handleDownArrow, handleLeftArrow, handleRightArrow, navigateSkill, triggerScreenshotOCR, triggerScreenshotOCRWithSkill, processWithLLM, handleTranscriptionFragment, dispatchCoalescedUtterance, processTranscriptionWithLLM, broadcastOCRSuccess, broadcastOCRError, broadcastLLMSuccess, broadcastLLMError, broadcastTranscriptionLLMResponse, sendToChatWindow, getVoiceResponseTarget, shouldShowVoiceOverlay, sendToVoiceResponseWindows, sendTranscriptionLLMResponseToVoiceTargets, onWindowAllClosed, onActivate, onWillQuit, getWhisperInstaller, getSettings, saveSettings, persistSettings, persistEnvUpdates, updateAppIcon, updateAppName };
 
 export default createApplicationController;
-
-const gotSingleInstanceLock = app.requestSingleInstanceLock();
-
-if (!gotSingleInstanceLock) {
-  app.quit();
-} else {
-  const controller = new ApplicationController();
-  app.on("second-instance", () => controller.handleSecondInstance());
-}

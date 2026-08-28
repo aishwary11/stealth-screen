@@ -8,6 +8,7 @@ import { BrowserWindow, desktopCapturer, screen, shell } from "electron";
 import * as config from '../core/config';
 
 function createWindowManager() {
+  const delay = (ms) => new Promise(r => setTimeout(r, ms));
   const windows = new Map();
   const activeWindow = 'main';
   const isInteractive = true; // main toolbar always interactive;
@@ -76,11 +77,11 @@ function createWindowManager() {
     }
 
     // Wait for app to fully initialize and detect current desktop
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await delay(100);
     showOnCurrentDesktop(mainWindow);
 
     // Additional enforcement after showing
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await delay(200);
     if (!mainWindow.isDestroyed()) {
       if (process.platform === 'darwin') {
         try {
@@ -123,22 +124,20 @@ function createWindowManager() {
     // `showMainWindow()` — callers control timing via the flag below.
     if (autoShow) {
       // Wait for app to fully initialize and detect current desktop
-      setTimeout(() => {
+      setTimeout(async () => {
         showOnCurrentDesktop(window);
-        // Additional enforcement after showing
-        setTimeout(() => {
-          if (!window.isDestroyed()) {
-            if (process.platform === 'darwin') {
-              try {
-                window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-              } catch {
-                window.setAlwaysOnTop(true, 'floating', 2);
-              }
-            } else {
-              window.setAlwaysOnTop(true);
+        await delay(200);
+        if (!window.isDestroyed()) {
+          if (process.platform === 'darwin') {
+            try {
+              window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
+            } catch {
+              window.setAlwaysOnTop(true, 'floating', 2);
             }
+          } else {
+            window.setAlwaysOnTop(true);
           }
-        }, 200);
+        }
       }, 100);
     }
 
@@ -181,8 +180,6 @@ function createWindowManager() {
     if (!windowConfig) {
       throw new Error(`Unknown window type: ${type}`);
     }
-
-    // Base options
     const baseOptions = {
       width: windowConfig.width,
       height: windowConfig.height,
@@ -387,9 +384,6 @@ function createWindowManager() {
 
     // Apply simplified stealth measures
     applyStealthMeasures(window, type);
-
-    // Main toolbar always interactive. Overlay windows start stealth
-    // (cursor:none + click-through) so cursor stays relative to underlying app.
     if (type === 'main') {
       window.setIgnoreMouseEvents(false);
     } else if (_isOverlayType(type)) {
@@ -402,8 +396,6 @@ function createWindowManager() {
     // Horizontal-only resize behavior for main overlay window
     if (type === 'main') {
       try {
-        // Small practical minimum width so it can collapse to roughly one icon width
-        // Height is managed dynamically; don't lock here to allow programmatic changes
         if (typeof window.setMinimumSize === 'function') {
           // Set a conservative minimum width; height will be adjusted via IPC as needed
           window.setMinimumSize(60, windowConfig.height);
@@ -482,7 +474,7 @@ function createWindowManager() {
           if (!window.isDestroyed()) {
             try {
               window.setAlwaysOnTop(false);
-              await new Promise(r => setTimeout(r, 50));
+              await delay(50);
               if (!window.isDestroyed()) {
                 window.setAlwaysOnTop(true, 'floating', 1);
               }
@@ -549,23 +541,20 @@ function createWindowManager() {
     };
 
     // Event-based enforcement
-    window.on('blur', () => {
-      setTimeout(enforceAlwaysOnTop, 50);
-      setTimeout(enforceAlwaysOnTop, 200);
-      setTimeout(enforceAlwaysOnTop, 500);
+    window.on('blur', async () => {
+      for (const ms of [50, 200, 500]) { await delay(ms); enforceAlwaysOnTop(); }
     });
 
-    window.on('show', () => {
-      setTimeout(enforceAlwaysOnTop, 50);
-      setTimeout(enforceAlwaysOnTop, 200);
+    window.on('show', async () => {
+      for (const ms of [50, 200]) { await delay(ms); enforceAlwaysOnTop(); }
     });
 
-    window.on('focus', () => {
-      setTimeout(enforceAlwaysOnTop, 50);
+    window.on('focus', async () => {
+      await delay(50); enforceAlwaysOnTop();
     });
 
-    window.on('restore', () => {
-      setTimeout(enforceAlwaysOnTop, 50);
+    window.on('restore', async () => {
+      await delay(50); enforceAlwaysOnTop();
     });
 
     // Periodic enforcement every 3 seconds (more frequent)
@@ -713,22 +702,18 @@ function createWindowManager() {
 
       setMacOSAlwaysOnTop();
 
-      setTimeout(() => {
+      setTimeout(async () => {
         if (win.isDestroyed()) return;
         win.show();
         win.focus();
-        // Reinforce taskbar/dock hiding after show()
         win.setSkipTaskbar(true);
         setMacOSAlwaysOnTop();
-        setTimeout(() => { if (!win.isDestroyed()) setMacOSAlwaysOnTop(); }, 100);
-        // Keep LLM window visible across workspaces; others revert
-        setTimeout(() => {
-          if (win.isDestroyed()) return;
-          if (!isLLM) {
-            win.setVisibleOnAllWorkspaces(false);
-          }
-          setMacOSAlwaysOnTop();
-        }, 300);
+        await delay(100);
+        if (!win.isDestroyed()) setMacOSAlwaysOnTop();
+        await delay(200);
+        if (win.isDestroyed()) return;
+        if (!isLLM) win.setVisibleOnAllWorkspaces(false);
+        setMacOSAlwaysOnTop();
       }, 50);
     } else {
       // Linux/Windows
@@ -975,35 +960,24 @@ function createWindowManager() {
     return isInteractive;
   }
 
-  function enforceAlwaysOnTopForAllWindows() {
-    windows.forEach((window: BrowserWindow) => {
+  async function enforceAlwaysOnTopForAllWindows() {
+    for (const window of windows.values()) {
       if (!window.isDestroyed()) {
         try {
           if (process.platform === 'darwin') {
             // Try multiple levels for macOS
             window.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 1);
 
-            setTimeout(() => {
-              if (!window.isDestroyed()) {
-                window.setAlwaysOnTop(true, 'floating', 1);
-              }
-            }, 100);
-
-            setTimeout(() => {
-              if (!window.isDestroyed()) {
-                window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
-              }
-            }, 200);
+            await delay(100);
+            if (!window.isDestroyed()) window.setAlwaysOnTop(true, 'floating', 1);
+            await delay(100);
+            if (!window.isDestroyed()) window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
           } else {
             // Windows and Linux
             window.setAlwaysOnTop(true);
 
-            // Additional enforcement after a short delay
-            setTimeout(() => {
-              if (!window.isDestroyed()) {
-                window.setAlwaysOnTop(true);
-              }
-            }, 100);
+            await delay(100);
+            if (!window.isDestroyed()) window.setAlwaysOnTop(true);
           }
         } catch {
           try {
@@ -1011,7 +985,7 @@ function createWindowManager() {
           } catch { /* Error setting always-on-top */ }
         }
       }
-    });
+    }
 
   }
 
@@ -1019,7 +993,7 @@ function createWindowManager() {
     enforceAlwaysOnTopForAllWindows();
   }
 
-  function testAlwaysOnTopForAllWindows() {
+  async function testAlwaysOnTopForAllWindows() {
     const results = {};
 
     windows.forEach((window: BrowserWindow, type: string) => {
@@ -1029,24 +1003,15 @@ function createWindowManager() {
 
           if (process.platform === 'darwin') {
             window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-            setTimeout(() => {
-              if (!window.isDestroyed()) {
-                window.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 2);
-                setTimeout(() => {
-                  if (!window.isDestroyed()) {
-                    window.setAlwaysOnTop(true, 'floating', 2);
-                  }
-                }, 50);
-              }
-            }, 50);
+            await delay(50);
+            if (!window.isDestroyed()) window.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 2);
+            await delay(50);
+            if (!window.isDestroyed()) window.setAlwaysOnTop(true, 'floating', 2);
           } else {
             // For other platforms
             window.setAlwaysOnTop(true);
-            setTimeout(() => {
-              if (!window.isDestroyed()) {
-                window.setAlwaysOnTop(true);
-              }
-            }, 50);
+            await delay(50);
+            if (!window.isDestroyed()) window.setAlwaysOnTop(true);
           }
 
           results[type] = {
@@ -1384,7 +1349,7 @@ function createWindowManager() {
     }
 
     windows.forEach((window, type) => {
-      if (window && !window.isDestroyed()) {
+      if (!window || !window.isDestroyed()) {
         // Skip main and llmResponse if they're bound (already handled above)
         if (bindWindows && (type === 'main' || type === 'llmResponse')) {
           return;
