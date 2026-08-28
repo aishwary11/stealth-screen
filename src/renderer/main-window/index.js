@@ -9,6 +9,7 @@ const SKILL_DEVOPS_KEY = 'devops';
 const SKILL_DEVOPS_LABEL = 'DevOps';
 
 
+/** Main overlay toolbar — handles skill switching, mic recording, settings, and shortcuts display. */
 class MainWindowUI {
     skillIndicator = null;
     micButton = null;
@@ -25,6 +26,7 @@ class MainWindowUI {
     currentSkill = 'dsa';
     statusDot = null;
 
+    /** Initialize the toolbar: set up elements, event listeners, and load state. @returns {Promise<void>} */
     async init() {
         try {
             this.setupElements();
@@ -54,6 +56,7 @@ class MainWindowUI {
         }
     }
 
+    /** Load the currently active skill from settings and update the UI. @returns {Promise<void>} */
     async loadCurrentSkill() {
         try {
             if (window.electronAPI?.getSettings) {
@@ -66,6 +69,7 @@ class MainWindowUI {
         }
     }
 
+    /** Load the current interaction mode (interactive vs stealth) and update the UI. @returns {Promise<void>} */
     async loadCurrentInteractionState() {
         try {
             // Request current interaction state from main process
@@ -81,6 +85,7 @@ class MainWindowUI {
         }
     }
 
+    /** Query and display speech recognition availability. @returns {Promise<void>} */
     async loadSpeechAvailability() {
         try {
             if (window.electronAPI?.getSpeechAvailability) {

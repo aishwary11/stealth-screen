@@ -1958,7 +1958,7 @@ class SpeechService extends EventEmitter {
     }
   }
 
-  _createWavBuffer(rawPcmBuffer) {
+  _createWavBuffer(rawPcmBuffer: Buffer) {
     const header = Buffer.alloc(44);
     const sampleRate = 16000;
     const channels = 1;
@@ -1983,7 +1983,7 @@ class SpeechService extends EventEmitter {
     return Buffer.concat([header, rawPcmBuffer]);
   }
 
-  _removeTempDir(tempDir) {
+  _removeTempDir(tempDir: string) {
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
     } catch (_error) {

@@ -48,7 +48,6 @@
       "*.html",
       "src/**/*.js",
       "src/**/*.css",
-      "src/python/**/*",
       "assets/**/*",
       "prompts/**/*",
       "scripts/**/*",

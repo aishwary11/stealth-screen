@@ -1,4 +1,6 @@
+/** @typedef {{ renderMathInElement: (root: Element) => void }} WindowWithMath */
 (function () {
+	/** @param {string} text @returns {string} */
 	function escapeHtmlStr(text) {
 		return String(text)
 			.replaceAll('&', '&amp;')
@@ -6,6 +8,7 @@
 			.replaceAll('>', '&gt;');
 	}
 
+	/** @param {string} tex @returns {string} */
 	function latexToHtml(tex) {
 		let s = escapeHtmlStr(tex);
 		s = s.replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1)/($2)');
@@ -38,6 +41,7 @@
 		return s;
 	}
 
+	/** @param {string} text @returns {string|null} */
 	function convertMathText(text) {
 		if (!text.includes('$')) return null;
 		const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
@@ -54,6 +58,7 @@
 		return out;
 	}
 
+	/** @param {Element} root @returns {void} */
 	function renderMathInElement(root) {
 		if (!root || typeof document === 'undefined') return;
 		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {

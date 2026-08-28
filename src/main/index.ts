@@ -74,13 +74,6 @@ import { decideCertificateVerdict } from "../core/cert-policy";
 import * as config from '../core/config';
 import { FirstRunManager } from "../core/first-run";
 
-// ── Global crash guard ──
-// The speech path spawns external processes (Whisper CLI, and on macOS/Linux
-// the sox/rec/arecord recorders via node-record-lpcm16). A missing recorder
-// binary makes that library emit an 'error' on its child process with no
-// listener, which would otherwise become an uncaughtException and quit the
-// entire app the moment the user clicks the mic. We log and stay alive — the
-// speech service surfaces a friendly status to the UI instead.
 process.on("uncaughtException", (err) => {
   console.error("[FATAL] uncaughtException:", err);
 });
@@ -95,7 +88,7 @@ import llmService from "../services/llm";
 import speechService from "../services/speech";
 
 import * as llmOrchestrator from "../services/llm-orchestrator";
-import settingsManager from "./settings-manager";
+import * as settingsManager from "./settings-manager";
 import * as skillNavigator from "./skill-navigator";
 import * as stealthManager from "./stealth-manager";
 import * as voiceRouter from "./voice-router";
@@ -103,8 +96,10 @@ import * as voiceRouter from "./voice-router";
 
 
 // Managers
+import type { error } from "node:console";
+import { promptLoader } from "./prompt-loader";
 import sessionManager from './session-manager';
-import windowManager from "./window-manager";
+import * as windowManager from "./window-manager";
 
 class ApplicationController {
   constructor () {
@@ -316,9 +311,6 @@ class ApplicationController {
         return false;
       }
     };
-
-    // Electron exposes camera/microphone access as the single `media`
-    // permission. The requested device type is provided separately in details.
     appSession.setPermissionCheckHandler(
       (webContents, permission, _requestingOrigin, details = {}) => {
         if (!isTrustedAppContents(webContents)) {

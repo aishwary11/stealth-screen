@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+/** Settings window controller — manages the settings UI and persists changes via IPC. */
 document.addEventListener('DOMContentLoaded', () => {
 
     // Get DOM elements
@@ -27,6 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Request current settings when window opens
+    /** Request current settings from main process and populate UI. */
     const requestCurrentSettings = () => {
         if (window.electronAPI && window.electronAPI.getSettings) {
             window.electronAPI.getSettings().then(settings => {

@@ -235,6 +235,7 @@
     detectStatus.querySelector('.text').textContent = text;
   }
 
+  /** Run Whisper language detection on a sample audio file. @returns {Promise<void>} */
   async function runWhisperDetect() {
     detectCmd.textContent = 'scanning…';
     setDetectStatus('testing', 'Probing');
@@ -257,6 +258,7 @@
     }
   }
 
+  /** Install Whisper CLI into the project-local Python venv. @returns {Promise<void>} */
   async function runWhisperInstall() {
     const btn = document.getElementById('installWhisperBtn');
     installLog.textContent = '';
@@ -406,6 +408,7 @@
     }
   }
 
+  /** Download the Whisper model weights. @returns {Promise<void>} */
   async function startModelDownload() {
     state.modelDownloading = true;
     nextBtn.disabled = true;
