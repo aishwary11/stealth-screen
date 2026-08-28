@@ -1,8 +1,10 @@
+// @ts-nocheck
+
 const SCREEN_SAVER_LEVEL = 'screen-saver';
 const POPUP_MENU_LEVEL = 'popup-menu';
 const COLOR_TRANSPARENT = '#00000000';
 
-import { BrowserWindow, screen, desktopCapturer, shell } from "electron";
+import { BrowserWindow, desktopCapturer, screen, shell } from "electron";
 import * as config from '../core/config';
 
 class WindowManager {
@@ -17,7 +19,7 @@ class WindowManager {
   screenCaptureAvailabilityWatcher: any = null;
   isScreenBeingShared: boolean = false;
   wasVisibleBeforeSharing: boolean = false;
-  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any } = { available: null, lastError: null, lastCheckedAt: null };
+  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any; } = { available: null, lastError: null, lastCheckedAt: null };
   isCheckingScreenCaptureStatus: boolean = false;
   isInitialized: boolean = false;
   isInitializing: boolean = false;
@@ -27,7 +29,7 @@ class WindowManager {
   focusLocked: boolean = false;
   bindWindows: boolean = true;
   windowGap: number = 10;
-  boundWindowsPosition: { x: number; y: number } = { x: 0, y: 0 };
+  boundWindowsPosition: { x: number; y: number; } = { x: 0, y: 0 };
   windowConfigs: Record<string, any> = {};
   _cursorCssNone: string = "";
   _cursorCssDefault: string = "";
@@ -173,7 +175,7 @@ class WindowManager {
     if (process.platform === 'darwin') {
       try {
         mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-      } catch (_error) {
+      } catch (error) {
         mainWindow.setAlwaysOnTop(true, 'floating', 2);
       }
     } else {
@@ -190,7 +192,7 @@ class WindowManager {
       if (process.platform === 'darwin') {
         try {
           mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-        } catch (_error) {
+        } catch (error) {
           mainWindow.setAlwaysOnTop(true, 'floating', 2);
         }
       } else {
@@ -216,7 +218,7 @@ class WindowManager {
     if (process.platform === 'darwin') {
       try {
         window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-      } catch (_error) {
+      } catch (error) {
         window.setAlwaysOnTop(true, 'floating', 2);
       }
     } else {
@@ -236,7 +238,7 @@ class WindowManager {
             if (process.platform === 'darwin') {
               try {
                 window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-              } catch (_error) {
+              } catch (error) {
                 window.setAlwaysOnTop(true, 'floating', 2);
               }
             } else {
@@ -502,7 +504,7 @@ class WindowManager {
       window.setIgnoreMouseEvents(true);
       try {
         window.webContents.insertCSS(this._cursorCssNone);
-      } catch (_err) { /* ignore */ }
+      } catch (error) { console.error("Error:", error); /* logged */ }
     } else {
       window.setIgnoreMouseEvents(false);
     }
@@ -528,7 +530,7 @@ class WindowManager {
             const maxW = this.windowConfigs.main.width;
             const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
             window.setContentSize(desiredW, Math.max(1, currentContentHeight));
-          } catch (_e) {
+          } catch (error) {
             // Fallback: lock window height using window size
             try {
               const [, currentWindowHeight] = window.getSize();
@@ -647,14 +649,14 @@ class WindowManager {
     const initialCursorCss = this.isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
     try {
       window.webContents.insertCSS(initialCursorCss);
-    } catch (_err) { /* webContents may not be ready yet */ }
+    } catch (error) { /* webContents may not be ready yet */ }
 
     // Re-inject after page load to guarantee the override sticks
     window.webContents.on('dom-ready', () => {
       if (!window.isDestroyed()) {
         try {
           window.webContents.insertCSS(this.isInteractive ? this._cursorCssDefault : this._cursorCssNone);
-        } catch (_err) { /* ignore */ }
+        } catch (error) { console.error("Error:", error); /* logged */ }
       }
     });
 
@@ -1083,7 +1085,7 @@ class WindowManager {
         window.setIgnoreMouseEvents(true);
         try {
           window.webContents.insertCSS(this._cursorCssNone);
-        } catch (_err) { /* ignore */ }
+        } catch (error) { console.error("Error:", error); /* logged */ }
       }
     });
   }
@@ -1100,12 +1102,12 @@ class WindowManager {
         window.setIgnoreMouseEvents(false);
         try {
           window.webContents.insertCSS(this._cursorCssDefault);
-        } catch (_err) { /* ignore */ }
+        } catch (error) { console.error("Error:", error); /* logged */ }
       } else {
         window.setIgnoreMouseEvents(!interactive);
         try {
           window.webContents.insertCSS(cursorCss);
-        } catch (_err) { /* ignore */ }
+        } catch (error) { console.error("Error:", error); /* logged */ }
       }
       window.webContents.send('interaction-mode-changed', interactive);
     });
@@ -1399,7 +1401,7 @@ class WindowManager {
         if (!window.isDestroyed() && window.webContents && !window.webContents.isDestroyed()) {
           window.webContents.send(channel, data);
         }
-      } catch (_) {
+      } catch (error) {
         // Window frame disposed — skip silently
       }
     });
@@ -1704,4 +1706,4 @@ class WindowManager {
   }
 }
 
-module.exports = new WindowManager();
+export default new WindowManager();

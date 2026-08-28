@@ -51,8 +51,7 @@ export async function captureAndProcess(options: CaptureOptions = {}): Promise<C
       thumbnailSize: { width: 640, height: 480 }
     });
 
-    process.stderr.write('[Capture] Starting capture, sources found: ' + sources.length + '
-');
+    process.stderr.write('[Capture] Starting capture, sources found: ' + sources.length + '\n');
     if (sources.length === 0) {
       throw new Error('No screen sources available');
     }
@@ -71,8 +70,7 @@ export async function captureAndProcess(options: CaptureOptions = {}): Promise<C
     }
 
     const imageBuffer = thumbnail.toJPEG(50);
-    process.stderr.write('[Capture] Screenshot captured: ' + imageBuffer.length + ' bytes, display=' + source.display_id + '
-');
+    process.stderr.write('[Capture] Screenshot captured: ' + imageBuffer.length + ' bytes, display=' + source.display_id + '\n');
     return {
       imageBuffer,
       mimeType: 'image/jpeg'

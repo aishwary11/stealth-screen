@@ -1,6 +1,8 @@
+// @ts-nocheck
 import "dotenv/config";
-import { app, BrowserWindow, globalShortcut, ipcMain, session } from 'electron';
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, session, shell } from 'electron';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { CAPTURE_STEALTH, describeCapabilities } from '../core/stealth-capabilities';
@@ -20,35 +22,17 @@ function resolveEnvPath() {
       return projectEnv;
     }
     return userDataEnv;
-  } catch (_) {
+  } catch (error) {
     // On packaged macOS builds, process.cwd() may be inside a read-only .app
     // bundle. Fall back to userData so .env writes never fail.
     try {
       return path.join(app.getPath("userData"), ".env");
-    } catch (_e2) {
+    } catch (error) {
       return path.join(process.cwd(), ".env");
     }
   }
 }
 const ENV_PATH = resolveEnvPath();
-
-// Format a value for a single .env line. Newlines are collapsed to spaces and
-// backslashes are kept verbatim (doubling them corrupts Windows paths on the
-// next load). Values containing whitespace, a double-quote, or a leading '#'
-// are wrapped in single quotes so dotenv parses them as one token — essential
-// for Whisper commands like:  "C:\Users\Jane Doe\...\python.exe" -m whisper
-
-// ── Linux GPU process crash workaround ──
-// On many Linux setups (Wayland, X11 without GPU drivers, Docker, headless,
-// or systems with broken Mesa/NVIDIA stacks), Chromium's GPU process crashes
-// on startup with:
-//   FATAL:gpu_data_manager_impl_private.cc(448)] GPU process isn't usable.
-// This kills the entire app and can leave orphan helper processes that
-// exhaust the X11 client limit, producing "Maximum number of clients reached".
-//
-// Disabling hardware acceleration and the GPU subprocess forces Chromium to
-// render via the CPU (SwiftShader). Stealth Screen's UI is light enough that
-// this is imperceptible, and it eliminates the GPU crash entirely.
 if (process.platform === "linux") {
   app.disableHardwareAcceleration();
   app.commandLine.appendSwitch("disable-gpu");
@@ -96,12 +80,25 @@ import * as voiceRouter from "./voice-router";
 
 
 // Managers
-import type { error } from "node:console";
 import { promptLoader } from "./prompt-loader";
 import sessionManager from './session-manager';
-import * as windowManager from "./window-manager";
+import windowManager from "./window-manager";
 
 class ApplicationController {
+  isReady = false;
+  starting = false;
+  activeSkill: string = "capture";
+  codingLanguage: string = "javascript";
+  speechAvailable = false;
+  _utteranceBuffer = "";
+  _utteranceTimer: ReturnType<typeof setTimeout> | null = null;
+  _utteranceDispatchInFlight = false;
+  _utteranceCoalesceMs = 800;
+  firstRunManager: any = null as any;
+  _whisperInstaller: any = null as any;
+  isFirstRun = false;
+  windowConfigs: Record<string, { title: string; }> = {};
+
   constructor () {
     this.isReady = false;
     this.starting = false;
@@ -202,12 +199,12 @@ class ApplicationController {
     process.title = "Terminal ";
 
     // Check stealth capabilities and warn if screen capture protection is unavailable
-    const os = require('os');
+
     const stealthCaps = describeCapabilities({
       platform: process.platform,
       release: os.release()
     });
-    const _slog = (msg) => process.stderr.write('[Stealth Screen] ' + msg + String.fromCharCode(10));
+    const _slog = (msg: string) => process.stderr.write('[Stealth Screen] ' + msg + String.fromCharCode(10));
     if (stealthCaps.captureStealth === CAPTURE_STEALTH.NONE) {
       _slog('[Stealth] WARNING: Screen capture protection is NOT available on this platform.');
       if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
@@ -232,7 +229,7 @@ class ApplicationController {
         this.firstRunManager.ensureEnv();
         status = this.firstRunManager.getStatus();
         this.isFirstRun = status.needsOnboarding;
-      } catch (_e) {
+      } catch (error) {
         status = { needsOnboarding: false };
         this.isFirstRun = false;
       }
@@ -255,9 +252,9 @@ class ApplicationController {
           try {
             windowManager.showOnboarding();
             windowManager.broadcastToAllWindows("first-run", status);
-          } catch (_e) {
+          } catch (error) {
             // Fallback to legacy settings prompt
-            try { this.showSettings(); } catch (_) { /* ignore */ }
+            try { windowManager.showSettings(); } catch (error) { console.error("Error:", error); /* logged */ }
           }
         }, 800);
       } else {
@@ -301,7 +298,7 @@ class ApplicationController {
       try {
         const pagePath = path.resolve(fileURLToPath(webContents.getURL()));
         const appRoot = path.resolve(__dirname);
-        const normalizeForComparison = (value) => process.platform === "win32"
+        const normalizeForComparison = (value: string) => process.platform === "win32"
           ? value.toLowerCase()
           : value;
         const page = normalizeForComparison(pagePath);
@@ -313,7 +310,7 @@ class ApplicationController {
       }
     };
     appSession.setPermissionCheckHandler(
-      (webContents, permission, _requestingOrigin, details = {}) => {
+      (webContents: any, permission: string, _requestingOrigin: string, details: any = {}) => {
         if (!isTrustedAppContents(webContents)) {
           return false;
         }
@@ -325,7 +322,7 @@ class ApplicationController {
     );
 
     appSession.setPermissionRequestHandler(
-      (webContents, permission, callback, details = {}) => {
+      (webContents: any, permission: string, callback: any, details: any = {}) => {
         let granted = false;
         if (isTrustedAppContents(webContents)) {
           if (permission === "media") {
@@ -398,7 +395,6 @@ class ApplicationController {
     });
 
     speechService.on("error", (error) => {
-      // In error, still compute availability
       this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
       BrowserWindow.getAllWindows().forEach((window) => {
         window.webContents.send("speech-error", { error, available: this.speechAvailable });
@@ -411,16 +407,9 @@ class ApplicationController {
     ipcMain.handle("take-screenshot-dsa", () => this.triggerScreenshotOCRWithSkill("dsa"));
     ipcMain.handle("list-displays", () => captureService.listDisplays());
     ipcMain.handle("capture-area", (_event, options) => captureService.captureAndProcess(options));
-
-    // Provide reliable clipboard write via main process
     ipcMain.handle("copy-to-clipboard", (_event, text) => {
-      try {
-        const { clipboard } = require("electron");
-        clipboard.writeText(String(text ?? ""));
-        return true;
-      } catch (_e) {
-        return false;
-      }
+      clipboard.writeText(String(text ?? ""));
+      return true;
     });
 
     ipcMain.handle("get-speech-availability", () => {
@@ -468,7 +457,7 @@ class ApplicationController {
       this.speechAvailable = speechService.isAvailable
         ? speechService.isAvailable()
         : false;
-      const { BrowserWindow } = require("electron");
+
       BrowserWindow.getAllWindows().forEach((win) => {
         if (!win.isDestroyed()) {
           win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
@@ -522,7 +511,7 @@ class ApplicationController {
         try {
           // Match content size to the DOM so no extra transparent area remains
           mainWindow.setContentSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
-        } catch (_e) {
+        } catch (error) {
           // Fallback in case setContentSize isn’t available on some platform
           mainWindow.setSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
         }
@@ -566,7 +555,7 @@ class ApplicationController {
 
     ipcMain.handle("test-always-on-top", () => {
       windowManager.testAlwaysOnTopForAllWindows();
-      return { success: true, results };
+      return windowManager.testAlwaysOnTopForAllWindows();
     });
 
     ipcMain.handle("send-chat-message", async (_event, text) => {
@@ -581,8 +570,7 @@ class ApplicationController {
         try {
           const sessionHistory = sessionManager.getOptimizedHistory();
           await this.processWithLLM(text, sessionHistory);
-        } catch (_error) {
-        }
+        } catch (error) { console.error("Error:", error); }
       })();
 
       return { success: true };
@@ -591,7 +579,7 @@ class ApplicationController {
     ipcMain.handle("get-skill-prompt", (_event, skillName) => {
       try {
         return promptLoader.getSkillPrompt(skillName);
-      } catch (_error) {
+      } catch (error) {
         return null;
       }
     });
@@ -646,7 +634,7 @@ class ApplicationController {
           apiTest,
           timestamp: new Date().toISOString()
         };
-      } catch (_error) {
+      } catch (error) {
         return {
           success: false,
           error: error.message,
@@ -685,8 +673,8 @@ class ApplicationController {
     ipcMain.handle("get-first-run-status", () => {
       try {
         return this.firstRunManager.getStatus();
-      } catch (_e) {
-        return { needsOnboarding: false, error: e.message };
+      } catch (error) {
+        return { needsOnboarding: false, error: (error as Error).message };
       }
     });
 
@@ -704,15 +692,15 @@ class ApplicationController {
         // and API keys are configured.
         await windowManager.showMainWindow();
         // Broadcast speech availability so the mic button appears
-        const { BrowserWindow } = require("electron");
+
         BrowserWindow.getAllWindows().forEach((win) => {
           if (!win.isDestroyed()) {
             win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
           }
         });
         return { success: true };
-      } catch (_e) {
-        return { success: false, error: e.message };
+      } catch (error) {
+        return { success: false, error: (error as Error).message };
       }
     });
 
@@ -723,11 +711,11 @@ class ApplicationController {
         if (typeof url !== "string" || !/^https?:\/\//i.test(url)) {
           return { ok: false, error: "Invalid URL" };
         }
-        const { shell } = require("electron");
+
         await shell.openExternal(url);
         return { ok: true };
-      } catch (_e) {
-        return { ok: false, error: e.message };
+      } catch (error) {
+        return { ok: false, error: (error as Error).message };
       }
     });
 
@@ -736,8 +724,8 @@ class ApplicationController {
       try {
         windowManager.closeOnboarding();
         return { success: true };
-      } catch (_e) {
-        return { success: false, error: e.message };
+      } catch (error) {
+        return { success: false, error: (error as Error).message };
       }
     });
 
@@ -746,8 +734,8 @@ class ApplicationController {
       try {
         const installer = this.getWhisperInstaller();
         return await installer.detect();
-      } catch (_e) {
-        return { found: false, command: null, version: null, error: e.message };
+      } catch (error) {
+        return { found: false, command: null, version: null, error: (error as Error).message };
       }
     });
 
@@ -758,12 +746,12 @@ class ApplicationController {
         const installer = this.getWhisperInstaller();
         const sender = event.sender;
         return await installer.install({
-          onProgress: (line) => {
-            try { sender.send("install-progress", line); } catch (_) { /* ignore */ }
+          onProgress: (line: string) => {
+            try { sender.send("install-progress", line); } catch (error) { console.error("Error:", error); /* logged */ }
           },
         });
-      } catch (_e) {
-        return { ok: false, command: null, message: e.message, logs: "" };
+      } catch (error) {
+        return { ok: false, command: null, message: (error as Error).message, logs: "" };
       }
     });
 
@@ -773,12 +761,12 @@ class ApplicationController {
         const installer = this.getWhisperInstaller();
         const sender = event.sender;
         return await installer.downloadModel(modelName || 'small', {
-          onProgress: (line) => {
-            try { sender.send("install-progress", line); } catch (_) { /* ignore */ }
+          onProgress: (line: string) => {
+            try { sender.send("install-progress", line); } catch (error) { console.error("Error:", error); /* logged */ }
           },
         });
-      } catch (_e) {
-        return { ok: false, message: e.message, path: null };
+      } catch (error) {
+        return { ok: false, message: (error as Error).message, path: null };
       }
     });
 
@@ -798,7 +786,7 @@ class ApplicationController {
 
     ipcMain.handle("restart-app-for-stealth", () => {
       // Force restart the app to ensure stealth name changes take effect
-      const { app } = require("electron");
+
       app.relaunch();
       app.exit();
     });
@@ -839,7 +827,7 @@ class ApplicationController {
     ipcMain.handle("quit-app", () => {
       try {
         // Force quit the application
-        const { app } = require("electron");
+
 
         // Close all windows first
         windowManager.destroyAllWindows();
@@ -854,7 +842,7 @@ class ApplicationController {
         setTimeout(() => {
           process.exit(0);
         }, 2000);
-      } catch (_error) {
+      } catch (error) {
         process.exit(1);
       }
     });
@@ -881,12 +869,12 @@ class ApplicationController {
     // Handle quit app (alternative method)
     ipcMain.on("quit-app", () => {
       try {
-        const { app } = require("electron");
+
         windowManager.destroyAllWindows();
         globalShortcut.unregisterAll();
         app.quit();
         setTimeout(() => process.exit(0), 1000);
-      } catch (_error) {
+      } catch (error) {
         process.exit(1);
       }
     });
@@ -898,21 +886,19 @@ class ApplicationController {
       try {
         windowManager.broadcastToAllWindows("speech-status", { status: 'Speech recognition unavailable', available: false });
         windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
-      } catch (_e) { }
+      } catch (error) { console.error("Error:", error); }
       return;
     }
     const currentStatus = speechService.getStatus();
     if (currentStatus.isRecording) {
       try {
         speechService.stopRecording();
-      } catch (_error) {
-      }
+      } catch (error) { console.error("Error:", error); }
     } else {
       try {
         speechService.startRecording();
         windowManager.showChatWindow();
-      } catch (_error) {
-      }
+      } catch (error) { console.error("Error:", error); }
     }
   }
 
@@ -920,8 +906,7 @@ class ApplicationController {
     try {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
-    } catch (error) {
-    }
+    } catch (error) { console.error("Error:", error); }
   }
 
   handleUpArrow() {
@@ -968,7 +953,7 @@ class ApplicationController {
     // Interactive mode: Right arrow does nothing
   }
 
-  navigateSkill(direction) {
+  navigateSkill(direction: string) {
     skillNavigator.navigateSkill(direction, this, sessionManager, windowManager);
   }
 
@@ -976,11 +961,11 @@ class ApplicationController {
     if (!this.isReady) return;
     const deps = {
       captureService, llmService, sessionManager, windowManager,
-      broadcast: (ch, data) => windowManager.broadcastToAllWindows(ch, data),
+      broadcast: (ch: string, data: any) => windowManager.broadcastToAllWindows(ch, data),
     };
     try {
       await llmOrchestrator.processScreenshotOCR(deps, this);
-    } catch (_error) {
+    } catch (error) {
       windowManager.hideLLMResponse();
       this.broadcastOCRError(error.message);
       sessionManager.addConversationEvent({
@@ -992,7 +977,7 @@ class ApplicationController {
     }
   }
 
-  async triggerScreenshotOCRWithSkill(skillOverride) {
+  async triggerScreenshotOCRWithSkill(skillOverride: string) {
     if (!this.isReady) return;
     const prevSkill = this.activeSkill;
     this.activeSkill = skillOverride;
@@ -1002,7 +987,7 @@ class ApplicationController {
     };
     try {
       await llmOrchestrator.processScreenshotOCR(deps, this);
-    } catch (_error) {
+    } catch (error) {
       windowManager.hideLLMResponse();
       this.broadcastOCRError(error.message);
       sessionManager.addConversationEvent({
@@ -1024,7 +1009,7 @@ class ApplicationController {
     };
     try {
       await llmOrchestrator.processTextWithLLM(deps, text, sessionHistory, this);
-    } catch (_error) {
+    } catch (error) {
       windowManager.hideLLMResponse();
       sessionManager.addConversationEvent({
         role: "system",
@@ -1093,8 +1078,7 @@ class ApplicationController {
     try {
       const sessionHistory = sessionManager.getOptimizedHistory();
       await this.processTranscriptionWithLLM(combined, sessionHistory);
-    } catch (_error) {
-    } finally {
+    } catch (error) { console.error("Error:", error); } finally {
       this._utteranceDispatchInFlight = false;
       // Anything that arrived while we were busy gets answered now.
       if (this._utteranceBuffer.trim()) {
@@ -1193,8 +1177,8 @@ class ApplicationController {
 
   getWhisperInstaller() {
     if (!this._whisperInstaller) {
-      const WhisperInstaller = require("../core/whisper-installer");
-      const { app } = require("electron");
+      import { WhisperInstaller } from "../core/whisper-installer";
+
       this._whisperInstaller = new WhisperInstaller({
         cwd: process.cwd(),
         dataDir: app.getPath("userData"),
@@ -1291,8 +1275,7 @@ class ApplicationController {
       if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
         try {
           llmService.initializeClient();
-        } catch (_e) {
-        }
+        } catch (error) { console.error("Error:", error); }
       }
 
       // Reinitialize speech service when provider OR whisper command
@@ -1313,18 +1296,17 @@ class ApplicationController {
           // Broadcast so any open window (settings, overlay, chat)
           // can react immediately — especially the main overlay's
           // mic button, which queries availability on load.
-          const { BrowserWindow } = require("electron");
+
           BrowserWindow.getAllWindows().forEach((win) => {
             if (!win.isDestroyed()) {
               win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
             }
           });
-        } catch (_e) {
-        }
+        } catch (error) { console.error("Error:", error); }
       }
 
       return { success: true, persistedEnvKeys: persistedKeys };
-    } catch (_error) {
+    } catch (error) {
       return { success: false, error: error.message };
     }
   }

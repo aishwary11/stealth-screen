@@ -41,16 +41,16 @@ class FirstRunManager {
         fs.mkdirSync(dir, { recursive: true });
       }
       fs.writeFileSync(this.envPath, template, 'utf8');
-      try { fs.chmodSync(this.envPath, 0o600); } catch (_) { /* best effort */ }
+      try { fs.chmodSync(this.envPath, 0o600); } catch (error) { console.error("Error:", error); /* best effort */ }
       return { created: true, path: this.envPath };
-    } catch (e) {
-      return { created: false, path: this.envPath, error: (e as Error).message };
+    } catch (error) {
+      return { created: false, path: this.envPath, error: (error as Error).message };
     }
   }
 
   markCompleted(): void {
     try { fs.writeFileSync(this.sentinelPath, new Date().toISOString(), 'utf8'); }
-    catch (_e) { /* sentinel write is best-effort */ }
+    catch (error) { console.error("Error:", error); /* sentinel */ }
   }
 
   getStatus(): { envExists: boolean; sentinelExists: boolean; geminiConfigured: boolean; azureConfigured: boolean; whisperConfigured: boolean; needsOnboarding: boolean } {
@@ -88,7 +88,7 @@ class FirstRunManager {
         result[key] = value;
       }
       return result;
-    } catch (_) {
+    } catch (error) {
       return {};
     }
   }
@@ -99,7 +99,7 @@ class FirstRunManager {
       path.join(__dirname, '..', '..', 'env.example'),
     ];
     for (const candidate of candidates) {
-      try { return fs.readFileSync(candidate, 'utf8'); } catch (_) { /* try next */ }
+      try { return fs.readFileSync(candidate, 'utf8'); } catch (error) { console.error("Error:", error); /* try next */ }
     }
     return [
       '# Stealth Screen configuration',

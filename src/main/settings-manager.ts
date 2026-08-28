@@ -136,7 +136,7 @@ export function persistEnvUpdates(envPath: string, updates: EnvUpdates): string[
   let existing = "";
   try {
     existing = fs.readFileSync(envPath, "utf8");
-  } catch (_) {
+  } catch (error) {
     existing = "";
   }
 
@@ -170,7 +170,7 @@ export function persistEnvUpdates(envPath: string, updates: EnvUpdates): string[
     const tmpPath = envPath + ".tmp";
     fs.writeFileSync(tmpPath, newContent, "utf8");
     fs.renameSync(tmpPath, envPath);
-  } catch (_) {
+  } catch (error) {
     return [];
   }
 
