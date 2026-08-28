@@ -178,12 +178,12 @@ if (typeof window === 'undefined') {
     }
   };
   global.document = global.window.document;
-  try { global.navigator = global.window.navigator; } catch (error) { /* navigator is getter-only in modern Electron */ }
+  try { global.navigator = global.window.navigator; } catch { /* getter-only in modern Electron */ }
   global.AudioContext = global.window.AudioContext;
   global.webkitAudioContext = global.window.webkitAudioContext;
-  try { global.URL = global.window.URL; } catch (error) { /* URL may be getter-only */ }
-  try { global.Blob = global.window.Blob; } catch (error) { /* Blob may be getter-only */ }
-  try { global.File = global.window.File; } catch (error) { /* File may be getter-only */ }
+  try { global.URL = global.window.URL; } catch { /* getter-only */ }
+  try { global.Blob = global.window.Blob; } catch { /* getter-only */ }
+  try { global.File = global.window.File; } catch { /* getter-only */ }
 
   if (!global.performance) {
     global.performance = {
@@ -1468,7 +1468,7 @@ function createSpeechService(options: any = {}) {
         child.on("error", (_error) => {
   
           if (recording) {
-            try { recording.stop(); } catch (error) { console.error("Error:", error); /* logged */ }
+            try { recording.stop(); } catch { /* already stopped */ }
             recording = null;
           }
           if (isRecording) tryNextProgram();

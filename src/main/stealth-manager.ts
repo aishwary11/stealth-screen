@@ -103,7 +103,7 @@ export function updateAppIcon(
       if (app.dock) {
         app.dock.setIcon(fullIconPath);
         const retryDockIcon = (): void => {
-          try { app.dock?.setIcon(fullIconPath); } catch (error) { console.error("Error:", error); }
+          try { app.dock?.setIcon(fullIconPath); } catch { /* dock may not be available */ }
         };
         setTimeout(retryDockIcon, 100);
         setTimeout(retryDockIcon, 500);

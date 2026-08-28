@@ -55,7 +55,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   downloadWhisperModel: (modelName: string) => ipcRenderer.invoke('download-whisper-model', modelName),
   onInstallProgress: (callback: (line: string) => void) => {
     const wrapped = (_event: Electron.IpcRendererEvent, line: string) => {
-      try { callback(line); } catch (error) { console.error("onInstallProgress error:", error); }
+      try { callback(line); } catch { /* ignore */ }
     };
     ipcRenderer.on('install-progress', wrapped);
     return () => ipcRenderer.removeListener('install-progress', wrapped);

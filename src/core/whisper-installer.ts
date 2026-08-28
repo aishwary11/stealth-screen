@@ -89,7 +89,7 @@ interface WhisperInstallerOptions {
 function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onProgress }: ExecOptions = {}): Promise<ExecResult> {
   const log = (line: string) => {
     if (typeof onProgress === 'function' && line) {
-      try { onProgress(line); } catch (error) { console.error("Error:", error); /* logged */ }
+      try { onProgress(line); } catch { /* ignore callback errors */ }
     }
   };
 
@@ -134,7 +134,7 @@ function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onPr
 
     const killTimer = setTimeout(() => {
       log(`! Command timed out after ${timeout}ms — killing`);
-      try { child.kill('SIGKILL'); } catch (error) { console.error("Error:", error); /* logged */ }
+      try { child.kill("SIGKILL"); } catch { /* process may already be dead */ }
       finish({
         ok: false,
         timeout: true,
@@ -506,7 +506,7 @@ function createWhisperInstaller(options: any = {}) {
   async function downloadModel(modelName = 'small', { onProgress }: { onProgress?: (line: string) => void } = {}): Promise<DownloadResult> {
   const log = (line: string) => {
     if (typeof onProgress === 'function' && line) {
-      try { onProgress(line); } catch (error) { console.error("Error:", error); /* logged */ }
+      try { onProgress(line); } catch { /* ignore callback errors */ }
     }
   };
   
@@ -520,7 +520,7 @@ function createWhisperInstaller(options: any = {}) {
   }
   
   const downloadRoot = getModelDir();
-  try { fs.mkdirSync(downloadRoot, { recursive: true }); } catch (error) { console.error("Error:", error); /* best effort */ }
+  try { fs.mkdirSync(downloadRoot, { recursive: true }); } catch { /* directory may already exist */ }
   log(`→ Downloading ${modelName} weights to ${downloadRoot} (this may take a minute)…`);
   const loadResult = await runExecFn(pythonCmd, [
     '-c',

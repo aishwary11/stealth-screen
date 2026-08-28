@@ -35,7 +35,7 @@ function createFirstRunManager(options: FirstRunOptions = {}) {
       fs.mkdirSync(dir, { recursive: true });
     }
     fs.writeFileSync(envPath, template, 'utf8');
-    try { fs.chmodSync(envPath, 0o600); } catch (error) { console.error("Error:", error); /* best effort */ }
+    try { fs.chmodSync(envPath, 0o600); } catch { /* best effort */ }
     return { created: true, path: envPath };
   } catch (error) {
     return { created: false, path: envPath, error: (error as Error).message };
@@ -93,7 +93,7 @@ function createFirstRunManager(options: FirstRunOptions = {}) {
     path.join(__dirname, '..', '..', 'env.example'),
   ];
   for (const candidate of candidates) {
-    try { return fs.readFileSync(candidate, 'utf8'); } catch (error) { console.error("Error:", error); /* try next */ }
+    try { return fs.readFileSync(candidate, "utf8"); } catch { /* try next candidate */ }
   }
   return [
     '# Stealth Screen configuration',

@@ -1,10 +1,10 @@
 // @ts-nocheck
 import "dotenv/config";
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, session, shell } from 'electron';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import fs from 'node:node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CAPTURE_STEALTH, describeCapabilities } from '../core/stealth-capabilities';
 
 // IPC channel name constants — eliminates sonarjs/no-duplicate-string
@@ -76,18 +76,16 @@ import { promptLoader } from "./prompt-loader";
 import sessionManager from './session-manager';
 import windowManager from "./window-manager";
 
-function createApplicationController(options: any = {}) {
+function createApplicationController() {
   const isReady = false;
   const starting = false;
   const activeSkill = "capture";
-  const codingLanguage = "javascript";
   const speechAvailable = false;
   let _utteranceBuffer = "";
   let _utteranceTimer: ReturnType<typeof setTimeout> | null = null;
   let _utteranceDispatchInFlight = false;
   const _utteranceCoalesceMs = 800;
   let _whisperInstaller: any = null;
-  const isFirstRun = false;
 
   function setupStealth() {
     stealthManager.setupStealth(config, app);
@@ -104,7 +102,6 @@ function createApplicationController(options: any = {}) {
   }
 
   function handleSecondInstance() {
-
     const focusExistingWindows = () => {
       try {
         const mainWindow = windowManager.getWindow("main");
@@ -149,7 +146,7 @@ function createApplicationController(options: any = {}) {
       platform: process.platform,
       release: os.release()
     });
-    const _slog = (msg: string) => process.stderr.write('[Stealth Screen] ' + msg + String.fromCharCode(10));
+    const _slog = (msg: string) => process.stderr.write('[Stealth Screen] ' + msg + String.fromCodePoint(10));
     if (stealthCaps.captureStealth === CAPTURE_STEALTH.NONE) {
       _slog('[Stealth] WARNING: Screen capture protection is NOT available on this platform.');
       if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
@@ -197,9 +194,9 @@ function createApplicationController(options: any = {}) {
           try {
             windowManager.showOnboarding();
             windowManager.broadcastToAllWindows("first-run", status);
-          } catch (error) {
+          } catch {
             // Fallback to legacy settings prompt
-            try { windowManager.showSettings(); } catch (error) { console.error("Error:", error); /* logged */ }
+            try { windowManager.showSettings(); } catch { console.error("showSettings failed"); }
           }
         }, 800);
       } else {
@@ -692,7 +689,7 @@ function createApplicationController(options: any = {}) {
         const sender = event.sender;
         return await installer.install({
           onProgress: (line: string) => {
-            try { sender.send("install-progress", line); } catch (error) { console.error("Error:", error); /* logged */ }
+            try { sender.send("install-progress", line); } catch { /* ignore send errors */ }
           },
         });
       } catch (error) {
@@ -707,7 +704,7 @@ function createApplicationController(options: any = {}) {
         const sender = event.sender;
         return await installer.downloadModel(modelName || 'small', {
           onProgress: (line: string) => {
-            try { sender.send("install-progress", line); } catch (error) { console.error("Error:", error); /* logged */ }
+            try { sender.send("install-progress", line); } catch { /* ignore send errors */ }
           },
         });
       } catch (error) {

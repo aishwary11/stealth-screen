@@ -228,7 +228,7 @@ export default class WhisperWorkerService {
     if (message.event === 'progress') {
       const listener = this._progressListeners.get(message.id);
       if (listener) {
-        try { listener(message.ratio || 0); } catch (error) { console.error("Error:", error); /* logged */ }
+        try { listener(message.ratio || 0); } catch { /* ignore */ }
       }
       return;
     }
@@ -329,7 +329,7 @@ export default class WhisperWorkerService {
     const gracefulTimeoutMs = 5000;
     const killTimer = setTimeout(() => {
       if (this.process && !this.process.killed) {
-        try { this.process.kill(); } catch (error) { console.error("Error:", error); /* logged */ }
+        try { this.process.kill(); } catch { /* process may already be dead */ }
       }
     }, gracefulTimeoutMs);
 
