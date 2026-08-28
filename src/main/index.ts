@@ -90,11 +90,11 @@ function createApplicationController(options: any = {}) {
   const activeSkill = "capture";
   const codingLanguage = "javascript";
   const speechAvailable = false;
-  const _utteranceBuffer = "";
-  const _utteranceTimer = null;
-  const _utteranceDispatchInFlight = false;
-  const _utteranceCoalesceMs = 800;
-  const _whisperInstaller = null;
+  let _utteranceBuffer = "";
+  let _utteranceTimer: ReturnType<typeof setTimeout> | null = null;
+  let _utteranceDispatchInFlight = false;
+  let _utteranceCoalesceMs = 800;
+  let _whisperInstaller: any = null;
   const isFirstRun = false;
 
   function setupStealth() {
