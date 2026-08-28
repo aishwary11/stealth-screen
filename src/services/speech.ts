@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as config from '../core/config';
 const EVT_RECORDING_STOPPED = 'recording-stopped';
 // Enhanced polyfills for Azure Speech SDK in Node.js environment

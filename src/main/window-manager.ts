@@ -1,12 +1,37 @@
-// @ts-nocheck
 const SCREEN_SAVER_LEVEL = 'screen-saver';
 const POPUP_MENU_LEVEL = 'popup-menu';
 const COLOR_TRANSPARENT = '#00000000';
 
-const { BrowserWindow, screen, desktopCapturer, shell } = require('electron');
+import { BrowserWindow, screen, desktopCapturer, shell } from "electron";
 import * as config from '../core/config';
 
 class WindowManager {
+  windows: Map<string, any> = new Map();
+  activeWindow: string = "main";
+  isInteractive: boolean = true;
+  isVisible: boolean = false;
+  currentDisplay: any = null;
+  screenWatcher: any = null;
+  desktopWatcher: any = null;
+  lastActiveSpace: any = null;
+  screenCaptureAvailabilityWatcher: any = null;
+  isScreenBeingShared: boolean = false;
+  wasVisibleBeforeSharing: boolean = false;
+  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any } = { available: null, lastError: null, lastCheckedAt: null };
+  isCheckingScreenCaptureStatus: boolean = false;
+  isInitialized: boolean = false;
+  isInitializing: boolean = false;
+  isRecording: boolean = false;
+  lastEnforceTime: number = 0;
+  enforceDebounceMs: number = 1000;
+  focusLocked: boolean = false;
+  bindWindows: boolean = true;
+  windowGap: number = 10;
+  boundWindowsPosition: { x: number; y: number } = { x: 0, y: 0 };
+  windowConfigs: Record<string, any> = {};
+  _cursorCssNone: string = "";
+  _cursorCssDefault: string = "";
+  _warnedNoContentProtection: boolean = false;
   constructor () {
     this.windows = new Map();
     this.activeWindow = 'main';

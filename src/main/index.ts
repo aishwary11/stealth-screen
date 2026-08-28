@@ -1,14 +1,14 @@
-// @ts-nocheck
-import path from 'path';
+import "dotenv/config";
+import { app, BrowserWindow, globalShortcut, ipcMain, session } from 'electron';
 import fs from 'fs';
+import path from 'path';
 import { fileURLToPath } from 'url';
-import { app, BrowserWindow, globalShortcut, session, ipcMain } from 'electron';
-import { describeCapabilities, CAPTURE_STEALTH } from '../core/stealth-capabilities';
+import { CAPTURE_STEALTH, describeCapabilities } from '../core/stealth-capabilities';
 
 // IPC channel name constants — eliminates sonarjs/no-duplicate-string
-const IPC_SPEECH_AVAILABILITY          = "speech-availability";
-const IPC_TRANSCRIPTION_RECEIVED       = "transcription-received";
-const IPC_SKILL_UPDATED                = "skill-updated";
+const IPC_SPEECH_AVAILABILITY = "speech-availability";
+const IPC_TRANSCRIPTION_RECEIVED = "transcription-received";
+const IPC_SKILL_UPDATED = "skill-updated";
 
 function resolveEnvPath() {
   try {
@@ -31,7 +31,6 @@ function resolveEnvPath() {
   }
 }
 const ENV_PATH = resolveEnvPath();
-import "dotenv/config";
 
 // Format a value for a single .env line. Newlines are collapsed to spaces and
 // backslashes are kept verbatim (doubling them corrupts Windows paths on the
@@ -71,9 +70,9 @@ app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 app.commandLine.appendSwitch("disable-speech-synthesis");
 app.commandLine.appendSwitch("mute-audio");
 
+import { decideCertificateVerdict } from "../core/cert-policy";
 import * as config from '../core/config';
 import { FirstRunManager } from "../core/first-run";
-import { decideCertificateVerdict } from "../core/cert-policy";
 
 // ── Global crash guard ──
 // The speech path spawns external processes (Whisper CLI, and on macOS/Linux
@@ -92,20 +91,20 @@ process.on("unhandledRejection", (reason) => {
 // Services
 // Screen capture (image-based)
 import captureService from "../services/capture";
-import speechService from "../services/speech";
 import llmService from "../services/llm";
+import speechService from "../services/speech";
 
-import settingsManager from "./settings-manager";
-import * as stealthManager from "./stealth-manager";
-import * as skillNavigator from "./skill-navigator";
-import * as voiceRouter from "./voice-router";
 import * as llmOrchestrator from "../services/llm-orchestrator";
+import settingsManager from "./settings-manager";
+import * as skillNavigator from "./skill-navigator";
+import * as stealthManager from "./stealth-manager";
+import * as voiceRouter from "./voice-router";
 
 
 
 // Managers
-import windowManager from "./window-manager";
 import sessionManager from './session-manager';
+import windowManager from "./window-manager";
 
 class ApplicationController {
   constructor () {
@@ -291,19 +290,10 @@ class ApplicationController {
       }
       callback({ requestHeaders: details.requestHeaders });
     });
-
-    // Certificate verification. The policy lives in src/core/cert-policy.js so
-    // it can be tested without booting Electron — see test/cert-policy.test.js.
     ses.setCertificateVerifyProc((request, callback) => {
       const verdict = decideCertificateVerdict(request);
-      if (verdict.bypassed) {
-      }
       callback(verdict.code);
     });
-
-    // The bypass is a deliberate, user-requested exception. Announce it every
-    // launch so it is never a silent property of the build.
-
   }
 
   setupPermissions() {
@@ -321,7 +311,8 @@ class ApplicationController {
         const page = normalizeForComparison(pagePath);
         const root = normalizeForComparison(appRoot + path.sep);
         return page.startsWith(root);
-      } catch (_) {
+      } catch (error) {
+        console.error("Error occurred while checking trusted app contents:", error);
         return false;
       }
     };

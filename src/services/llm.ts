@@ -1,4 +1,3 @@
-// @ts-nocheck
 const ERR_LLM_NOT_INITIALIZED = 'ERR_LLM_NOT_INITIALIZED';
 const LLM_GEMINI_ENABLE_FALLBACK = 'llm.gemini.enableFallbackMethod';
 const LLM_GEMINI_TIMEOUT = 'llm.gemini.timeout';
