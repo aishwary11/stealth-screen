@@ -35,24 +35,8 @@ function createLLMService(options: any = {}) {
     }
 
   function getGenerationConfig(overrides = {}) {
-  const defaults = config.get('llm.gemini.generation') || {};
-  const fallback = {
-    temperature: 0.7,
-    topK: 40,
-    topP: 0.95,
-    maxOutputTokens: 4096
-  };
-  
-  const merged = { ...fallback, ...defaults, ...overrides };
-  return Object.fromEntries(
-    Object.entries(merged).filter(([, value]) => value !== undefined && value !== null)
-  );
-    }
 
   function applyGenerationDefaults(request, overrides = {}) {
-  request.generationConfig = getGenerationConfig({ ...(request.generationConfig || {}), ...overrides });
-  return request;
-    }
 
   function extractTextFromCandidates(response) {
   // New @google/genai SDK exposes response.text as a convenience getter.
@@ -100,6 +84,538 @@ function createLLMService(options: any = {}) {
     finishReason: candidateWithText.finishReason || null
   };
     }
+
+  function formatImageInstruction(activeSkill, programmingLanguage) {
+  const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
+  return 'Solve  Give ONLY the function. No explanation. No approach comments. Just code + Time/Space complexity.' + langNote;
+    }
+
+  function enforceProgrammingLanguage(text, programmingLanguage) {
+  try {
+    if (!text || !programmingLanguage) return text;
+    const languageMeta = getProgrammingLanguageMeta(programmingLanguage);
+    const fenceTag = languageMeta.fenceTag || 'text';
+  
+    // Replace all triple-backtick fences' language token with the selected tag
+    const replacedBackticks = text.replace(/```([^\n]*)\n/g, (match, info) => {
+      const current = (info || '').trim();
+      // If already the desired fenceTag as the first token, keep as is
+      if (current.split(/\s+/)[0].toLowerCase() === fenceTag) return match;
+      return '```' + fenceTag + '\n';
+    });
+  
+    // Optionally normalize tildes fences to backticks with correct tag
+    return replacedBackticks.replace(/~~~([^\n]*)\n/g, () => '```' + fenceTag + '\n');
+  } catch (error) {
+    return text;
+  }
+    }
+
+  function getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
+  const isCapture = activeSkill === 'capture';
+  const langLine = programmingLanguage
+    ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
+    : "";
+  const builtInRule = isCapture
+    ? "USE built-in functions (split, reverse, sort, map, filter)."
+    : "NO built-in functions. Write with loops. For Go use []byte not []rune.";
+  return [
+    "You are a " + activeSkill + " expert.",
+    "Give ONLY the function. No package declaration, no main.",
+    "Imports allowed when needed.",
+    builtInRule,
+    "Code must be readable: meaningful names, one statement per line, proper indentation.",
+    "You MUST include 3 parts in this exact order:",
+    "1) Code block in triple backticks",
+    "2) Time: O(...) Space: O(...)",
+    "3) Explanation: explain important steps (2-3 bullet lines)",
+    "SELF-VALIDATE before returning:",
+    "- Trace code with a test input — does it produce correct output?",
+    "- Check edge cases: empty input, single element, duplicates.",
+    "- If any check fails, fix and re-validate.",
+    langLine,
+    "No preamble. Just the output.",
+  ].filter(Boolean).join(String.fromCharCode(10));
+    }
+
+  function formatUserMessage(text, activeSkill) {
+  return `Context: ${activeSkill.toUpperCase()} analysis request\n\nText to analyze:\n${text}`;
+    }
+
+  function _extractChunkText(chunk) {
+  try {
+    const t = chunk && chunk.text;
+    if (typeof t === 'string') {
+      return t;
+    }
+  } catch (error) {
+    // `.text` getter can throw on non-text parts; fall through to manual read.
+  }
+  try {
+    const parts = (chunk && chunk.candidates && chunk.candidates[0] &&
+      chunk.candidates[0].content && chunk.candidates[0].content.parts) || [];
+    return parts.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join('');
+  } catch (error) {
+    return '';
+  }
+    }
+
+  function getUserAgent() {
+  try {
+    // Try to get user agent from Electron if available
+    if (typeof navigator !== 'undefined' && navigator.userAgent) {
+      return navigator.userAgent;
+    }
+    return `Node.js/${process.version} (${process.platform}; ${process.arch})`;
+  } catch {
+    return 'Unknown';
+  }
+    }
+
+  function analyzeError(error) {
+  const errorMessage = error.message.toLowerCase();
+  
+  // Network connectivity errors
+  if (errorMessage.includes('fetch failed') ||
+    errorMessage.includes('network error') ||
+    errorMessage.includes('enotfound') ||
+    errorMessage.includes('econnrefused') ||
+    errorMessage.includes('timeout')) {
+    return {
+      type: 'NETWORK_ERROR',
+      isNetworkError: true,
+      suggestedAction: 'Check internet connection and firewall settings'
+    };
+  }
+  
+  // API key errors
+  if (errorMessage.includes('unauthorized') ||
+    errorMessage.includes('invalid api key') ||
+    errorMessage.includes('forbidden')) {
+    return {
+      type: 'AUTH_ERROR',
+      isNetworkError: false,
+      suggestedAction: 'Verify Gemini API key configuration'
+    };
+  }
+  
+  // Rate limiting
+  if (errorMessage.includes('quota') ||
+    errorMessage.includes('rate limit') ||
+    errorMessage.includes('too many requests')) {
+    return {
+      type: 'RATE_LIMIT_ERROR',
+      isNetworkError: false,
+      suggestedAction: 'Wait before retrying or check API quota'
+    };
+  }
+  
+  // Timeout errors
+  if (errorMessage.includes('request timeout') || errorMessage.includes('etimedout')) {
+    return {
+      type: 'TIMEOUT_ERROR',
+      isNetworkError: true,
+      suggestedAction: 'Check network latency or increase timeout'
+    };
+  }
+  
+  return {
+    type: 'UNKNOWN_ERROR',
+    isNetworkError: false,
+    suggestedAction: 'Check logs for more details'
+  };
+    }
+
+  function generateFallbackResponse(text, activeSkill) {
+  
+  const fallbackResponses = {
+    'dsa': `${API_RATE_LIMITED_MSG} or use Ctrl+Shift+S.`,
+    'system-design': API_RATE_LIMITED_MSG,
+    'programming': API_RATE_LIMITED_MSG,
+    'default': API_RATE_LIMITED_MSG
+  };
+  
+  const response = fallbackResponses[activeSkill] || fallbackResponses.default;
+  
+  return {
+    response,
+    metadata: {
+      skill: activeSkill,
+      processingTime: 0,
+      requestId: requestCount,
+      usedFallback: true
+    }
+  };
+    }
+
+  function generateIntelligentFallbackResponse(text, activeSkill) {
+  
+  // Simple heuristic to determine if message seems skill-related
+  const skillKeywords = {
+    'dsa': ['algorithm', 'data structure', 'array', 'tree', 'graph', 'sort', 'search', 'complexity', 'big o'],
+    'programming': ['code', 'function', 'variable', 'class', 'method', 'bug', 'debug', 'syntax'],
+    'system-design': ['scalability', 'database', 'architecture', 'microservice', 'load balancer', 'cache'],
+    'behavioral': ['interview', 'experience', 'situation', 'leadership', 'conflict', 'team'],
+    'sales': ['customer', 'deal', 'negotiation', 'price', 'revenue', 'prospect'],
+    'presentation': ['slide', 'audience', 'public speaking', 'presentation', 'nervous'],
+    'data-science': ['data', 'model', 'machine learning', 'statistics', 'analytics', 'python', 'pandas'],
+    'devops': ['deployment', 'ci/cd', 'docker', 'kubernetes', 'infrastructure', 'monitoring'],
+    'negotiation': ['negotiate', 'compromise', 'agreement', 'terms', 'conflict resolution']
+  };
+  
+  const textLower = text.toLowerCase();
+  const relevantKeywords = skillKeywords[activeSkill] || [];
+  const hasRelevantKeywords = relevantKeywords.some(keyword => textLower.includes(keyword));
+  
+  // Check for question indicators
+  const questionIndicators = ['how', 'what', 'why', 'when', 'where', 'can you', 'could you', 'should i', '?'];
+  const seemsLikeQuestion = questionIndicators.some(indicator => textLower.includes(indicator));
+  
+  let response;
+  if (hasRelevantKeywords || seemsLikeQuestion) {
+    response = `I'm having trouble processing that right now, but it sounds like a ${activeSkill} question. Could you rephrase or ask more specifically about what you need help with?`;
+  } else {
+    response = `Yeah, I'm listening. Ask your question relevant to ${activeSkill}.`;
+  }
+  
+  return {
+    response,
+    metadata: {
+      skill: activeSkill,
+      processingTime: 0,
+      requestId: requestCount,
+      usedFallback: true,
+      isTranscriptionResponse: true
+    }
+  };
+    }
+
+  function _friendlyTestError(error, analysis) {
+  const type = analysis?.type;
+  const raw = (error?.message || '').toLowerCase();
+  
+  if (type === 'NETWORK_ERROR' || raw.includes('fetch failed') || raw.includes('enotfound')) {
+    return 'Cannot reach Google servers. Check your internet connection, firewall, or VPN settings.';
+  }
+  if (type === 'AUTH_ERROR' || raw.includes('api key') || raw.includes('401') || raw.includes('403')) {
+    return 'Invalid API key or insufficient permissions. Double-check the key at aistudio.google.com/apikey.';
+  }
+  if (type === RATE_LIMIT_ERROR || raw.includes('429') || raw.includes('quota')) {
+    return 'Rate limit or quota exceeded. Wait a moment or check your Google Cloud billing.';
+  }
+  if (type === 'TIMEOUT_ERROR') {
+    return 'Request timed out. The Google API may be slow or unreachable right now.';
+  }
+  if (type === 'MODEL_ERROR' || raw.includes('model') || raw.includes('404')) {
+    return 'The configured Gemini model is unavailable. Try a different model in Settings.';
+  }
+  if (raw.includes('503') || raw.includes('unavailable') || raw.includes(ERROR_HIGH_DEMAND)) {
+    return 'Gemini is experiencing high demand. Please wait a moment and try again.';
+  }
+  // Fall back to a stripped-down raw message (no SDK prefix noise)
+  return (error?.message || 'Connection failed').replace(/^\[(GoogleGenerativeAI|GoogleGenAI) Error\]:\s*/i, '');
+    }
+
+  function getStats() {
+  return {
+    isInitialized: isInitialized,
+    requestCount: requestCount,
+    errorCount: errorCount,
+    successRate: requestCount > 0 ? ((requestCount - errorCount) / requestCount) * 100 : 0,
+    config: config.get('llm.gemini')
+  };
+    }
+
+  function delay(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+  function updateApiKey(newApiKey) {
+  process.env.GEMINI_API_KEY = newApiKey;
+  isInitialized = false;
+  initializeClient();
+  
+    }
+
+  function buildIntelligentTranscriptionRequestWithHistory(text, activeSkill, conversationHistory, skillContext, programmingLanguage) {
+  const request = {
+    contents: []
+  };
+  
+  applyGenerationDefaults(request);
+  
+  // For chat/transcription messages, DO NOT include the full skill prompt; use only the intelligent filter prompt
+  const intelligentPrompt = getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage);
+  request.systemInstruction = { parts: [{ text: intelligentPrompt }] };
+  
+  // Add recent conversation history (excluding system messages) with validation
+  const conversationContents = conversationHistory
+    .filter(event => {
+      // Filter out system messages and ensure content exists and is valid
+      return event.role !== 'system' &&
+        event.content &&
+        typeof event.content === 'string' &&
+        event.content.trim().length > 0;
+    })
+    .slice(-8) // Keep last 8 exchanges for context
+    .map(event => {
+      const content = event.content.trim();
+      if (!content) {
+        return null;
+      }
+      return {
+        role: event.role === 'model' ? 'model' : 'user',
+        parts: [{ text: content }]
+      };
+    })
+    .filter(content => content !== null); // Remove any null entries
+  
+  // Add the conversation history
+  request.contents.push(...conversationContents);
+  
+  // Validate and add the current transcription
+  const cleanText = text && typeof text === 'string' ? text.trim() : '';
+  if (!cleanText) {
+    throw new Error('Empty or invalid transcription text provided');
+  }
+  
+  request.contents.push({
+    role: 'user',
+    parts: [{ text: cleanText }]
+  });
+  
+  // Ensure we have at least one content item
+  if (request.contents.length === 0) {
+    throw new Error('No valid content to send to Gemini API');
+  }
+  
+  
+  return request;
+    }
+
+  function buildGeminiRequestWithHistory(text, activeSkill, conversationHistory, skillContext, _programmingLanguage) {
+  const request = {
+    contents: []
+  };
+  
+  applyGenerationDefaults(request);
+  
+  // Use the skill prompt from context (which may already include programming language)
+  if (skillContext.skillPrompt) {
+    request.systemInstruction = {
+      parts: [{ text: skillContext.skillPrompt }]
+    };
+  
+  }
+  
+  // Add conversation history (excluding system messages) with validation
+  const conversationContents = conversationHistory
+    .filter(event => {
+      return event.role !== 'system' &&
+        event.content &&
+        typeof event.content === 'string' &&
+        event.content.trim().length > 0;
+    })
+    .map(event => {
+      const content = event.content.trim();
+      return {
+        role: event.role === 'model' ? 'model' : 'user',
+        parts: [{ text: content }]
+      };
+    });
+  
+  // Add the conversation history
+  request.contents.push(...conversationContents);
+  
+  // Format and validate the current user input
+  const formattedMessage = formatUserMessage(text, activeSkill);
+  if (!formattedMessage || formattedMessage.trim().length === 0) {
+    throw new Error('Failed to format user message or message is empty');
+  }
+  
+  // Add the current user input
+  request.contents.push({
+    role: 'user',
+    parts: [{ text: formattedMessage }]
+  });
+  
+  
+  return request;
+    }
+
+  function _streamRequestForModel(geminiRequest, modelName, apiKey, onDelta) {
+  const timeout = config.get(LLM_GEMINI_TIMEOUT);
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse`;
+  const postData = JSON.stringify(geminiRequest);
+  const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
+  
+  const options = {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+      'Content-Length': Buffer.byteLength(postData),
+      'User-Agent': getUserAgent()
+    },
+    timeout,
+    agent
+  };
+  
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, options, (res) => {
+      if (res.statusCode !== 200) {
+        let errBody = '';
+        res.on('data', (c) => { errBody += c; });
+        res.on('end', () => reject(new Error(`HTTP ${res.statusCode}: ${errBody}`)));
+        return;
+      }
+  
+      let fullText = '';
+      let buffer = '';
+  
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        buffer += chunk;
+        let idx;
+        while ((idx = buffer.indexOf('\n')) !== -1) {
+          const line = buffer.slice(0, idx).trim();
+          buffer = buffer.slice(idx + 1);
+          if (!line.startsWith('data:')) {
+            continue;
+          }
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') {
+            continue;
+          }
+          try {
+            const json = JSON.parse(payload);
+            const piece = _extractChunkText(json);
+            if (piece) {
+              fullText += piece;
+              if (typeof onDelta === 'function') {
+                onDelta(piece);
+              }
+            }
+          } catch (error) {
+            // Partial JSON across chunk boundaries is rare with line framing;
+            // skip anything that doesn't parse cleanly.
+          }
+        }
+      });
+  
+      res.on('end', () => resolve(fullText.trim()));
+      res.on('error', (error) => reject(new Error(`Streaming response error: ${error.message}`)));
+    });
+  
+    req.on('error', (error) => reject(new Error(`Streaming request failed: ${error.message}`)));
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('Streaming request timeout'));
+    });
+  
+    req.write(postData);
+    req.end();
+  });
+    }
+
+  function buildIntelligentTranscriptionRequest(text, activeSkill, sessionMemory, programmingLanguage) {
+  // Validate input text first
+  const cleanText = text && typeof text === 'string' ? text.trim() : '';
+  if (!cleanText) {
+    throw new Error('Empty or invalid transcription text provided to buildIntelligentTranscriptionRequest');
+  }
+  
+  // Check if we have the new conversation history format
+  
+  if (sessionManager && typeof sessionManager.getConversationHistory === 'function') {
+    const conversationHistory = sessionManager.getConversationHistory(10);
+    const skillContext = sessionManager.getSkillContext(activeSkill, programmingLanguage);
+    return buildIntelligentTranscriptionRequestWithHistory(cleanText, activeSkill, conversationHistory, skillContext, programmingLanguage);
+  }
+  
+  // Fallback to basic intelligent request
+  const request = {
+    contents: []
+  };
+  
+  applyGenerationDefaults(request);
+  
+  // Add intelligent filtering system instruction
+  const intelligentPrompt = getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage);
+  if (!intelligentPrompt) {
+    throw new Error('Failed to generate intelligent transcription prompt');
+  }
+  
+  request.systemInstruction = {
+    parts: [{ text: intelligentPrompt }]
+  };
+  
+  request.contents.push({
+    role: 'user',
+    parts: [{ text: cleanText }]
+  });
+  
+  
+  return request;
+    }
+
+  function buildGeminiRequest(text, activeSkill, sessionMemory, programmingLanguage) {
+  // Check if we have the new conversation history format
+  
+  if (sessionManager && typeof sessionManager.getConversationHistory === 'function') {
+    const conversationHistory = sessionManager.getConversationHistory(15);
+    const skillContext = sessionManager.getSkillContext(activeSkill, programmingLanguage);
+    return buildGeminiRequestWithHistory(text, activeSkill, conversationHistory, skillContext, programmingLanguage);
+  }
+  
+  // Fallback to old method for compatibility - now with programming language support
+  const requestComponents = promptLoader.getRequestComponents(
+    activeSkill,
+    text,
+    sessionMemory,
+    programmingLanguage
+  );
+  
+  const request = {
+    contents: []
+  };
+  
+  applyGenerationDefaults(request);
+  
+  // Use the skill prompt that already has programming language injected
+  if (requestComponents.shouldUseModelMemory && requestComponents.skillPrompt) {
+    (request as any).systemInstruction = {
+      parts: [{ text: requestComponents.skillPrompt }]
+    };
+  
+  }
+  
+  request.contents.push({
+    role: 'user',
+    parts: [{ text: formatUserMessage(text, activeSkill) }]
+  });
+  
+  return request;
+    }
+
+  const defaults = config.get('llm.gemini.generation') || {};
+  const fallback = {
+    temperature: 0.7,
+    topK: 40,
+    topP: 0.95,
+    maxOutputTokens: 4096
+  };
+  
+  const merged = { ...fallback, ...defaults, ...overrides };
+  return Object.fromEntries(
+    Object.entries(merged).filter(([, value]) => value !== undefined && value !== null)
+  );
+    }
+
+  request.generationConfig = getGenerationConfig({ ...(request.generationConfig || {}), ...overrides });
+  return request;
+    }
+
 
   async function processImageWithSkill(imageBuffer, mimeType, activeSkill, _sessionMemory = [], programmingLanguage = null) {
   if (!isInitialized) {
@@ -256,10 +772,6 @@ function createLLMService(options: any = {}) {
   }
     }
 
-  function formatImageInstruction(activeSkill, programmingLanguage) {
-  const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
-  return 'Solve  Give ONLY the function. No explanation. No approach comments. Just code + Time/Space complexity.' + langNote;
-    }
 
   async function processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
   if (!isInitialized) {
@@ -412,243 +924,12 @@ function createLLMService(options: any = {}) {
   }
     }
 
-  function enforceProgrammingLanguage(text, programmingLanguage) {
-  try {
-    if (!text || !programmingLanguage) return text;
-    const languageMeta = getProgrammingLanguageMeta(programmingLanguage);
-    const fenceTag = languageMeta.fenceTag || 'text';
-  
-    // Replace all triple-backtick fences' language token with the selected tag
-    const replacedBackticks = text.replace(/```([^\n]*)\n/g, (match, info) => {
-      const current = (info || '').trim();
-      // If already the desired fenceTag as the first token, keep as is
-      if (current.split(/\s+/)[0].toLowerCase() === fenceTag) return match;
-      return '```' + fenceTag + '\n';
-    });
-  
-    // Optionally normalize tildes fences to backticks with correct tag
-    return replacedBackticks.replace(/~~~([^\n]*)\n/g, () => '```' + fenceTag + '\n');
-  } catch (error) {
-    return text;
-  }
-    }
 
-  function buildGeminiRequest(text, activeSkill, sessionMemory, programmingLanguage) {
-  // Check if we have the new conversation history format
-  
-  if (sessionManager && typeof sessionManager.getConversationHistory === 'function') {
-    const conversationHistory = sessionManager.getConversationHistory(15);
-    const skillContext = sessionManager.getSkillContext(activeSkill, programmingLanguage);
-    return buildGeminiRequestWithHistory(text, activeSkill, conversationHistory, skillContext, programmingLanguage);
-  }
-  
-  // Fallback to old method for compatibility - now with programming language support
-  const requestComponents = promptLoader.getRequestComponents(
-    activeSkill,
-    text,
-    sessionMemory,
-    programmingLanguage
-  );
-  
-  const request = {
-    contents: []
-  };
-  
-  applyGenerationDefaults(request);
-  
-  // Use the skill prompt that already has programming language injected
-  if (requestComponents.shouldUseModelMemory && requestComponents.skillPrompt) {
-    (request as any).systemInstruction = {
-      parts: [{ text: requestComponents.skillPrompt }]
-    };
-  
-  }
-  
-  request.contents.push({
-    role: 'user',
-    parts: [{ text: formatUserMessage(text, activeSkill) }]
-  });
-  
-  return request;
-    }
 
-  function buildGeminiRequestWithHistory(text, activeSkill, conversationHistory, skillContext, _programmingLanguage) {
-  const request = {
-    contents: []
-  };
-  
-  applyGenerationDefaults(request);
-  
-  // Use the skill prompt from context (which may already include programming language)
-  if (skillContext.skillPrompt) {
-    request.systemInstruction = {
-      parts: [{ text: skillContext.skillPrompt }]
-    };
-  
-  }
-  
-  // Add conversation history (excluding system messages) with validation
-  const conversationContents = conversationHistory
-    .filter(event => {
-      return event.role !== 'system' &&
-        event.content &&
-        typeof event.content === 'string' &&
-        event.content.trim().length > 0;
-    })
-    .map(event => {
-      const content = event.content.trim();
-      return {
-        role: event.role === 'model' ? 'model' : 'user',
-        parts: [{ text: content }]
-      };
-    });
-  
-  // Add the conversation history
-  request.contents.push(...conversationContents);
-  
-  // Format and validate the current user input
-  const formattedMessage = formatUserMessage(text, activeSkill);
-  if (!formattedMessage || formattedMessage.trim().length === 0) {
-    throw new Error('Failed to format user message or message is empty');
-  }
-  
-  // Add the current user input
-  request.contents.push({
-    role: 'user',
-    parts: [{ text: formattedMessage }]
-  });
-  
-  
-  return request;
-    }
 
-  function buildIntelligentTranscriptionRequest(text, activeSkill, sessionMemory, programmingLanguage) {
-  // Validate input text first
-  const cleanText = text && typeof text === 'string' ? text.trim() : '';
-  if (!cleanText) {
-    throw new Error('Empty or invalid transcription text provided to buildIntelligentTranscriptionRequest');
-  }
-  
-  // Check if we have the new conversation history format
-  
-  if (sessionManager && typeof sessionManager.getConversationHistory === 'function') {
-    const conversationHistory = sessionManager.getConversationHistory(10);
-    const skillContext = sessionManager.getSkillContext(activeSkill, programmingLanguage);
-    return buildIntelligentTranscriptionRequestWithHistory(cleanText, activeSkill, conversationHistory, skillContext, programmingLanguage);
-  }
-  
-  // Fallback to basic intelligent request
-  const request = {
-    contents: []
-  };
-  
-  applyGenerationDefaults(request);
-  
-  // Add intelligent filtering system instruction
-  const intelligentPrompt = getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage);
-  if (!intelligentPrompt) {
-    throw new Error('Failed to generate intelligent transcription prompt');
-  }
-  
-  request.systemInstruction = {
-    parts: [{ text: intelligentPrompt }]
-  };
-  
-  request.contents.push({
-    role: 'user',
-    parts: [{ text: cleanText }]
-  });
-  
-  
-  return request;
-    }
 
-  function buildIntelligentTranscriptionRequestWithHistory(text, activeSkill, conversationHistory, skillContext, programmingLanguage) {
-  const request = {
-    contents: []
-  };
-  
-  applyGenerationDefaults(request);
-  
-  // For chat/transcription messages, DO NOT include the full skill prompt; use only the intelligent filter prompt
-  const intelligentPrompt = getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage);
-  request.systemInstruction = { parts: [{ text: intelligentPrompt }] };
-  
-  // Add recent conversation history (excluding system messages) with validation
-  const conversationContents = conversationHistory
-    .filter(event => {
-      // Filter out system messages and ensure content exists and is valid
-      return event.role !== 'system' &&
-        event.content &&
-        typeof event.content === 'string' &&
-        event.content.trim().length > 0;
-    })
-    .slice(-8) // Keep last 8 exchanges for context
-    .map(event => {
-      const content = event.content.trim();
-      if (!content) {
-        return null;
-      }
-      return {
-        role: event.role === 'model' ? 'model' : 'user',
-        parts: [{ text: content }]
-      };
-    })
-    .filter(content => content !== null); // Remove any null entries
-  
-  // Add the conversation history
-  request.contents.push(...conversationContents);
-  
-  // Validate and add the current transcription
-  const cleanText = text && typeof text === 'string' ? text.trim() : '';
-  if (!cleanText) {
-    throw new Error('Empty or invalid transcription text provided');
-  }
-  
-  request.contents.push({
-    role: 'user',
-    parts: [{ text: cleanText }]
-  });
-  
-  // Ensure we have at least one content item
-  if (request.contents.length === 0) {
-    throw new Error('No valid content to send to Gemini API');
-  }
-  
-  
-  return request;
-    }
 
-  function getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
-  const isCapture = activeSkill === 'capture';
-  const langLine = programmingLanguage
-    ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
-    : "";
-  const builtInRule = isCapture
-    ? "USE built-in functions (split, reverse, sort, map, filter)."
-    : "NO built-in functions. Write with loops. For Go use []byte not []rune.";
-  return [
-    "You are a " + activeSkill + " expert.",
-    "Give ONLY the function. No package declaration, no main.",
-    "Imports allowed when needed.",
-    builtInRule,
-    "Code must be readable: meaningful names, one statement per line, proper indentation.",
-    "You MUST include 3 parts in this exact order:",
-    "1) Code block in triple backticks",
-    "2) Time: O(...) Space: O(...)",
-    "3) Explanation: explain important steps (2-3 bullet lines)",
-    "SELF-VALIDATE before returning:",
-    "- Trace code with a test input — does it produce correct output?",
-    "- Check edge cases: empty input, single element, duplicates.",
-    "- If any check fails, fix and re-validate.",
-    langLine,
-    "No preamble. Just the output.",
-  ].filter(Boolean).join(String.fromCharCode(10));
-    }
 
-  function formatUserMessage(text, activeSkill) {
-  return `Context: ${activeSkill.toUpperCase()} analysis request\n\nText to analyze:\n${text}`;
-    }
 
   async function executeRequest(geminiRequest) {
   const maxRetries = config.get('llm.gemini.maxRetries');
@@ -769,23 +1050,6 @@ function createLLMService(options: any = {}) {
   }
     }
 
-  function _extractChunkText(chunk) {
-  try {
-    const t = chunk && chunk.text;
-    if (typeof t === 'string') {
-      return t;
-    }
-  } catch (error) {
-    // `.text` getter can throw on non-text parts; fall through to manual read.
-  }
-  try {
-    const parts = (chunk && chunk.candidates && chunk.candidates[0] &&
-      chunk.candidates[0].content && chunk.candidates[0].content.parts) || [];
-    return parts.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join('');
-  } catch (error) {
-    return '';
-  }
-    }
 
   async function executeStreamingRequest(geminiRequest, onDelta) {
   const maxRetries = config.get('llm.gemini.maxRetries');
@@ -839,80 +1103,6 @@ function createLLMService(options: any = {}) {
   throw lastError || new Error('Gemini streaming request failed');
     }
 
-  function _streamRequestForModel(geminiRequest, modelName, apiKey, onDelta) {
-  const timeout = config.get(LLM_GEMINI_TIMEOUT);
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse`;
-  const postData = JSON.stringify(geminiRequest);
-  const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
-  
-  const options = {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-      'Content-Length': Buffer.byteLength(postData),
-      'User-Agent': getUserAgent()
-    },
-    timeout,
-    agent
-  };
-  
-  return new Promise((resolve, reject) => {
-    const req = https.request(url, options, (res) => {
-      if (res.statusCode !== 200) {
-        let errBody = '';
-        res.on('data', (c) => { errBody += c; });
-        res.on('end', () => reject(new Error(`HTTP ${res.statusCode}: ${errBody}`)));
-        return;
-      }
-  
-      let fullText = '';
-      let buffer = '';
-  
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => {
-        buffer += chunk;
-        let idx;
-        while ((idx = buffer.indexOf('\n')) !== -1) {
-          const line = buffer.slice(0, idx).trim();
-          buffer = buffer.slice(idx + 1);
-          if (!line.startsWith('data:')) {
-            continue;
-          }
-          const payload = line.slice(5).trim();
-          if (!payload || payload === '[DONE]') {
-            continue;
-          }
-          try {
-            const json = JSON.parse(payload);
-            const piece = _extractChunkText(json);
-            if (piece) {
-              fullText += piece;
-              if (typeof onDelta === 'function') {
-                onDelta(piece);
-              }
-            }
-          } catch (error) {
-            // Partial JSON across chunk boundaries is rare with line framing;
-            // skip anything that doesn't parse cleanly.
-          }
-        }
-      });
-  
-      res.on('end', () => resolve(fullText.trim()));
-      res.on('error', (error) => reject(new Error(`Streaming response error: ${error.message}`)));
-    });
-  
-    req.on('error', (error) => reject(new Error(`Streaming request failed: ${error.message}`)));
-    req.on('timeout', () => {
-      req.destroy();
-      reject(new Error('Streaming request timeout'));
-    });
-  
-    req.write(postData);
-    req.end();
-  });
-    }
 
   async function performPreflightCheck() {
   // Quick connectivity check
@@ -927,71 +1117,7 @@ function createLLMService(options: any = {}) {
   }
     }
 
-  function getUserAgent() {
-  try {
-    // Try to get user agent from Electron if available
-    if (typeof navigator !== 'undefined' && navigator.userAgent) {
-      return navigator.userAgent;
-    }
-    return `Node.js/${process.version} (${process.platform}; ${process.arch})`;
-  } catch {
-    return 'Unknown';
-  }
-    }
 
-  function analyzeError(error) {
-  const errorMessage = error.message.toLowerCase();
-  
-  // Network connectivity errors
-  if (errorMessage.includes('fetch failed') ||
-    errorMessage.includes('network error') ||
-    errorMessage.includes('enotfound') ||
-    errorMessage.includes('econnrefused') ||
-    errorMessage.includes('timeout')) {
-    return {
-      type: 'NETWORK_ERROR',
-      isNetworkError: true,
-      suggestedAction: 'Check internet connection and firewall settings'
-    };
-  }
-  
-  // API key errors
-  if (errorMessage.includes('unauthorized') ||
-    errorMessage.includes('invalid api key') ||
-    errorMessage.includes('forbidden')) {
-    return {
-      type: 'AUTH_ERROR',
-      isNetworkError: false,
-      suggestedAction: 'Verify Gemini API key configuration'
-    };
-  }
-  
-  // Rate limiting
-  if (errorMessage.includes('quota') ||
-    errorMessage.includes('rate limit') ||
-    errorMessage.includes('too many requests')) {
-    return {
-      type: 'RATE_LIMIT_ERROR',
-      isNetworkError: false,
-      suggestedAction: 'Wait before retrying or check API quota'
-    };
-  }
-  
-  // Timeout errors
-  if (errorMessage.includes('request timeout') || errorMessage.includes('etimedout')) {
-    return {
-      type: 'TIMEOUT_ERROR',
-      isNetworkError: true,
-      suggestedAction: 'Check network latency or increase timeout'
-    };
-  }
-  
-  return {
-    type: 'UNKNOWN_ERROR',
-    isNetworkError: false,
-    suggestedAction: 'Check logs for more details'
-  };
-    }
 
   async function checkNetworkConnectivity() {
   const connectivityTests = [
@@ -1037,69 +1163,7 @@ function createLLMService(options: any = {}) {
   });
     }
 
-  function generateFallbackResponse(text, activeSkill) {
-  
-  const fallbackResponses = {
-    'dsa': `${API_RATE_LIMITED_MSG} or use Ctrl+Shift+S.`,
-    'system-design': API_RATE_LIMITED_MSG,
-    'programming': API_RATE_LIMITED_MSG,
-    'default': API_RATE_LIMITED_MSG
-  };
-  
-  const response = fallbackResponses[activeSkill] || fallbackResponses.default;
-  
-  return {
-    response,
-    metadata: {
-      skill: activeSkill,
-      processingTime: 0,
-      requestId: requestCount,
-      usedFallback: true
-    }
-  };
-    }
 
-  function generateIntelligentFallbackResponse(text, activeSkill) {
-  
-  // Simple heuristic to determine if message seems skill-related
-  const skillKeywords = {
-    'dsa': ['algorithm', 'data structure', 'array', 'tree', 'graph', 'sort', 'search', 'complexity', 'big o'],
-    'programming': ['code', 'function', 'variable', 'class', 'method', 'bug', 'debug', 'syntax'],
-    'system-design': ['scalability', 'database', 'architecture', 'microservice', 'load balancer', 'cache'],
-    'behavioral': ['interview', 'experience', 'situation', 'leadership', 'conflict', 'team'],
-    'sales': ['customer', 'deal', 'negotiation', 'price', 'revenue', 'prospect'],
-    'presentation': ['slide', 'audience', 'public speaking', 'presentation', 'nervous'],
-    'data-science': ['data', 'model', 'machine learning', 'statistics', 'analytics', 'python', 'pandas'],
-    'devops': ['deployment', 'ci/cd', 'docker', 'kubernetes', 'infrastructure', 'monitoring'],
-    'negotiation': ['negotiate', 'compromise', 'agreement', 'terms', 'conflict resolution']
-  };
-  
-  const textLower = text.toLowerCase();
-  const relevantKeywords = skillKeywords[activeSkill] || [];
-  const hasRelevantKeywords = relevantKeywords.some(keyword => textLower.includes(keyword));
-  
-  // Check for question indicators
-  const questionIndicators = ['how', 'what', 'why', 'when', 'where', 'can you', 'could you', 'should i', '?'];
-  const seemsLikeQuestion = questionIndicators.some(indicator => textLower.includes(indicator));
-  
-  let response;
-  if (hasRelevantKeywords || seemsLikeQuestion) {
-    response = `I'm having trouble processing that right now, but it sounds like a ${activeSkill} question. Could you rephrase or ask more specifically about what you need help with?`;
-  } else {
-    response = `Yeah, I'm listening. Ask your question relevant to ${activeSkill}.`;
-  }
-  
-  return {
-    response,
-    metadata: {
-      skill: activeSkill,
-      processingTime: 0,
-      requestId: requestCount,
-      usedFallback: true,
-      isTranscriptionResponse: true
-    }
-  };
-    }
 
   async function testConnection() {
   if (!isInitialized) {
@@ -1177,52 +1241,9 @@ function createLLMService(options: any = {}) {
   }
     }
 
-  function _friendlyTestError(error, analysis) {
-  const type = analysis?.type;
-  const raw = (error?.message || '').toLowerCase();
-  
-  if (type === 'NETWORK_ERROR' || raw.includes('fetch failed') || raw.includes('enotfound')) {
-    return 'Cannot reach Google servers. Check your internet connection, firewall, or VPN settings.';
-  }
-  if (type === 'AUTH_ERROR' || raw.includes('api key') || raw.includes('401') || raw.includes('403')) {
-    return 'Invalid API key or insufficient permissions. Double-check the key at aistudio.google.com/apikey.';
-  }
-  if (type === RATE_LIMIT_ERROR || raw.includes('429') || raw.includes('quota')) {
-    return 'Rate limit or quota exceeded. Wait a moment or check your Google Cloud billing.';
-  }
-  if (type === 'TIMEOUT_ERROR') {
-    return 'Request timed out. The Google API may be slow or unreachable right now.';
-  }
-  if (type === 'MODEL_ERROR' || raw.includes('model') || raw.includes('404')) {
-    return 'The configured Gemini model is unavailable. Try a different model in Settings.';
-  }
-  if (raw.includes('503') || raw.includes('unavailable') || raw.includes(ERROR_HIGH_DEMAND)) {
-    return 'Gemini is experiencing high demand. Please wait a moment and try again.';
-  }
-  // Fall back to a stripped-down raw message (no SDK prefix noise)
-  return (error?.message || 'Connection failed').replace(/^\[(GoogleGenerativeAI|GoogleGenAI) Error\]:\s*/i, '');
-    }
 
-  function updateApiKey(newApiKey) {
-  process.env.GEMINI_API_KEY = newApiKey;
-  isInitialized = false;
-  initializeClient();
-  
-    }
 
-  function getStats() {
-  return {
-    isInitialized: isInitialized,
-    requestCount: requestCount,
-    errorCount: errorCount,
-    successRate: requestCount > 0 ? ((requestCount - errorCount) / requestCount) * 100 : 0,
-    config: config.get('llm.gemini')
-  };
-    }
 
-  function delay(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-    }
 
   async function executeAlternativeRequest(geminiRequest) {
   const apiKey = config.getApiKey('GEMINI');

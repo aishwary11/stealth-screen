@@ -16,48 +16,9 @@ function createFirstRunManager(options: FirstRunOptions = {}) {
   const envPath = options.envPath || path.join(cwd, '.env');
   const sentinelPath = options.sentinelPath || path.join(cwd, '.stealth-screen-firstrun-completed');
 
-  function needsOnboarding() {
-  if (!fs.existsSync(sentinelPath)) return true;
-  if (!fs.existsSync(envPath)) return true;
-  const content = _readEnv();
-  const gemini = (content.GEMINI_API_KEY || '').trim();
-  return !gemini || gemini === 'your_gemini_api_key_here';
-    }
-
-  function ensureEnv() {
-  if (fs.existsSync(envPath)) {
-    return { created: false, path: envPath };
-  }
-  const template = _readTemplate();
-  const dir = path.dirname(envPath);
-  try {
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    fs.writeFileSync(envPath, template, 'utf8');
-    try { fs.chmodSync(envPath, 0o600); } catch { /* best effort */ }
-    return { created: true, path: envPath };
-  } catch (error) {
-    return { created: false, path: envPath, error: (error as Error).message };
-  }
-    }
-
   function markCompleted() {
   try { fs.writeFileSync(sentinelPath, new Date().toISOString(), 'utf8'); }
   catch { /* sentinel */ }
-    }
-
-  function getStatus() {
-  const env = _readEnv();
-  const gemini = (env.GEMINI_API_KEY || '').trim();
-  return {
-    envExists: fs.existsSync(envPath),
-    sentinelExists: fs.existsSync(sentinelPath),
-    geminiConfigured: !!gemini && gemini !== 'your_gemini_api_key_here',
-    azureConfigured: !!(env.AZURE_SPEECH_KEY || '').trim() && !!(env.AZURE_SPEECH_REGION || '').trim(),
-    whisperConfigured: !!(env.WHISPER_COMMAND || '').trim(),
-    needsOnboarding: needsOnboarding()
-  };
     }
 
   function _readEnv(): Record<string, string> {
@@ -112,6 +73,50 @@ function createFirstRunManager(options: FirstRunOptions = {}) {
     ''
   ].join(os.EOL);
     }
+
+  function needsOnboarding() {
+  if (!fs.existsSync(sentinelPath)) return true;
+  if (!fs.existsSync(envPath)) return true;
+  const content = _readEnv();
+  const gemini = (content.GEMINI_API_KEY || '').trim();
+  return !gemini || gemini === 'your_gemini_api_key_here';
+    }
+
+  function ensureEnv() {
+  if (fs.existsSync(envPath)) {
+    return { created: false, path: envPath };
+  }
+  const template = _readTemplate();
+  const dir = path.dirname(envPath);
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(envPath, template, 'utf8');
+    try { fs.chmodSync(envPath, 0o600); } catch { /* best effort */ }
+    return { created: true, path: envPath };
+  } catch (error) {
+    return { created: false, path: envPath, error: (error as Error).message };
+  }
+    }
+
+  function getStatus() {
+  const env = _readEnv();
+  const gemini = (env.GEMINI_API_KEY || '').trim();
+  return {
+    envExists: fs.existsSync(envPath),
+    sentinelExists: fs.existsSync(sentinelPath),
+    geminiConfigured: !!gemini && gemini !== 'your_gemini_api_key_here',
+    azureConfigured: !!(env.AZURE_SPEECH_KEY || '').trim() && !!(env.AZURE_SPEECH_REGION || '').trim(),
+    whisperConfigured: !!(env.WHISPER_COMMAND || '').trim(),
+    needsOnboarding: needsOnboarding()
+  };
+    }
+
+
+
+
+
 
   return { needsOnboarding, ensureEnv, markCompleted, getStatus, _readEnv, _readTemplate };
 }
