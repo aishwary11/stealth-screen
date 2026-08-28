@@ -1,7 +1,7 @@
 // @ts-nocheck
 import "dotenv/config";
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, session, shell } from 'electron';
-import fs from 'node:node:fs';
+import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
