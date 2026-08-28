@@ -24,6 +24,63 @@ function createWindowManager() {
   const isInitializing = false;
   const bindWindows = true;
   const windowGap = 10;
+
+  const windowConfigs: Record<string, any> = {
+    main: {
+      width: 520,
+      height: 35,
+      useContentSize: true,
+      file: 'index.html',
+      title: 'Stealth Screen'
+    },
+    chat: {
+      width: 500,
+      height: 700,
+      file: 'chat.html',
+      title: 'Chat'
+    },
+    llmResponse: {
+      width: 840,
+      height: 480,
+      file: 'llm-response.html',
+      title: 'AI Response',
+      alwaysOnTop: true
+    },
+    settings: {
+      width: 400,
+      height: 380,
+      file: 'settings.html',
+      title: 'Settings',
+      frame: false,
+      titleBarStyle: 'hidden',
+      transparent: true,
+      skipTaskbar: true,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      closable: false,
+      alwaysOnTop: true,
+      visibleOnAllWorkspaces: true,
+      fullscreenable: false
+    },
+    onboarding: {
+      width: 560,
+      height: 680,
+      file: 'onboarding.html',
+      title: 'Welcome',
+      frame: false,
+      titleBarStyle: 'hidden',
+      transparent: true,
+      skipTaskbar: true,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      closable: true,
+      alwaysOnTop: true,
+      visibleOnAllWorkspaces: true,
+      fullscreenable: false
+    }
+  };
   const boundWindowsPosition = { x: 0, y: 0 };
 
   function _isOverlayType(type) {
