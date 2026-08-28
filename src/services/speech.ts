@@ -236,38 +236,6 @@ try {
 } catch { /* Error: */ }
 
 function createSpeechService(options: any = {}) {
-  let recognizer = null;
-  let isRecording = false;
-  let audioConfig = null;
-  let speechConfig = null;
-  let sessionStartTime = null;
-  let retryCount = 0;
-  let maxRetries = 3;
-  let pushStream = null;
-  let recording = null;
-  let available = false;
-  let provider = "disabled";
-  let runtimeSettings = {};
-  let isProcessingAudio = false;
-  let manualStopRequested = false;
-  let pendingFinal = false;
-  let pendingFlush = false;
-  let segmentBuffers = [];
-  let segmentBytes = 0;
-  let segmentTimer = null;
-  let transcriptionInFlight = false;
-  let whisperCommand = null;
-  let whisperWorker = null;
-  let audioProgram = null;
-  let useRendererCapture = false;
-  let vadSpeaking = false;
-  let vadSpeechMs = 0;
-  let vadSilenceMs = 0;
-  let vadNoiseFloor = 0;
-  let vadNoiseInit = 0;
-  let vadPreRoll = 0;
-  let vadPreRollMs = 0;
-  let vadLastChunkAt = 0;
   let _audioDataLogged = false;
   let recognizer = null;
   let isRecording = false;
@@ -292,8 +260,18 @@ function createSpeechService(options: any = {}) {
   let whisperWorker = new WhisperWorkerService();
   let isProcessingAudio = false;
   let manualStopRequested = false;
+  let useRendererCapture = false;
 
-  function _resetVadState() {
+    let vadSpeaking = false;
+  let vadSpeechMs = 0;
+  let vadSilenceMs = 0;
+  let vadNoiseFloor = 0;
+  let vadNoiseInit = false;
+  let vadPreRoll = [];
+  let vadPreRollMs = 0;
+  let vadLastChunkAt = 0;
+
+function _resetVadState() {
   vadSpeaking = false;        // currently inside an utterance
   vadSpeechMs = 0;            // accumulated voiced audio in this segment
   vadSilenceMs = 0;           // trailing silence since last voiced chunk
