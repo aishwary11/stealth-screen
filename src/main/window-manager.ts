@@ -9,20 +9,29 @@ import * as config from '../core/config';
 
 function createWindowManager() {
   const delay = (ms) => new Promise(r => setTimeout(r, ms));
-  const windows = new Map();
-  const activeWindow = 'main';
+  let windows = new Map();
+  let activeWindow = 'main';
   const isInteractive = true; // main toolbar always interactive;
-  const isVisible = false;
-  const currentDisplay = null;
-  const screenWatcher = null;
-  const desktopWatcher = null;
-  const screenCaptureAvailabilityWatcher = null;
-  const isScreenBeingShared = false;
-  const wasVisibleBeforeSharing = false;
-  const isCheckingScreenCaptureStatus = false;
-  const isInitialized = false;
-  const isInitializing = false;
-  const bindWindows = true;
+  let isVisible = false;
+  let currentDisplay = null;
+  let screenWatcher = null;
+  let desktopWatcher = null;
+  let screenCaptureAvailabilityWatcher = null;
+  let isScreenBeingShared = false;
+  let wasVisibleBeforeSharing = false;
+  let isCheckingScreenCaptureStatus = false;
+  let isInitialized = false;
+  let isInitializing = false;
+      let lastActiveSpace = null;
+  let screenCaptureStatus = { available: null, lastError: null, lastCheckedAt: null };
+  let isRecording = false;
+  let lastEnforceTime = 0;
+  let enforceDebounceMs = 1000;
+  let focusLocked = false;
+  let _cursorCssNone = "*, *::before, *::after { cursor: none !important; }";
+  let _cursorCssDefault = "*, *::before, *::after { cursor: default !important; }";
+  let _warnedNoContentProtection = false;
+let bindWindows = true;
   const windowGap = 10;
 
   const windowConfigs: Record<string, any> = {
@@ -526,7 +535,7 @@ function createWindowManager() {
       });
 
       isVisible = true;
-      const activeWindow = windows.get(activeWindow);
+      let activeWindow = windows.get(activeWindow);
       if (activeWindow) {
         activeWindow.focus();
       }

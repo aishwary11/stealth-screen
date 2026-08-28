@@ -236,29 +236,62 @@ try {
 } catch { /* Error: */ }
 
 function createSpeechService(options: any = {}) {
-  const recognizer = null;
-  const isRecording = false;
-  const audioConfig = null;
-  const speechConfig = null;
-  const sessionStartTime = null;
-  const retryCount = 0;
+  let recognizer = null;
+  let isRecording = false;
+  let audioConfig = null;
+  let speechConfig = null;
+  let sessionStartTime = null;
+  let retryCount = 0;
+  let maxRetries = 3;
+  let pushStream = null;
+  let recording = null;
+  let available = false;
+  let provider = "disabled";
+  let runtimeSettings = {};
+  let isProcessingAudio = false;
+  let manualStopRequested = false;
+  let pendingFinal = false;
+  let pendingFlush = false;
+  let segmentBuffers = [];
+  let segmentBytes = 0;
+  let segmentTimer = null;
+  let transcriptionInFlight = false;
+  let whisperCommand = null;
+  let whisperWorker = null;
+  let audioProgram = null;
+  let useRendererCapture = false;
+  let vadSpeaking = false;
+  let vadSpeechMs = 0;
+  let vadSilenceMs = 0;
+  let vadNoiseFloor = 0;
+  let vadNoiseInit = 0;
+  let vadPreRoll = 0;
+  let vadPreRollMs = 0;
+  let vadLastChunkAt = 0;
+  let _audioDataLogged = false;
+  let recognizer = null;
+  let isRecording = false;
+  let audioConfig = null;
+  let speechConfig = null;
+  let sessionStartTime = null;
+  let retryCount = 0;
   const maxRetries = 3;
-  const pushStream = null;
-  const recording = null;
-  const available = false;
-  const provider = 'disabled';
-  const runtimeSettings = {};
-  const segmentBuffers = [];
-  const segmentBytes = 0;
-  const segmentTimer = null;
-  const transcriptionInFlight = false;
-  const pendingFlush = false;
-  const pendingFinal = false;
-  const audioProgram = null;
-  const whisperCommand = null;
-  const whisperWorker = new WhisperWorkerService();
-  const isProcessingAudio = false;
-  const manualStopRequested = false;
+  let pushStream = null;
+  let recording = null;
+  let available = false;
+  let provider = 'disabled';
+  let runtimeSettings = {};
+  let segmentBuffers = [];
+  let segmentBytes = 0;
+  let segmentTimer = null;
+  let transcriptionInFlight = false;
+  let pendingFlush = false;
+  let pendingFinal = false;
+  let audioProgram = null;
+  let whisperCommand = null;
+  let whisperWorker = new WhisperWorkerService();
+  let isProcessingAudio = false;
+  let manualStopRequested = false;
 
   function _resetVadState() {
   vadSpeaking = false;        // currently inside an utterance
@@ -569,7 +602,7 @@ function createSpeechService(options: any = {}) {
     }
 
   function _getConfiguredProvider() {
-  const provider = String(_getSetting('speechProvider') || process.env.SPEECH_PROVIDER || '').trim().toLowerCase();
+  let provider = String(_getSetting('speechProvider') || process.env.SPEECH_PROVIDER || '').trim().toLowerCase();
   
   if (provider === PROVIDER_AZURE || provider === PROVIDER_WHISPER) {
     return provider;
@@ -1110,7 +1143,7 @@ function createSpeechService(options: any = {}) {
   speechConfig = null;
   whisperCommand = null;
   
-  const provider = _getConfiguredProvider();
+  let provider = _getConfiguredProvider();
   provider = provider;
   
   if (provider === PROVIDER_AZURE) {
@@ -1157,7 +1190,7 @@ function createSpeechService(options: any = {}) {
     }
 
   function _startMicrophoneCaptureWithFallback(candidates) {
-  const available = candidates.filter((c) => _audioProgramExists(c.bin));
+  let available = candidates.filter((c) => _audioProgramExists(c.bin));
   
   if (available.length === 0) {
     const hint = process.platform === 'darwin'
@@ -1484,8 +1517,8 @@ function createSpeechService(options: any = {}) {
       throw new Error(`Audio file not found: ${audioFilePath}`);
     }
   
-    const audioConfig = sdk.AudioConfig.fromWavFileInput(audioFilePath);
-    const recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig);
+    let audioConfig = sdk.AudioConfig.fromWavFileInput(audioFilePath);
+    let recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig);
   
     return await new Promise((resolve, reject) => {
       recognizer.recognizeOnceAsync(
@@ -1517,8 +1550,8 @@ function createSpeechService(options: any = {}) {
     }
   
     try {
-      const audioConfig = sdk.AudioConfig.fromDefaultMicrophoneInput();
-      const recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig);
+      let audioConfig = sdk.AudioConfig.fromDefaultMicrophoneInput();
+      let recognizer = new sdk.SpeechRecognizer(speechConfig, audioConfig);
       recognizer.close();
       audioConfig.close();
       return { success: true, message: 'Azure connection test successful' };

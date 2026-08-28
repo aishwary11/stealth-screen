@@ -12,9 +12,9 @@ interface FirstRunOptions {
 }
 
 function createFirstRunManager(options: FirstRunOptions = {}) {
-  const cwd = options.cwd || process.cwd();
-  const envPath = options.envPath || path.join(cwd, '.env');
-  const sentinelPath = options.sentinelPath || path.join(cwd, '.stealth-screen-firstrun-completed');
+  let cwd = options.cwd || process.cwd();
+  let envPath = options.envPath || path.join(cwd, '.env');
+  let sentinelPath = options.sentinelPath || path.join(cwd, '.stealth-screen-firstrun-completed');
 
   function markCompleted() {
   try { fs.writeFileSync(sentinelPath, new Date().toISOString(), 'utf8'); }

@@ -154,10 +154,10 @@ const WHISPER_VENV_TITLE = 'Install via a project-local Python venv';
 const WHISPER_SMALL_MODEL = 'A small model (~1 GB) will be downloaded on first transcription.';
 
 function createWhisperInstaller(options: any = {}) {
-  const cwd = options.cwd || process.cwd();
-  const dataDir = options.dataDir || cwd;
-  const platform = options.platform || process.platform;
-  const runExecFn = options.runExec || runExec;
+  let cwd = process.cwd();
+  let dataDir = options.dataDir || cwd;
+  let platform = options.platform || process.platform;
+  let runExecFn = options.runExec || runExec;
 
   function getVenvPath() { return path.join(cwd, '.venv-whisper'); }
 

@@ -80,9 +80,9 @@ interface MemoryUsage {
 
 function createSessionManager(options: any = {}) {
   let sessionMemory: any[] = [];
-  const compressionEnabled = true;
-  const maxSize = config.get('session.maxMemorySize');
-  const compressionThreshold = config.get('session.compressionThreshold');
+  let compressionEnabled = true;
+  let maxSize = config.get('session.maxMemorySize');
+  let compressionThreshold = config.get('session.compressionThreshold');
   let currentSkill = 'dsa';
   let isInitialized = false;
 

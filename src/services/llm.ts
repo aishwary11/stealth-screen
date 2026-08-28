@@ -16,6 +16,9 @@ import { getProgrammingLanguageMeta, promptLoader } from '../main/prompt-loader'
 import sessionManager from '../main/session-manager';
 
 function createLLMService(options: any = {}) {
+  let client = null;
+  let model = null;
+  let isInitialized = false;
   function initializeClient() {
   const apiKey = config.getApiKey('GEMINI');
   
