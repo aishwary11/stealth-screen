@@ -505,7 +505,7 @@ class WindowManager {
       window.setIgnoreMouseEvents(true);
       try {
         window.webContents.insertCSS(this._cursorCssNone);
-      } catch (error) { console.error("Error:", error); /* logged */ }
+      } catch { console.error("Error:"); /* logged */ }
     } else {
       window.setIgnoreMouseEvents(false);
     }
@@ -650,14 +650,14 @@ class WindowManager {
     const initialCursorCss = this.isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
     try {
       window.webContents.insertCSS(initialCursorCss);
-    } catch (error) { /* webContents may not be ready yet */ }
+    } catch { /* webContents may not be ready yet */ }
 
     // Re-inject after page load to guarantee the override sticks
     window.webContents.on('dom-ready', () => {
       if (!window.isDestroyed()) {
         try {
           window.webContents.insertCSS(this.isInteractive ? this._cursorCssDefault : this._cursorCssNone);
-        } catch (error) { console.error("Error:", error); /* logged */ }
+        } catch { console.error("Error:"); /* logged */ }
       }
     });
 
@@ -1083,7 +1083,7 @@ class WindowManager {
         window.setIgnoreMouseEvents(true);
         try {
           window.webContents.insertCSS(this._cursorCssNone);
-        } catch (error) { console.error("Error:", error); /* logged */ }
+        } catch { console.error("Error:"); /* logged */ }
       }
     });
   }
@@ -1100,12 +1100,12 @@ class WindowManager {
         window.setIgnoreMouseEvents(false);
         try {
           window.webContents.insertCSS(this._cursorCssDefault);
-        } catch (error) { console.error("Error:", error); /* logged */ }
+        } catch { console.error("Error:"); /* logged */ }
       } else {
         window.setIgnoreMouseEvents(!interactive);
         try {
           window.webContents.insertCSS(cursorCss);
-        } catch (error) { console.error("Error:", error); /* logged */ }
+        } catch { console.error("Error:"); /* logged */ }
       }
       window.webContents.send('interaction-mode-changed', interactive);
     });

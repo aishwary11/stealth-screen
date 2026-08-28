@@ -89,7 +89,7 @@ interface WhisperInstallerOptions {
 function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onProgress }: ExecOptions = {}): Promise<ExecResult> {
   const log = (line: string) => {
     if (typeof onProgress === 'function' && line) {
-      try { onProgress(line); } catch (error) { console.error("Error:", error); /* logged */ }
+      try { onProgress(line); } catch { console.error("Error:"); /* logged */ }
     }
   };
 
@@ -134,7 +134,7 @@ function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onPr
 
     const killTimer = setTimeout(() => {
       log(`! Command timed out after ${timeout}ms — killing`);
-      try { child.kill('SIGKILL'); } catch (error) { console.error("Error:", error); /* logged */ }
+      try { child.kill('SIGKILL'); } catch { console.error("Error:"); /* logged */ }
       finish({
         ok: false,
         timeout: true,
@@ -379,7 +379,7 @@ class WhisperInstaller {
         const ffmpegPath = (r.stdout || '').toString().split(/\r?\n/)[0].trim();
         return { found: true, path: ffmpegPath };
       }
-    } catch (error) { console.error("Error:", error); /* logged */ }
+    } catch { console.error("Error:"); /* logged */ }
     return { found: false, path: null };
   }
 
@@ -495,7 +495,7 @@ class WhisperInstaller {
           }
           if (c === 'py') return c;
         }
-      } catch (error) { console.error("Error:", error); /* logged */ }
+      } catch { console.error("Error:"); /* logged */ }
     }
     return null;
   }
@@ -522,7 +522,7 @@ class WhisperInstaller {
   async downloadModel(modelName = 'small', { onProgress }: { onProgress?: (line: string) => void } = {}): Promise<DownloadResult> {
     const log = (line: string) => {
       if (typeof onProgress === 'function' && line) {
-        try { onProgress(line); } catch (error) { console.error("Error:", error); /* logged */ }
+        try { onProgress(line); } catch { console.error("Error:"); /* logged */ }
       }
     };
 
@@ -536,7 +536,7 @@ class WhisperInstaller {
     }
 
     const downloadRoot = this.modelDir;
-    try { fs.mkdirSync(downloadRoot, { recursive: true }); } catch (error) { console.error("Error:", error); /* best effort */ }
+    try { fs.mkdirSync(downloadRoot, { recursive: true }); } catch { console.error("Error:"); /* best effort */ }
     log(`→ Downloading ${modelName} weights to ${downloadRoot} (this may take a minute)…`);
     const loadResult = await this.runExecFn(pythonCmd, [
       '-c',

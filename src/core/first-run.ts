@@ -1,6 +1,6 @@
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
 /**
  * First-run detection and onboarding helper.
@@ -16,7 +16,7 @@ class FirstRunManager {
   envPath: string;
   sentinelPath: string;
 
-  constructor(options: FirstRunOptions = {}) {
+  constructor (options: FirstRunOptions = {}) {
     this.cwd = options.cwd || process.cwd();
     this.envPath = options.envPath || path.join(this.cwd, '.env');
     this.sentinelPath = options.sentinelPath || path.join(this.cwd, '.stealth-screen-firstrun-completed');
@@ -30,7 +30,7 @@ class FirstRunManager {
     return !gemini || gemini === 'your_gemini_api_key_here';
   }
 
-  ensureEnv(): { created: boolean; path: string; error?: string } {
+  ensureEnv(): { created: boolean; path: string; error?: string; } {
     if (fs.existsSync(this.envPath)) {
       return { created: false, path: this.envPath };
     }
@@ -41,7 +41,7 @@ class FirstRunManager {
         fs.mkdirSync(dir, { recursive: true });
       }
       fs.writeFileSync(this.envPath, template, 'utf8');
-      try { fs.chmodSync(this.envPath, 0o600); } catch (error) { console.error("Error:", error); /* best effort */ }
+      try { fs.chmodSync(this.envPath, 0o600); } catch { console.error("Error:"); /* best effort */ }
       return { created: true, path: this.envPath };
     } catch (error) {
       return { created: false, path: this.envPath, error: (error as Error).message };
@@ -50,10 +50,10 @@ class FirstRunManager {
 
   markCompleted(): void {
     try { fs.writeFileSync(this.sentinelPath, new Date().toISOString(), 'utf8'); }
-    catch (error) { console.error("Error:", error); /* sentinel */ }
+    catch { console.error("Error:"); /* sentinel */ }
   }
 
-  getStatus(): { envExists: boolean; sentinelExists: boolean; geminiConfigured: boolean; azureConfigured: boolean; whisperConfigured: boolean; needsOnboarding: boolean } {
+  getStatus(): { envExists: boolean; sentinelExists: boolean; geminiConfigured: boolean; azureConfigured: boolean; whisperConfigured: boolean; needsOnboarding: boolean; } {
     const env = this._readEnv();
     const gemini = (env.GEMINI_API_KEY || '').trim();
     return {
@@ -88,7 +88,7 @@ class FirstRunManager {
         result[key] = value;
       }
       return result;
-    } catch (error) {
+    } catch {
       return {};
     }
   }
@@ -99,7 +99,7 @@ class FirstRunManager {
       path.join(__dirname, '..', '..', 'env.example'),
     ];
     for (const candidate of candidates) {
-      try { return fs.readFileSync(candidate, 'utf8'); } catch (error) { console.error("Error:", error); /* try next */ }
+      try { return fs.readFileSync(candidate, 'utf8'); } catch { console.error("Error:"); /* try next */ }
     }
     return [
       '# Stealth Screen configuration',

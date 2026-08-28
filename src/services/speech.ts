@@ -368,12 +368,12 @@ if (typeof window === 'undefined') {
     }
   };
   global.document = global.window.document;
-  try { global.navigator = global.window.navigator; } catch (error) { /* navigator is getter-only in modern Electron */ }
+  try { global.navigator = global.window.navigator; } catch { /* navigator is getter-only in modern Electron */ }
   global.AudioContext = global.window.AudioContext;
   global.webkitAudioContext = global.window.webkitAudioContext;
-  try { global.URL = global.window.URL; } catch (error) { /* URL may be getter-only */ }
-  try { global.Blob = global.window.Blob; } catch (error) { /* Blob may be getter-only */ }
-  try { global.File = global.window.File; } catch (error) { /* File may be getter-only */ }
+  try { global.URL = global.window.URL; } catch { /* URL may be getter-only */ }
+  try { global.Blob = global.window.Blob; } catch { /* Blob may be getter-only */ }
+  try { global.File = global.window.File; } catch { /* File may be getter-only */ }
 
   if (!global.performance) {
     global.performance = {
@@ -418,12 +418,12 @@ const PROVIDER_AZURE         = 'azure';
 let sdk = null;
 try {
   sdk = require('microsoft-cognitiveservices-speech-sdk');
-} catch (error) { console.error("Error:", error); }
+} catch { console.error("Error:"); }
 
 let recorder = null;
 try {
   recorder = require('node-record-lpcm16');
-} catch (error) { console.error("Error:", error); }
+} catch { console.error("Error:"); }
 
 class SpeechService extends EventEmitter {
   constructor() {
@@ -614,7 +614,7 @@ class SpeechService extends EventEmitter {
         if (e.result.reason === sdk.ResultReason.RecognizingSpeech) {
           this.emit('interim-transcription', e.result.text);
         }
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
     };
 
     this.recognizer.recognized = (s, e) => {
@@ -622,7 +622,7 @@ class SpeechService extends EventEmitter {
         if (e.result.reason === sdk.ResultReason.RecognizedSpeech && e.result.text && e.result.text.trim()) {
           this.emit('transcription', e.result.text);
         }
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
     };
 
     this.recognizer.canceled = (s, e) => {
@@ -981,7 +981,7 @@ class SpeechService extends EventEmitter {
     if (this.recording) {
       try {
         this.recording.stop();
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
       this.recording = null;
     }
 
@@ -1016,7 +1016,7 @@ class SpeechService extends EventEmitter {
     if (this.recognizer) {
       try {
         this.recognizer.close();
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
       this.recognizer = null;
     }
 
@@ -1025,14 +1025,14 @@ class SpeechService extends EventEmitter {
         if (typeof this.audioConfig.close === 'function') {
           this.audioConfig.close();
         }
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
       this.audioConfig = null;
     }
 
     if (this.recording) {
       try {
         this.recording.stop();
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
       this.recording = null;
     }
 
@@ -1041,7 +1041,7 @@ class SpeechService extends EventEmitter {
         if (typeof this.pushStream.close === 'function') {
           this.pushStream.close();
         }
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
       this.pushStream = null;
     }
 
@@ -1125,7 +1125,7 @@ class SpeechService extends EventEmitter {
             message: `Persistent Whisper worker ready${gpu}`,
             workerInfo: info
           };
-        } catch (error) { console.error("Error:", error); }
+        } catch { console.error("Error:"); }
       }
 
       // --- CLI fallback probe -----------------------------------------------
@@ -1723,7 +1723,7 @@ class SpeechService extends EventEmitter {
           child.on("error", (_error) => {
             
             if (this.recording) {
-              try { this.recording.stop(); } catch (error) { console.error("Error:", error); /* logged */ }
+              try { this.recording.stop(); } catch { console.error("Error:"); /* logged */ }
               this.recording = null;
             }
             if (this.isRecording) tryNextProgram();
@@ -1735,7 +1735,7 @@ class SpeechService extends EventEmitter {
           if (this.recording) {
             try {
               this.recording.stop();
-            } catch (error) { console.error("Error:", error); }
+            } catch { console.error("Error:"); }
             this.recording = null;
           }
 
@@ -1764,7 +1764,7 @@ class SpeechService extends EventEmitter {
     if (this.provider === PROVIDER_AZURE && this.pushStream) {
       try {
         this.pushStream.write(chunk);
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
       return;
     }
 
@@ -1874,7 +1874,7 @@ class SpeechService extends EventEmitter {
           device: this._getWhisperDevice()
         });
         return result.text || '';
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
     }
 
     const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stealth-screen-whisper-out-'));
@@ -1962,7 +1962,7 @@ class SpeechService extends EventEmitter {
   _removeTempDir(tempDir: string) {
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch (error) { console.error("Error:", error); }
+    } catch { console.error("Error:"); }
   }
 }
 

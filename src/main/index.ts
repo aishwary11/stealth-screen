@@ -256,7 +256,7 @@ class ApplicationController {
             windowManager.broadcastToAllWindows("first-run", status);
           } catch {
             // Fallback to legacy settings prompt
-            try { windowManager.showSettings(); } catch (error) { console.error("Error:", error); /* logged */ }
+            try { windowManager.showSettings(); } catch { console.error("Error:"); /* logged */ }
           }
         }, 800);
       } else {
@@ -574,7 +574,7 @@ class ApplicationController {
         try {
           const sessionHistory = sessionManager.getOptimizedHistory();
           await this.processWithLLM(text, sessionHistory);
-        } catch (error) { console.error("Error:", error); }
+        } catch { console.error("Error:"); }
       })();
 
       return { success: true };
@@ -751,7 +751,7 @@ class ApplicationController {
         const sender = event.sender;
         return await installer.install({
           onProgress: (line: string) => {
-            try { sender.send("install-progress", line); } catch (error) { console.error("Error:", error); /* logged */ }
+            try { sender.send("install-progress", line); } catch { console.error("Error:"); /* logged */ }
           },
         });
       } catch (error) {
@@ -766,7 +766,7 @@ class ApplicationController {
         const sender = event.sender;
         return await installer.downloadModel(modelName || 'small', {
           onProgress: (line: string) => {
-            try { sender.send("install-progress", line); } catch (error) { console.error("Error:", error); /* logged */ }
+            try { sender.send("install-progress", line); } catch { console.error("Error:"); /* logged */ }
           },
         });
       } catch (error) {
@@ -890,19 +890,19 @@ class ApplicationController {
       try {
         windowManager.broadcastToAllWindows("speech-status", { status: 'Speech recognition unavailable', available: false });
         windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
       return;
     }
     const currentStatus = speechService.getStatus();
     if (currentStatus.isRecording) {
       try {
         speechService.stopRecording();
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
     } else {
       try {
         speechService.startRecording();
         windowManager.showChatWindow();
-      } catch (error) { console.error("Error:", error); }
+      } catch { console.error("Error:"); }
     }
   }
 
@@ -910,7 +910,7 @@ class ApplicationController {
     try {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
-    } catch (error) { console.error("Error:", error); }
+    } catch { console.error("Error:"); }
   }
 
   handleUpArrow() {
@@ -1082,7 +1082,7 @@ class ApplicationController {
     try {
       const sessionHistory = sessionManager.getOptimizedHistory();
       await this.processTranscriptionWithLLM(combined, sessionHistory);
-    } catch (error) { console.error("Error:", error); } finally {
+    } catch { console.error("Error:"); } finally {
       this._utteranceDispatchInFlight = false;
       // Anything that arrived while we were busy gets answered now.
       if (this._utteranceBuffer.trim()) {
@@ -1278,7 +1278,7 @@ class ApplicationController {
       if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
         try {
           llmService.initializeClient();
-        } catch (error) { console.error("Error:", error); }
+        } catch { console.error("Error:"); }
       }
 
       // Reinitialize speech service when provider OR whisper command
@@ -1305,7 +1305,7 @@ class ApplicationController {
               win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
             }
           });
-        } catch (error) { console.error("Error:", error); }
+        } catch { console.error("Error:"); }
       }
 
       return { success: true, persistedEnvKeys: persistedKeys };
