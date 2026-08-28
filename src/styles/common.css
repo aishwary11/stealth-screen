@@ -15,6 +15,9 @@ body
 {
     /* background handled per-page */
     margin: 0;
+
+@layer base, components, utilities;
+
     padding: 0;
     overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -56,8 +59,8 @@ body
     background: rgba(12, 16, 24, 0.9);
 }
 
-.header-title
-{
+.header-title {
+    text-wrap: balance;
     color: rgba(241, 245, 249, 0.85);
     font-size: 12px;
     font-weight: 600;

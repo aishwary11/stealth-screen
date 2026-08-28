@@ -29,7 +29,7 @@ processed.  The final {"id": ..., "ok": true, ...} response is always
 sent even if no progress events were emitted.
 """
 
-from __future__ import annotations
+
 
 import gc
 import json
@@ -37,7 +37,7 @@ import os
 import sys
 import traceback
 import wave
-from typing import Any, Optional, Union
+from typing import Any
 
 import numpy as np
 import torch
@@ -47,23 +47,23 @@ import whisper
 # Global model state
 # ---------------------------------------------------------------------------
 
-model: Optional[Any] = None
-model_name: Optional[str] = None
-model_dir: Optional[str] = None
-model_device: Optional[str] = None
+model: Any | None = None
+model_name: str | None = None
+model_dir: str | None = None
+model_device: str | None = None
 
 
 # ---------------------------------------------------------------------------
 # I/O helpers
 # ---------------------------------------------------------------------------
 
-def send(payload: dict) -> None:
+def send(payload: dict[str, Any]) -> None:
     """Write a single JSON line to stdout and flush immediately."""
     sys.stdout.write(json.dumps(payload, ensure_ascii=False) + '\n')
     sys.stdout.flush()
 
 
-def _cuda_info() -> dict:
+def _cuda_info() -> dict[str, Any]:
     """Return a dict with CUDA/GPU diagnostics (safe to call any time)."""
     available = torch.cuda.is_available()
     return {
@@ -88,7 +88,7 @@ def unload_model() -> None:
         torch.cuda.empty_cache()
 
 
-def ensure_model(request: dict) -> tuple[Any, str]:
+def ensure_model(request: dict[str, Any]) -> tuple[Any, str]:
     """
     Load (or reuse) the Whisper model described by *request*.
 
@@ -97,7 +97,7 @@ def ensure_model(request: dict) -> tuple[Any, str]:
     global model, model_name, model_dir, model_device
 
     requested_name: str = request.get('model') or 'small'
-    requested_dir: Optional[str] = request.get('model_dir') or None
+    requested_dir: str | None = request.get('model_dir') or None
     requested_device: str = request.get('device') or 'auto'
 
     # Resolve 'auto' → actual device
@@ -135,7 +135,7 @@ def ensure_model(request: dict) -> tuple[Any, str]:
 # Audio loading
 # ---------------------------------------------------------------------------
 
-def load_audio_input(audio_path: str) -> Union[str, np.ndarray]:
+def load_audio_input(audio_path: str) -> str | np.ndarray:
     """
     Read the app's PCM WAV directly so ffmpeg is not required for recording.
 
@@ -202,7 +202,7 @@ def action_transcribe(request: dict) -> dict:
     if not audio_path or not isinstance(audio_path, str):
         raise ValueError('Missing or invalid audio_path in transcribe request')
 
-    language: Optional[str] = request.get('language') or None
+    language: str | None = request.get('language') or None
     if language in ('auto', 'detect'):
         language = None
 
@@ -216,7 +216,7 @@ def action_transcribe(request: dict) -> dict:
             ratio = round(min(current / total, 1.0), 3)
             send({'event': 'progress', 'id': request_id, 'ratio': ratio})
 
-    transcribe_kwargs: dict = dict(
+    transcribe_kwargs: dict[str, Any] = dict(
         language=language,
         task='transcribe',
         fp16=device == 'cuda',
@@ -325,7 +325,7 @@ def action_unload() -> dict:
 # ---------------------------------------------------------------------------
 
 # torch.version.cuda is None when CUDA is not compiled in; cast to str for JSON
-_torch_cuda_version: Optional[str] = (
+_torch_cuda_version: str | None = (
     str(torch.version.cuda) if torch.version.cuda is not None else None
 )
 

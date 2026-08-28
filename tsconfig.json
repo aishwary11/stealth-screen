@@ -2,8 +2,8 @@
   "compilerOptions": {
     /* Electron 43 runs Node 22 and Chromium 13x; both handle ES2022 natively,
        so there is nothing to gain from downlevelling. */
-    "target": "ES2022",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "target": "ES2025",
+    "lib": ["ES2025", "DOM", "DOM.Iterable"],
 
     /* MUST stay "commonjs" -- do not change this to nodenext.
        Under nodenext, TypeScript treats every file as a CommonJS *module* and

@@ -83,7 +83,7 @@
 
     function hashString(str) {
       try {
-        let h = 2166136261 >>> 0; // FNV-1a
+        let h = 2166136261 >>> 0;
         for (let i = 0; i < str.length; i++) {
           const codePoint = str.codePointAt(i);
           if (codePoint === undefined) continue;
@@ -195,7 +195,7 @@
     // Listen for availability changes
     if (whysperAPI && whysperAPI.onSpeechAvailability) {
       whysperAPI.onSpeechAvailability((event, data) => {
-        speechAvailable = !!(data && data.available);
+        speechAvailable = Boolean(data?.available);
         applyMicVisibility();
       });
     }

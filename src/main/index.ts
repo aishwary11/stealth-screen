@@ -31,7 +31,7 @@ function resolveEnvPath() {
   }
 }
 const ENV_PATH = resolveEnvPath();
-require("dotenv").config({ path: ENV_PATH });
+import "dotenv/config";
 
 // Format a value for a single .env line. Newlines are collapsed to spaces and
 // backslashes are kept verbatim (doubling them corrupts Windows paths on the
@@ -72,8 +72,8 @@ app.commandLine.appendSwitch("disable-speech-synthesis");
 app.commandLine.appendSwitch("mute-audio");
 
 import * as config from '../core/config';
-const { FirstRunManager } = require("../core/first-run");
-const { decideCertificateVerdict } = require("../core/cert-policy");
+import { FirstRunManager } from "../core/first-run";
+import { decideCertificateVerdict } from "../core/cert-policy";
 
 // ── Global crash guard ──
 // The speech path spawns external processes (Whisper CLI, and on macOS/Linux
@@ -91,20 +91,20 @@ process.on("unhandledRejection", (reason) => {
 
 // Services
 // Screen capture (image-based)
-const captureService = require("../services/capture").default;
-const speechService = require("../services/speech").default;
-const llmService = require("../services/llm").default;
+import captureService from "../services/capture";
+import speechService from "../services/speech";
+import llmService from "../services/llm";
 
-const settingsManager = require("./settings-manager");
-const stealthManager = require("./stealth-manager");
-const skillNavigator = require("./skill-navigator");
-const voiceRouter = require("./voice-router");
-const llmOrchestrator = require("../services/llm-orchestrator");
+import settingsManager from "./settings-manager";
+import * as stealthManager from "./stealth-manager";
+import * as skillNavigator from "./skill-navigator";
+import * as voiceRouter from "./voice-router";
+import * as llmOrchestrator from "../services/llm-orchestrator";
 
 
 
 // Managers
-const windowManager = require("./window-manager");
+import windowManager from "./window-manager";
 import sessionManager from './session-manager';
 
 class ApplicationController {

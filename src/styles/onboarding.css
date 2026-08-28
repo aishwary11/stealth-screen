@@ -1,3 +1,5 @@
+@layer base, components, utilities;
+
 *,
 		*::before,
 		*::after {
@@ -7,6 +9,7 @@
 		}
 
 		:root {
+			interpolate-size: allow-keywords;
 			--bg: #0a0a0a;
 			--bg-elevated: #121212;
 			--bg-card: #161616;
@@ -192,6 +195,7 @@
 		}
 
 		.hero h1 {
+			text-wrap: balance;
 			font-size: 28px;
 			margin-bottom: 12px;
 		}

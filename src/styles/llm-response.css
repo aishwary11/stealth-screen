@@ -1,5 +1,7 @@
 /* === CSS Custom Properties === */
-    :root {
+    @layer base, components, utilities;
+
+:root {
       --bg-body: rgba(10, 14, 20, 0.4);
       --bg-panel: rgba(14, 18, 26, 0.45);
       --bg-code: rgba(0, 0, 0, 0.45);
@@ -46,6 +48,7 @@
     /* === Markdown === */
     .markdown-content { line-height: 1.55; color: var(--text-primary); font-size: 0.875rem; }
     .markdown-content h1, .markdown-content h2, .markdown-content h3 {
+      text-wrap: balance;
       margin-block: 0.9rem 0.5rem; font-weight: 600; color: var(--text-primary); letter-spacing: -0.02em;
     }
     .markdown-content h1 { font-size: 1.1rem; }
