@@ -123,16 +123,6 @@ function createApplicationController() {
     stealthManager.setupStealth(config, app);
   }
 
-  function setupEventHandlers() {
-    app.whenReady().then(() => onAppReady());
-    app.on("window-all-closed", () => onWindowAllClosed());
-    app.on("activate", () => onActivate());
-    app.on("will-quit", () => onWillQuit());
-
-    setupIPCHandlers();
-    setupServiceEventHandlers();
-  }
-
   function handleSecondInstance() {
     const focusExistingWindows = () => {
       try {
@@ -157,87 +147,6 @@ function createApplicationController() {
       focusExistingWindows();
     } else {
       app.whenReady().then(focusExistingWindows);
-    }
-  }
-
-  async function onAppReady() {
-    if (starting || isReady) {
-      return;
-    }
-    starting = true;
-
-    // Force stealth mode IMMEDIATELY when app is ready
-    app.setName("Terminal ");
-    process.title = "Terminal ";
-
-    // Check stealth capabilities and warn if screen capture protection is unavailable
-
-    const stealthCaps = describeCapabilities({
-      platform: process.platform,
-      release: os.release()
-    });
-    const _slog = (msg: string) => process.stderr.write('[Stealth Screen] ' + msg + String.fromCodePoint(10));
-    if (stealthCaps.captureStealth === CAPTURE_STEALTH.NONE) {
-      _slog('[Stealth] WARNING: Screen capture protection is NOT available on this platform.');
-      if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
-    } else if (stealthCaps.captureStealth === CAPTURE_STEALTH.DEGRADED) {
-      _slog('[Stealth] WARNING: Screen capture protection is degraded — windows will appear as black rectangles in captures.');
-      if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
-    } else {
-      _slog('[Stealth] Screen capture protection is FULL — windows are hidden from screen captures.');
-    }
-
-    try {
-      setupPermissions();
-      setupNetworkConfiguration();
-
-      // Small delay to ensure desktop/space detection is accurate
-      await new Promise((resolve) => setTimeout(resolve, 200));
-
-      // First-run onboarding: ensure .env exists and read status once
-      // so we can decide whether to defer showing the main overlay.
-      let status;
-      try {
-        firstRunManager.ensureEnv();
-        status = firstRunManager.getStatus();
-        isFirstRun = status.needsOnboarding;
-      } catch (_error) {
-        status = { needsOnboarding: false };
-        isFirstRun = false;
-      }
-      const isFirstRun = status.needsOnboarding;
-
-      await windowManager.initializeWindows({ showMainWindow: !isFirstRun });
-      setupGlobalShortcuts();
-
-      // Initialize default stealth mode with terminal icon
-      updateAppIcon("terminal");
-
-      starting = false;
-      isReady = true;
-
-      // Launch the onboarding wizard if this is the first run.
-      if (isFirstRun) {
-        // Defer slightly so all windows finish loading before we pop
-        // the wizard on top of them.
-        setTimeout(() => {
-          try {
-            windowManager.showOnboarding();
-            windowManager.broadcastToAllWindows("first-run", status);
-          } catch {
-            // Fallback to legacy settings prompt
-            try { windowManager.showSettings(); } catch { /* showSettings failed */ }
-          }
-        }, 800);
-      } else {
-        // Already configured — mark completed so we never nag again.
-        firstRunManager.markCompleted();
-      }
-
-      sessionManager.addEvent("Application started");
-    } catch (_error) {
-      starting = false;
-      app.quit();
     }
   }
 
@@ -305,6 +214,272 @@ function createApplicationController() {
         callback(granted);
       }
     );
+  }
+
+  function toggleSpeechRecognition() {
+    const isAvailable = typeof speechService.isAvailable === 'function' ? speechService.isAvailable() : !!speechService.getStatus?.().isInitialized;
+    if (!isAvailable) {
+      try {
+        windowManager.broadcastToAllWindows("speech-status", { status: 'Speech recognition unavailable', available: false });
+        windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
+      } catch { /* Error handling */ }
+      return;
+    }
+    const currentStatus = speechService.getStatus();
+    if (currentStatus.isRecording) {
+      try {
+        speechService.stopRecording();
+      } catch { /* Error handling */ }
+    } else {
+      try {
+        speechService.startRecording();
+        windowManager.showChatWindow();
+      } catch { /* Error handling */ }
+    }
+  }
+
+  function clearSessionMemory() {
+    try {
+      sessionManager.clear();
+      windowManager.broadcastToAllWindows("session-cleared");
+    } catch { /* Error handling */ }
+  }
+
+  function handleLeftArrow() {
+    const isInteractive = windowManager.getWindowStats().isInteractive;
+
+    if (!isInteractive) {
+      // Non-interactive mode: Move window left
+      windowManager.moveBoundWindows(-20, 0);
+    }
+    // Interactive mode: Left arrow does nothing
+  }
+
+  function handleRightArrow() {
+    const isInteractive = windowManager.getWindowStats().isInteractive;
+
+    if (!isInteractive) {
+      // Non-interactive mode: Move window right
+      windowManager.moveBoundWindows(20, 0);
+    }
+    // Interactive mode: Right arrow does nothing
+  }
+
+  function navigateSkill(direction: string) {
+    skillNavigator.navigateSkill(direction, this, sessionManager, windowManager);
+  }
+
+  function broadcastOCRSuccess(ocrResult) {
+    voiceRouter.broadcastOCRSuccess(windowManager, ocrResult);
+  }
+
+  function broadcastOCRError(errorMessage) {
+    voiceRouter.broadcastOCRError(windowManager, errorMessage);
+  }
+
+  function broadcastLLMSuccess(llmResult) {
+    voiceRouter.broadcastLLMSuccess(windowManager, llmResult, activeSkill);
+  }
+
+  function broadcastLLMError(errorMessage) {
+    voiceRouter.broadcastLLMError(windowManager, errorMessage);
+  }
+
+  function broadcastTranscriptionLLMResponse(llmResult) {
+    voiceRouter.broadcastTranscriptionLLMResponse(windowManager, llmResult, activeSkill);
+  }
+
+  function sendToChatWindow(channel, data) {
+    voiceRouter.sendToChatWindow(windowManager, channel, data);
+  }
+
+  function getVoiceResponseTarget() {
+    return voiceRouter.getVoiceResponseTarget();
+  }
+
+  function shouldShowVoiceOverlay() {
+    return voiceRouter.shouldShowVoiceOverlay();
+  }
+
+  function sendToVoiceResponseWindows(channel, data) {
+    voiceRouter.sendToVoiceResponseWindows(windowManager, channel, data);
+  }
+
+  function sendTranscriptionLLMResponseToVoiceTargets(llmResult) {
+    voiceRouter.sendTranscriptionLLMResponseToVoiceTargets(windowManager, llmResult, activeSkill);
+  }
+
+  function getWhisperInstaller() {
+    if (!_whisperInstaller) {
+      import { WhisperInstaller } from "../core/whisper-installer";
+
+      _whisperInstaller = new WhisperInstaller({
+        cwd: process.cwd(),
+        dataDir: app.getPath("userData"),
+        platform: process.platform,
+      });
+    }
+    return _whisperInstaller;
+  }
+
+  function getSettings() {
+    return settingsManager.getSettings(null, windowManager, speechService);
+  }
+
+  function persistEnvUpdates(updates) {
+    return settingsManager.persistEnvUpdates(ENV_PATH, updates);
+  }
+
+  function updateAppIcon(iconKey) {
+    return stealthManager.updateAppIcon(iconKey, app, windowManager);
+  }
+
+  function updateAppName(appName, iconKey) {
+    stealthManager.updateAppName(appName, iconKey, app, windowManager);
+  }
+
+  function handleUpArrow() {
+    const isInteractive = windowManager.getWindowStats().isInteractive;
+
+    if (isInteractive) {
+      // Interactive mode: Navigate to previous skill
+      navigateSkill(-1);
+    } else {
+      // Non-interactive mode: Move window up
+      windowManager.moveBoundWindows(0, -20);
+    }
+  }
+
+  function handleDownArrow() {
+    const isInteractive = windowManager.getWindowStats().isInteractive;
+
+    if (isInteractive) {
+      // Interactive mode: Navigate to next skill
+      navigateSkill(1);
+    } else {
+      // Non-interactive mode: Move window down
+      windowManager.moveBoundWindows(0, 20);
+    }
+  }
+
+  function handleTranscriptionFragment(text) {
+    const fragment = (text || "").trim();
+    if (!fragment) {
+      return;
+    }
+
+    // Route speech UI events according to the user's response-target setting.
+    sessionManager.addUserInput(fragment, 'speech');
+    sendToVoiceResponseWindows(IPC_TRANSCRIPTION_RECEIVED, { text: fragment });
+
+    _utteranceBuffer = _utteranceBuffer
+      ? `${_utteranceBuffer} ${fragment}`
+      : fragment;
+
+    if (_utteranceTimer) {
+      clearTimeout(_utteranceTimer);
+      _utteranceTimer = null;
+    }
+
+    // Manual capture emits one complete transcript after the user presses stop,
+    // so no debounce/coalescing delay is needed.
+    if (speechService.isManualCaptureMode()) {
+      dispatchCoalescedUtterance();
+      return;
+    }
+
+    _utteranceTimer = setTimeout(() => {
+      _utteranceTimer = null;
+      dispatchCoalescedUtterance();
+    }, _utteranceCoalesceMs);
+  }
+
+  function saveSettings(settings) {
+    try {
+      if (settings.codingLanguage) {
+        codingLanguage = settings.codingLanguage;
+        windowManager.broadcastToAllWindows("coding-language-changed", {
+          language: settings.codingLanguage,
+        });
+      }
+      if (settings.activeSkill) {
+        activeSkill = settings.activeSkill;
+        windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, {
+          skill: settings.activeSkill,
+        });
+      }
+      if (settings.appIcon) {
+        appIcon = settings.appIcon;
+      }
+      if (settings.selectedIcon) {
+        appIcon = settings.selectedIcon;
+        updateAppIcon(settings.selectedIcon);
+      }
+      if (settings.windowGap !== undefined) {
+        const gap = Number(settings.windowGap);
+        if (Number.isFinite(gap)) windowManager.setWindowGap(gap);
+      }
+      const envUpdates = {};
+      if (settings.speechProvider === "azure" || settings.speechProvider === "whisper") {
+        envUpdates.SPEECH_PROVIDER = settings.speechProvider;
+      }
+      if (settings.azureKey !== undefined) {
+        envUpdates.AZURE_SPEECH_KEY = settings.azureKey;
+      }
+      if (settings.azureRegion !== undefined) {
+        envUpdates.AZURE_SPEECH_REGION = settings.azureRegion;
+      }
+      if (settings.whisperCommand !== undefined) {
+        envUpdates.WHISPER_COMMAND = settings.whisperCommand;
+      }
+      if (settings.whisperModel !== undefined) {
+        envUpdates.WHISPER_MODEL = settings.whisperModel;
+      }
+      if (settings.whisperLanguage !== undefined) {
+        envUpdates.WHISPER_LANGUAGE = settings.whisperLanguage;
+      }
+      if (["auto", "cpu", "cuda"].includes(settings.whisperDevice)) {
+        envUpdates.WHISPER_DEVICE = settings.whisperDevice;
+      }
+      if (["manual", "vad"].includes(settings.whisperCaptureMode)) {
+        envUpdates.WHISPER_CAPTURE_MODE = settings.whisperCaptureMode;
+      }
+      if (["chat", "overlay", "both"].includes(settings.whisperResponseTarget)) {
+        envUpdates.WHISPER_RESPONSE_TARGET = settings.whisperResponseTarget;
+      }
+      if (settings.whisperSegmentMs !== undefined) {
+        envUpdates.WHISPER_SEGMENT_MS = String(settings.whisperSegmentMs);
+      }
+      if (settings.geminiKey !== undefined) {
+        envUpdates.GEMINI_API_KEY = settings.geminiKey;
+      }
+      const prevWhisperCommand = process.env.WHISPER_COMMAND || '';
+
+      const persistedKeys = persistEnvUpdates(envUpdates);
+      if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
+        llmService.initializeClient();
+      }
+      const providerChanged = settings.speechProvider && speechService.provider !== settings.speechProvider;
+      const whisperCommandChanged = settings.whisperCommand !== undefined &&
+        prevWhisperCommand !== String(settings.whisperCommand || '');
+      if (providerChanged || whisperCommandChanged) {
+        try {
+          speechService.initializeClient();
+          speechAvailable = speechService.isAvailable
+            ? speechService.isAvailable()
+            : false;
+          BrowserWindow.getAllWindows().forEach((win) => {
+            if (!win.isDestroyed()) {
+              win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: speechAvailable });
+            }
+          });
+        } catch { /* Error handling */ }
+      }
+
+      return { success: true, persistedEnvKeys: persistedKeys };
+    } catch (error) {
+      return { success: false, error: error.message };
+    }
   }
 
   function setupGlobalShortcuts() {
@@ -843,82 +1018,112 @@ function createApplicationController() {
     });
   }
 
-  function toggleSpeechRecognition() {
-    const isAvailable = typeof speechService.isAvailable === 'function' ? speechService.isAvailable() : !!speechService.getStatus?.().isInitialized;
-    if (!isAvailable) {
-      try {
-        windowManager.broadcastToAllWindows("speech-status", { status: 'Speech recognition unavailable', available: false });
-        windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
-      } catch { /* Error handling */ }
+  function setupEventHandlers() {
+    app.whenReady().then(() => onAppReady());
+    app.on("window-all-closed", () => onWindowAllClosed());
+    app.on("activate", () => onActivate());
+    app.on("will-quit", () => onWillQuit());
+
+    setupIPCHandlers();
+    setupServiceEventHandlers();
+  }
+
+
+
+
+
+
+  async function onAppReady() {
+    if (starting || isReady) {
       return;
     }
-    const currentStatus = speechService.getStatus();
-    if (currentStatus.isRecording) {
-      try {
-        speechService.stopRecording();
-      } catch { /* Error handling */ }
-    } else {
-      try {
-        speechService.startRecording();
-        windowManager.showChatWindow();
-      } catch { /* Error handling */ }
-    }
-  }
+    starting = true;
 
-  function clearSessionMemory() {
+    // Force stealth mode IMMEDIATELY when app is ready
+    app.setName("Terminal ");
+    process.title = "Terminal ";
+
+    // Check stealth capabilities and warn if screen capture protection is unavailable
+
+    const stealthCaps = describeCapabilities({
+      platform: process.platform,
+      release: os.release()
+    });
+    const _slog = (msg: string) => process.stderr.write('[Stealth Screen] ' + msg + String.fromCodePoint(10));
+    if (stealthCaps.captureStealth === CAPTURE_STEALTH.NONE) {
+      _slog('[Stealth] WARNING: Screen capture protection is NOT available on this platform.');
+      if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
+    } else if (stealthCaps.captureStealth === CAPTURE_STEALTH.DEGRADED) {
+      _slog('[Stealth] WARNING: Screen capture protection is degraded — windows will appear as black rectangles in captures.');
+      if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
+    } else {
+      _slog('[Stealth] Screen capture protection is FULL — windows are hidden from screen captures.');
+    }
+
     try {
-      sessionManager.clear();
-      windowManager.broadcastToAllWindows("session-cleared");
-    } catch { /* Error handling */ }
-  }
+      setupPermissions();
+      setupNetworkConfiguration();
 
-  function handleUpArrow() {
-    const isInteractive = windowManager.getWindowStats().isInteractive;
+      // Small delay to ensure desktop/space detection is accurate
+      await new Promise((resolve) => setTimeout(resolve, 200));
 
-    if (isInteractive) {
-      // Interactive mode: Navigate to previous skill
-      navigateSkill(-1);
-    } else {
-      // Non-interactive mode: Move window up
-      windowManager.moveBoundWindows(0, -20);
+      // First-run onboarding: ensure .env exists and read status once
+      // so we can decide whether to defer showing the main overlay.
+      let status;
+      try {
+        firstRunManager.ensureEnv();
+        status = firstRunManager.getStatus();
+        isFirstRun = status.needsOnboarding;
+      } catch (_error) {
+        status = { needsOnboarding: false };
+        isFirstRun = false;
+      }
+      const isFirstRun = status.needsOnboarding;
+
+      await windowManager.initializeWindows({ showMainWindow: !isFirstRun });
+      setupGlobalShortcuts();
+
+      updateAppIcon("terminal");
+
+      starting = false;
+      isReady = true;
+
+      // Launch the onboarding wizard if this is the first run.
+      if (isFirstRun) {
+        // Defer slightly so all windows finish loading before we pop
+        // the wizard on top of them.
+        setTimeout(() => {
+          try {
+            windowManager.showOnboarding();
+            windowManager.broadcastToAllWindows("first-run", status);
+          } catch {
+            // Fallback to legacy settings prompt
+            try { windowManager.showSettings(); } catch { /* showSettings failed */ }
+          }
+        }, 800);
+      } else {
+        // Already configured — mark completed so we never nag again.
+        firstRunManager.markCompleted();
+      }
+
+      sessionManager.addEvent("Application started");
+    } catch (_error) {
+      starting = false;
+      app.quit();
     }
   }
 
-  function handleDownArrow() {
-    const isInteractive = windowManager.getWindowStats().isInteractive;
 
-    if (isInteractive) {
-      // Interactive mode: Navigate to next skill
-      navigateSkill(1);
-    } else {
-      // Non-interactive mode: Move window down
-      windowManager.moveBoundWindows(0, 20);
-    }
-  }
 
-  function handleLeftArrow() {
-    const isInteractive = windowManager.getWindowStats().isInteractive;
 
-    if (!isInteractive) {
-      // Non-interactive mode: Move window left
-      windowManager.moveBoundWindows(-20, 0);
-    }
-    // Interactive mode: Left arrow does nothing
-  }
 
-  function handleRightArrow() {
-    const isInteractive = windowManager.getWindowStats().isInteractive;
 
-    if (!isInteractive) {
-      // Non-interactive mode: Move window right
-      windowManager.moveBoundWindows(20, 0);
-    }
-    // Interactive mode: Right arrow does nothing
-  }
 
-  function navigateSkill(direction: string) {
-    skillNavigator.navigateSkill(direction, this, sessionManager, windowManager);
-  }
+
+
+
+
+
 
   async function triggerScreenshotOCR() {
     if (!isReady) return;
@@ -983,37 +1188,6 @@ function createApplicationController() {
     }
   }
 
-  function handleTranscriptionFragment(text) {
-    const fragment = (text || "").trim();
-    if (!fragment) {
-      return;
-    }
-
-    // Route speech UI events according to the user's response-target setting.
-    sessionManager.addUserInput(fragment, 'speech');
-    sendToVoiceResponseWindows(IPC_TRANSCRIPTION_RECEIVED, { text: fragment });
-
-    _utteranceBuffer = _utteranceBuffer
-      ? `${_utteranceBuffer} ${fragment}`
-      : fragment;
-
-    if (_utteranceTimer) {
-      clearTimeout(_utteranceTimer);
-      _utteranceTimer = null;
-    }
-
-    // Manual capture emits one complete transcript after the user presses stop,
-    // so no debounce/coalescing delay is needed.
-    if (speechService.isManualCaptureMode()) {
-      dispatchCoalescedUtterance();
-      return;
-    }
-
-    _utteranceTimer = setTimeout(() => {
-      _utteranceTimer = null;
-      dispatchCoalescedUtterance();
-    }, _utteranceCoalesceMs);
-  }
 
   async function dispatchCoalescedUtterance() {
     if (_utteranceDispatchInFlight) {
@@ -1052,165 +1226,24 @@ function createApplicationController() {
     );
   }
 
-  function broadcastOCRSuccess(ocrResult) {
-    voiceRouter.broadcastOCRSuccess(windowManager, ocrResult);
-  }
 
-  function broadcastOCRError(errorMessage) {
-    voiceRouter.broadcastOCRError(windowManager, errorMessage);
-  }
 
-  function broadcastLLMSuccess(llmResult) {
-    voiceRouter.broadcastLLMSuccess(windowManager, llmResult, activeSkill);
-  }
 
-  function broadcastLLMError(errorMessage) {
-    voiceRouter.broadcastLLMError(windowManager, errorMessage);
-  }
 
-  function broadcastTranscriptionLLMResponse(llmResult) {
-    voiceRouter.broadcastTranscriptionLLMResponse(windowManager, llmResult, activeSkill);
-  }
 
-  function sendToChatWindow(channel, data) {
-    voiceRouter.sendToChatWindow(windowManager, channel, data);
-  }
 
-  function getVoiceResponseTarget() {
-    return voiceRouter.getVoiceResponseTarget();
-  }
 
-  function shouldShowVoiceOverlay() {
-    return voiceRouter.shouldShowVoiceOverlay();
-  }
 
-  function sendToVoiceResponseWindows(channel, data) {
-    voiceRouter.sendToVoiceResponseWindows(windowManager, channel, data);
-  }
 
-  function sendTranscriptionLLMResponseToVoiceTargets(llmResult) {
-    voiceRouter.sendTranscriptionLLMResponseToVoiceTargets(windowManager, llmResult, activeSkill);
-  }
 
 
   sessionManager.getMemoryUsage();
 
-  function getWhisperInstaller() {
-    if (!_whisperInstaller) {
-      import { WhisperInstaller } from "../core/whisper-installer";
 
-      _whisperInstaller = new WhisperInstaller({
-        cwd: process.cwd(),
-        dataDir: app.getPath("userData"),
-        platform: process.platform,
-      });
-    }
-    return _whisperInstaller;
-  }
 
-  function getSettings() {
-    return settingsManager.getSettings(null, windowManager, speechService);
-  }
 
-  function saveSettings(settings) {
-    try {
-      if (settings.codingLanguage) {
-        codingLanguage = settings.codingLanguage;
-        windowManager.broadcastToAllWindows("coding-language-changed", {
-          language: settings.codingLanguage,
-        });
-      }
-      if (settings.activeSkill) {
-        activeSkill = settings.activeSkill;
-        windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, {
-          skill: settings.activeSkill,
-        });
-      }
-      if (settings.appIcon) {
-        appIcon = settings.appIcon;
-      }
-      if (settings.selectedIcon) {
-        appIcon = settings.selectedIcon;
-        updateAppIcon(settings.selectedIcon);
-      }
-      if (settings.windowGap !== undefined) {
-        const gap = Number(settings.windowGap);
-        if (Number.isFinite(gap)) windowManager.setWindowGap(gap);
-      }
-      const envUpdates = {};
-      if (settings.speechProvider === "azure" || settings.speechProvider === "whisper") {
-        envUpdates.SPEECH_PROVIDER = settings.speechProvider;
-      }
-      if (settings.azureKey !== undefined) {
-        envUpdates.AZURE_SPEECH_KEY = settings.azureKey;
-      }
-      if (settings.azureRegion !== undefined) {
-        envUpdates.AZURE_SPEECH_REGION = settings.azureRegion;
-      }
-      if (settings.whisperCommand !== undefined) {
-        envUpdates.WHISPER_COMMAND = settings.whisperCommand;
-      }
-      if (settings.whisperModel !== undefined) {
-        envUpdates.WHISPER_MODEL = settings.whisperModel;
-      }
-      if (settings.whisperLanguage !== undefined) {
-        envUpdates.WHISPER_LANGUAGE = settings.whisperLanguage;
-      }
-      if (["auto", "cpu", "cuda"].includes(settings.whisperDevice)) {
-        envUpdates.WHISPER_DEVICE = settings.whisperDevice;
-      }
-      if (["manual", "vad"].includes(settings.whisperCaptureMode)) {
-        envUpdates.WHISPER_CAPTURE_MODE = settings.whisperCaptureMode;
-      }
-      if (["chat", "overlay", "both"].includes(settings.whisperResponseTarget)) {
-        envUpdates.WHISPER_RESPONSE_TARGET = settings.whisperResponseTarget;
-      }
-      if (settings.whisperSegmentMs !== undefined) {
-        envUpdates.WHISPER_SEGMENT_MS = String(settings.whisperSegmentMs);
-      }
-      if (settings.geminiKey !== undefined) {
-        envUpdates.GEMINI_API_KEY = settings.geminiKey;
-      }
-      const prevWhisperCommand = process.env.WHISPER_COMMAND || '';
 
-      const persistedKeys = persistEnvUpdates(envUpdates);
-      if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
-        llmService.initializeClient();
-      }
-      const providerChanged = settings.speechProvider && speechService.provider !== settings.speechProvider;
-      const whisperCommandChanged = settings.whisperCommand !== undefined &&
-        prevWhisperCommand !== String(settings.whisperCommand || '');
-      if (providerChanged || whisperCommandChanged) {
-        try {
-          speechService.initializeClient();
-          speechAvailable = speechService.isAvailable
-            ? speechService.isAvailable()
-            : false;
-          BrowserWindow.getAllWindows().forEach((win) => {
-            if (!win.isDestroyed()) {
-              win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: speechAvailable });
-            }
-          });
-        } catch { /* Error handling */ }
-      }
 
-      return { success: true, persistedEnvKeys: persistedKeys };
-    } catch (error) {
-      return { success: false, error: error.message };
-    }
-  }
-
-  function persistEnvUpdates(updates) {
-    return settingsManager.persistEnvUpdates(ENV_PATH, updates);
-  }
-
-  function updateAppIcon(iconKey) {
-    return stealthManager.updateAppIcon(iconKey, app, windowManager);
-  }
-
-  function updateAppName(appName, iconKey) {
-    stealthManager.updateAppName(appName, iconKey, app, windowManager);
-  }
 
   return { setupStealth, setupEventHandlers, handleSecondInstance, onAppReady, setupNetworkConfiguration, setupPermissions, setupGlobalShortcuts, setupServiceEventHandlers, setupIPCHandlers, toggleSpeechRecognition, clearSessionMemory, handleUpArrow, handleDownArrow, handleLeftArrow, handleRightArrow, navigateSkill, triggerScreenshotOCR, triggerScreenshotOCRWithSkill, processWithLLM, handleTranscriptionFragment, dispatchCoalescedUtterance, processTranscriptionWithLLM, broadcastOCRSuccess, broadcastOCRError, broadcastLLMSuccess, broadcastLLMError, broadcastTranscriptionLLMResponse, sendToChatWindow, getVoiceResponseTarget, shouldShowVoiceOverlay, sendToVoiceResponseWindows, sendTranscriptionLLMResponseToVoiceTargets, onWindowAllClosed, onActivate, onWillQuit, getWhisperInstaller, getSettings, saveSettings, persistSettings, persistEnvUpdates, updateAppIcon, updateAppName };
 }
