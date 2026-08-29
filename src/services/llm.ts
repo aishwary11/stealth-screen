@@ -278,10 +278,15 @@ class LLMService {
     }
   }
 
-  formatImageInstruction(activeSkill, programmingLanguage) {
-    const langNote = programmingLanguage ? ` Write ALL code exclusively in ${programmingLanguage.toUpperCase()}. Do NOT use any other language.` : '';
-    return 'Solve this. Give ONLY the function. No explanation. No approach comments. Just code + Time/Space complexity.' + langNote;
+  formatImageInstruction(activeSkill: string, programmingLanguage: string | null) {
+    if (!programmingLanguage) {
+      return 'Solve this. Give ONLY the function. No explanation. Just code + Time/Space complexity.';
+    }
+    const lang = programmingLanguage.toUpperCase();
+    const NL = String.fromCharCode(10);
+    return 'Language: ' + lang + '. Write code exclusively in ' + lang + '. Do NOT use any other language.' + NL + 'Solve this. Give ONLY the function. No explanation. Just code + Time/Space complexity.';
   }
+
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
     if (!this.isInitialized) {
@@ -645,15 +650,16 @@ class LLMService {
     return request;
   }
 
-  getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
+  getIntelligentTranscriptionPrompt(activeSkill: string, programmingLanguage: string | null) {
     const isCapture = activeSkill === 'capture';
-    const langLine = programmingLanguage
-      ? "CRITICAL: Write ALL code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". Use this language ONLY. Do NOT default to JavaScript."
-      : "";
     const builtInRule = isCapture
       ? "USE built-in functions (split, reverse, sort, map, filter)."
       : "NO built-in functions. Write with loops. For Go use []byte not []rune.";
+    const langLine = programmingLanguage
+      ? "PROGRAMMING LANGUAGE: " + getProgrammingLanguageMeta(programmingLanguage).label + ". Write ALL code in this language only."
+      : "";
     return [
+      langLine,
       "You are a " + activeSkill + " expert.",
       "Give ONLY the function. No package declaration, no main.",
       "Imports allowed when needed.",
@@ -664,13 +670,13 @@ class LLMService {
       "2) Time: O(...) Space: O(...)",
       "3) Explanation: explain important steps (2-3 bullet lines)",
       "SELF-VALIDATE before returning:",
-      "- Trace code with a test input — does it produce correct output?",
+      "- Trace code with a test input. Does it produce correct output?",
       "- Check edge cases: empty input, single element, duplicates.",
       "- If any check fails, fix and re-validate.",
-      langLine,
       "No preamble. Just the output.",
     ].filter(Boolean).join(String.fromCharCode(10));
   }
+
   formatUserMessage(text, activeSkill) {
     return `Context: ${activeSkill.toUpperCase()} analysis request\n\nText to analyze:\n${text}`;
   }
@@ -697,8 +703,10 @@ class LLMService {
           const requestPromise = this.client.models.generateContent({
             model: modelName,
             contents: geminiRequest.contents,
-            config: geminiRequest.generationConfig,
+            config: {
+              ...geminiRequest.generationConfig,
             systemInstruction: geminiRequest.systemInstruction
+            }
           });
           const result = await Promise.race([requestPromise, timeoutPromise]);
 
