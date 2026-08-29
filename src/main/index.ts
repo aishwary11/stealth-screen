@@ -16,20 +16,13 @@ function resolveEnvPath() {
   try {
     const userDataEnv = path.join(app.getPath("userData"), ".env");
     const projectEnv = path.join(process.cwd(), ".env");
-    // Prefer a project .env only when it already exists and userData has none
-    // (i.e. a developer running from the repo). Otherwise use userData.
     if (!fs.existsSync(userDataEnv) && fs.existsSync(projectEnv)) {
       return projectEnv;
     }
     return userDataEnv;
-  } catch (error) {
-    // On packaged macOS builds, process.cwd() may be inside a read-only .app
-    // bundle. Fall back to userData so .env writes never fail.
-    try {
-      return path.join(app.getPath("userData"), ".env");
-    } catch (error) {
-      return path.join(process.cwd(), ".env");
-    }
+  } catch {
+    // On packaged macOS builds, app.getPath() may throw
+    return path.join(process.cwd(), ".env");
   }
 }
 const ENV_PATH = resolveEnvPath();
@@ -1314,10 +1307,6 @@ class ApplicationController {
     }
   }
 
-  persistSettings(_settings) {
-    // You can extend this to save to a file or database
-    // For now, we'll just keep them in memory
-  }
 
   /**
    * Write key=value pairs to the project's .env file. Existing keys are

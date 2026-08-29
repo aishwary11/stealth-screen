@@ -584,17 +584,4 @@ class WhisperInstaller {
   }
 }
 
-
-
-// ── Functional API ──
-export function createWhisperInstaller(options: WhisperInstallerOptions = {}) {
-  const instance = new WhisperInstaller(options);
-  return {
-    detect: () => instance.detect(),
-    install: (...args: Parameters<WhisperInstaller['install']>) => instance.install(...args),
-    downloadModel: (...args: Parameters<WhisperInstaller['downloadModel']>) => instance.downloadModel(...args),
-    installHints: () => instance.installHints(),
-  };
-}
-
-export { WhisperInstaller, runExec };
+export { WhisperInstaller };

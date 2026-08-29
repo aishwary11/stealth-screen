@@ -613,25 +613,4 @@ class SessionManager {
   }
 }
 
-
-
-// ── Functional API ──
-export function createSessionManager() {
-  const instance = new SessionManager();
-  return {
-    addEvent: (...args: Parameters<SessionManager['addEvent']>) => instance.addEvent(...args),
-    addUserInput: (...args: Parameters<SessionManager['addUserInput']>) => instance.addUserInput(...args),
-    addModelResponse: (...args: Parameters<SessionManager['addModelResponse']>) => instance.addModelResponse(...args),
-    addOCREvent: (...args: Parameters<SessionManager['addOCREvent']>) => instance.addOCREvent(...args),
-    addConversationEvent: (...args: Parameters<SessionManager['addConversationEvent']>) => instance.addConversationEvent(...args),
-    setActiveSkill: (...args: Parameters<SessionManager['setActiveSkill']>) => instance.setActiveSkill(...args),
-    getConversationHistory: (...args: Parameters<SessionManager['getConversationHistory']>) => instance.getConversationHistory(...args),
-    getFullConversationHistory: (...args: Parameters<SessionManager['getFullConversationHistory']>) => instance.getFullConversationHistory(...args),
-    getSkillContext: (...args: Parameters<SessionManager['getSkillContext']>) => instance.getSkillContext(...args),
-    getOptimizedHistory: () => instance.getOptimizedHistory(),
-    clear: () => instance.clear(),
-    getMemoryUsage: () => instance.getMemoryUsage(),
-  };
-}
-
 export default new SessionManager();

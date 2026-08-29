@@ -356,19 +356,3 @@ export default class WhisperWorkerService {
     this.readyInfo = null;
   }
 }
-
-// ── Functional API ──
-export function createWhisperWorker() {
-  const instance = new WhisperWorkerService();
-  return {
-    configure: (...args: Parameters<WhisperWorkerService['configure']>) => instance.configure(...args),
-    isConfigured: () => instance.isConfigured(),
-    transcribe: (...args: Parameters<WhisperWorkerService['transcribe']>) => instance.transcribe(...args),
-    warmup: (...args: Parameters<WhisperWorkerService['warmup']>) => instance.warmup(...args),
-    detectLanguage: (...args: Parameters<WhisperWorkerService['detectLanguage']>) => instance.detectLanguage(...args),
-    releaseWhenIdle: () => instance.releaseWhenIdle(),
-    getWorkerInfo: () => instance.getWorkerInfo(),
-    close: () => instance.close(),
-  };
-}
-

@@ -1,4 +1,3 @@
-// @ts-nocheck
 /* eslint-disable no-console */
 import { contextBridge, ipcRenderer } from 'electron';
 
