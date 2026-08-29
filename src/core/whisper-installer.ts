@@ -17,9 +17,9 @@
  * install output instead of a frozen spinner.
  */
 
-import { spawn, spawnSync } from 'child_process';
-import fs from 'fs';
-import path from 'path';
+import { spawn, spawnSync } from "child_process";
+import fs from "fs";
+import path from "path";
 
 const PROBE_TIMEOUT_MS = 30000;
 const INSTALL_TIMEOUT_MS = 300000;
@@ -86,10 +86,18 @@ interface WhisperInstallerOptions {
  * Run a command, streaming stdout/stderr lines to `onProgress` as they
  * arrive. Resolves with the full result once the process exits.
  */
-function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onProgress }: ExecOptions = {}): Promise<ExecResult> {
+function runExec(
+  cmd: string,
+  args: string[],
+  { timeout = PROBE_TIMEOUT_MS, onProgress }: ExecOptions = {},
+): Promise<ExecResult> {
   const log = (line: string) => {
-    if (typeof onProgress === 'function' && line) {
-      try { onProgress(line); } catch { console.error("Error:"); /* logged */ }
+    if (typeof onProgress === "function" && line) {
+      try {
+        onProgress(line);
+      } catch {
+        console.error("Error:"); /* logged */
+      }
     }
   };
 
@@ -105,47 +113,63 @@ function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onPr
     try {
       child = spawn(cmd, args, {
         windowsHide: true,
-        env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1' },
+        env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1" },
       });
     } catch (error) {
-      finish({ ok: false, error: (error as Error).message, stderr: (error as Error).message, stdout: '', code: null });
+      finish({
+        ok: false,
+        error: (error as Error).message,
+        stderr: (error as Error).message,
+        stdout: "",
+        code: null,
+      });
       return;
     }
 
-    let stdoutBuf = '';
-    let stderrBuf = '';
+    let stdoutBuf = "";
+    let stderrBuf = "";
 
     const handleChunk = (buf: { data: string; chunk: string }, isErr: boolean) => {
       buf.data += buf.chunk;
       const lines = buf.data.split(/\r?\n/);
-      buf.data = lines.pop() ?? '';
+      buf.data = lines.pop() ?? "";
       for (const line of lines) {
         if (line.length === 0) continue;
-        if (isErr) stderrBuf += (stderrBuf ? '\n' : '') + line;
-        else stdoutBuf += (stdoutBuf ? '\n' : '') + line;
+        if (isErr) stderrBuf += (stderrBuf ? "\n" : "") + line;
+        else stdoutBuf += (stdoutBuf ? "\n" : "") + line;
         log(line);
       }
     };
 
-    const outBuf = { data: '', chunk: '' };
-    const errBuf = { data: '', chunk: '' };
-    child.stdout.on('data', (chunk: Buffer) => { outBuf.chunk = chunk.toString('utf8'); handleChunk(outBuf, false); });
-    child.stderr.on('data', (chunk: Buffer) => { errBuf.chunk = chunk.toString('utf8'); handleChunk(errBuf, true); });
+    const outBuf = { data: "", chunk: "" };
+    const errBuf = { data: "", chunk: "" };
+    child.stdout.on("data", (chunk: Buffer) => {
+      outBuf.chunk = chunk.toString("utf8");
+      handleChunk(outBuf, false);
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      errBuf.chunk = chunk.toString("utf8");
+      handleChunk(errBuf, true);
+    });
 
     const killTimer = setTimeout(() => {
       log(`! Command timed out after ${timeout}ms — killing`);
-      try { child.kill('SIGKILL'); } catch { console.error("Error:"); /* logged */ }
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        console.error("Error:"); /* logged */
+      }
       finish({
         ok: false,
         timeout: true,
         stdout: stdoutBuf,
-        stderr: (stderrBuf + (stderrBuf ? '\n' : '') + 'Timed out').trim(),
-        error: `Timeout after ${timeout}ms: ${cmd} ${args.join(' ')}`,
+        stderr: (stderrBuf + (stderrBuf ? "\n" : "") + "Timed out").trim(),
+        error: `Timeout after ${timeout}ms: ${cmd} ${args.join(" ")}`,
         code: null,
       });
     }, timeout);
 
-    child.on('error', (err: Error & { code?: string }) => {
+    child.on("error", (err: Error & { code?: string }) => {
       clearTimeout(killTimer);
       log(`! Spawn error: ${err.message}`);
       finish({
@@ -157,10 +181,16 @@ function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onPr
       });
     });
 
-    child.on('close', (code: number | null, signal: NodeJS.Signals | null) => {
+    child.on("close", (code: number | null, signal: NodeJS.Signals | null) => {
       clearTimeout(killTimer);
-      if (outBuf.data) { stdoutBuf += (stdoutBuf ? '\n' : '') + outBuf.data; log(outBuf.data); }
-      if (errBuf.data) { stderrBuf += (stderrBuf ? '\n' : '') + errBuf.data; log(errBuf.data); }
+      if (outBuf.data) {
+        stdoutBuf += (stdoutBuf ? "\n" : "") + outBuf.data;
+        log(outBuf.data);
+      }
+      if (errBuf.data) {
+        stderrBuf += (stderrBuf ? "\n" : "") + errBuf.data;
+        log(errBuf.data);
+      }
 
       if (code === 0) {
         finish({ ok: true, code, stdout: stdoutBuf, stderr: stderrBuf });
@@ -171,16 +201,16 @@ function runExec(cmd: string, args: string[], { timeout = PROBE_TIMEOUT_MS, onPr
           signal,
           stdout: stdoutBuf,
           stderr: stderrBuf,
-          error: `Exited with code ${code}${signal ? (' (signal ' + signal + ')') : ''}`,
+          error: `Exited with code ${code}${signal ? " (signal " + signal + ")" : ""}`,
         });
       }
     });
   });
 }
 
-const WHISPER_VENV_TITLE = 'Install via a project-local Python venv';
+const WHISPER_VENV_TITLE = "Install via a project-local Python venv";
 
-const WHISPER_SMALL_MODEL = 'A small model (~1 GB) will be downloaded on first transcription.';
+const WHISPER_SMALL_MODEL = "A small model (~1 GB) will be downloaded on first transcription.";
 
 class WhisperInstaller {
   private cwd: string;
@@ -196,16 +226,16 @@ class WhisperInstaller {
   }
 
   get venvPath(): string {
-    return path.join(this.dataDir, '.venv-whisper');
+    return path.join(this.dataDir, ".venv-whisper");
   }
 
   get modelDir(): string {
-    return path.join(this.dataDir, '.whisper-models');
+    return path.join(this.dataDir, ".whisper-models");
   }
 
   get venvPaths(): { dir: string; python: string; pip: string; whisper: string } {
-    const bin = this.platform === 'win32' ? 'Scripts' : 'bin';
-    const ext = this.platform === 'win32' ? '.exe' : '';
+    const bin = this.platform === "win32" ? "Scripts" : "bin";
+    const ext = this.platform === "win32" ? ".exe" : "";
     const dir = path.join(this.venvPath, bin);
     return {
       dir,
@@ -216,7 +246,7 @@ class WhisperInstaller {
   }
 
   async detect(): Promise<DetectResult> {
-    const fromEnv = (process.env.WHISPER_COMMAND || '').trim();
+    const fromEnv = (process.env.WHISPER_COMMAND || "").trim();
     if (fromEnv) {
       const parsed = this._parseCommandString(fromEnv);
       if (parsed && parsed.length > 0) {
@@ -226,7 +256,7 @@ class WhisperInstaller {
             found: true,
             command: fromEnv,
             version: probe.version || null,
-            source: 'env',
+            source: "env",
           };
         }
       }
@@ -236,33 +266,37 @@ class WhisperInstaller {
     for (const candidate of candidates) {
       const probe = await this._probe(candidate);
       if (probe.ok) {
-        const joined = candidate.join(' ');
+        const joined = candidate.join(" ");
         return {
           found: true,
-          command: joined.includes(' ') && !joined.startsWith('"')
-            ? `"${candidate[0]}" ${candidate.slice(1).join(' ')}`
-            : joined,
+          command:
+            joined.includes(" ") && !joined.startsWith('"')
+              ? `"${candidate[0]}" ${candidate.slice(1).join(" ")}`
+              : joined,
           version: probe.version || null,
-          source: 'probe',
+          source: "probe",
         };
       }
     }
 
-    return { found: false, command: null, version: null, source: 'none' };
+    return { found: false, command: null, version: null, source: "none" };
   }
 
   // eslint-disable-next-line sonarjs/cognitive-complexity
-  async install({ onProgress }: { onProgress?: (line: string) => void } = {}): Promise<InstallResult> {
+  async install({
+    onProgress,
+  }: { onProgress?: (line: string) => void } = {}): Promise<InstallResult> {
     const log = (line: string) => {
-      if (typeof onProgress === 'function') onProgress(line);
+      if (typeof onProgress === "function") onProgress(line);
     };
 
-    log('→ Detecting Python on the system…');
+    log("→ Detecting Python on the system…");
     const python = this._detectPython();
     if (!python) {
-      const msg = this.platform === 'win32'
-        ? 'Python 3.10+ not found. Install from python.org and make sure "Add Python to PATH" is checked.'
-        : 'python3 not found. Install with your package manager (e.g. `sudo apt install python3 python3-venv`).';
+      const msg =
+        this.platform === "win32"
+          ? 'Python 3.10+ not found. Install from python.org and make sure "Add Python to PATH" is checked.'
+          : "python3 not found. Install with your package manager (e.g. `sudo apt install python3 python3-venv`).";
       log(`! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
@@ -270,8 +304,8 @@ class WhisperInstaller {
 
     const version = await this._getPythonVersion(python);
     if (!version) {
-      log('! Could not determine Python version');
-      return { ok: false, command: null, message: 'Could not determine Python version', logs: '' };
+      log("! Could not determine Python version");
+      return { ok: false, command: null, message: "Could not determine Python version", logs: "" };
     }
     log(`→ Python version: ${version}`);
     if (!this._isPythonVersionOk(version)) {
@@ -279,34 +313,40 @@ class WhisperInstaller {
       log(`! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
-    log('✓ Python version OK');
+    log("✓ Python version OK");
 
     const vp = this.venvPaths;
     const venvExists = fs.existsSync(vp.python);
 
     if (!venvExists) {
-      const preflight = await this.runExecFn(python, ['-c', 'import ensurepip, venv'], {
+      const preflight = await this.runExecFn(python, ["-c", "import ensurepip, venv"], {
         timeout: 15000,
       });
       if (!preflight.ok) {
-        const msg = this.platform === 'linux'
-          ? 'Python is missing the venv module. Install it with `sudo apt install python3-venv` (or your distro\'s equivalent) and retry.'
-          : 'Python is missing the venv/ensurepip module. Reinstall Python (python.org) with the standard library included and retry.';
+        const msg =
+          this.platform === "linux"
+            ? "Python is missing the venv module. Install it with `sudo apt install python3-venv` (or your distro's equivalent) and retry."
+            : "Python is missing the venv/ensurepip module. Reinstall Python (python.org) with the standard library included and retry.";
         log(`! ${msg}`);
         return { ok: false, command: null, message: msg, logs: preflight.stderr || msg };
       }
 
       log(`→ Creating venv at ${this.venvPath}…`);
-      const venvResult = await this.runExecFn(python, ['-m', 'venv', this.venvPath], {
+      const venvResult = await this.runExecFn(python, ["-m", "venv", this.venvPath], {
         timeout: 60000,
         onProgress: log,
       });
       if (!venvResult.ok) {
         const msg = `Failed to create venv: ${venvResult.stderr || venvResult.error}`;
         log(`! ${msg}`);
-        return { ok: false, command: null, message: msg, logs: venvResult.stdout + '\n' + venvResult.stderr };
+        return {
+          ok: false,
+          command: null,
+          message: msg,
+          logs: venvResult.stdout + "\n" + venvResult.stderr,
+        };
       }
-      log('✓ Venv created');
+      log("✓ Venv created");
     } else {
       log(`✓ Venv already exists at ${this.venvPath}`);
     }
@@ -318,16 +358,25 @@ class WhisperInstaller {
     }
 
     log(`→ Installing openai-whisper into venv (this can take a few minutes)…`);
-    const pipResult = await this.runExecFn(vp.python, ['-m', 'pip', 'install', '--upgrade', 'openai-whisper'], {
-      timeout: INSTALL_TIMEOUT_MS,
-      onProgress: log,
-    });
+    const pipResult = await this.runExecFn(
+      vp.python,
+      ["-m", "pip", "install", "--upgrade", "openai-whisper"],
+      {
+        timeout: INSTALL_TIMEOUT_MS,
+        onProgress: log,
+      },
+    );
     if (!pipResult.ok) {
       const msg = `pip install failed: ${pipResult.stderr || pipResult.error}`;
       log(`! ${msg}`);
-      return { ok: false, command: null, message: msg, logs: pipResult.stdout + '\n' + pipResult.stderr };
+      return {
+        ok: false,
+        command: null,
+        message: msg,
+        logs: pipResult.stdout + "\n" + pipResult.stderr,
+      };
     }
-    log('✓ openai-whisper installed');
+    log("✓ openai-whisper installed");
 
     log(`→ Verifying whisper CLI at ${vp.whisper}…`);
     if (!fs.existsSync(vp.whisper)) {
@@ -347,22 +396,23 @@ class WhisperInstaller {
     if (ffmpeg.found) {
       log(`✓ ffmpeg detected (${ffmpeg.path})`);
     } else {
-      const ffmpegMsg = this.platform === 'win32'
-        ? 'ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `winget install ffmpeg` only if you need other formats.'
-        : this.platform === 'darwin'
-          ? 'ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `brew install ffmpeg` only if you need other formats.'
-          : 'ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `sudo apt install ffmpeg` only if you need other formats.';
+      const ffmpegMsg =
+        this.platform === "win32"
+          ? "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `winget install ffmpeg` only if you need other formats."
+          : this.platform === "darwin"
+            ? "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `brew install ffmpeg` only if you need other formats."
+            : "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `sudo apt install ffmpeg` only if you need other formats.";
       log(`! ${ffmpegMsg}`);
     }
 
-    const pythonPath = vp.python.includes(' ') ? `"${vp.python}"` : vp.python;
+    const pythonPath = vp.python.includes(" ") ? `"${vp.python}"` : vp.python;
     const commandStr = `${pythonPath} -m whisper`;
-    log(`✓ Whisper CLI ready: ${commandStr} (v${verify.version || '?'})`);
+    log(`✓ Whisper CLI ready: ${commandStr} (v${verify.version || "?"})`);
 
     return {
       ok: true,
       command: commandStr,
-      message: `Installed Whisper v${verify.version || '?'} into ${this.venvPath}`,
+      message: `Installed Whisper v${verify.version || "?"} into ${this.venvPath}`,
       logs: pipResult.stdout,
       ffmpegDetected: ffmpeg.found,
     };
@@ -370,38 +420,38 @@ class WhisperInstaller {
 
   async _probeFfmpeg(): Promise<FfmpegResult> {
     try {
-      const r = spawnSync(
-        this.platform === 'win32' ? 'where' : 'which',
-        ['ffmpeg'],
-        { windowsHide: true },
-      );
+      const r = spawnSync(this.platform === "win32" ? "where" : "which", ["ffmpeg"], {
+        windowsHide: true,
+      });
       if (r.status === 0) {
-        const ffmpegPath = (r.stdout || '').toString().split(/\r?\n/)[0].trim();
+        const ffmpegPath = (r.stdout || "").toString().split(/\r?\n/)[0].trim();
         return { found: true, path: ffmpegPath };
       }
-    } catch { console.error("Error:"); /* logged */ }
+    } catch {
+      console.error("Error:"); /* logged */
+    }
     return { found: false, path: null };
   }
 
   installHints(): InstallHints {
     switch (this.platform) {
-      case 'win32':
+      case "win32":
         return {
           title: WHISPER_VENV_TITLE,
           steps: [
-            'Python 3.10+ must be on PATH (download from python.org if missing).',
+            "Python 3.10+ must be on PATH (download from python.org if missing).",
             "We'll create <code>.venv-whisper\\</code> in the app directory — no admin needed.",
-            'openai-whisper installs into the venv via pip (live progress shown below).',
+            "openai-whisper installs into the venv via pip (live progress shown below).",
             WHISPER_SMALL_MODEL,
           ],
         };
-      case 'darwin':
+      case "darwin":
         return {
           title: WHISPER_VENV_TITLE,
           steps: [
-            'Uses your existing Python 3 (install via Homebrew if missing).',
+            "Uses your existing Python 3 (install via Homebrew if missing).",
             "We'll create <code>.venv-whisper/</code> in the app directory.",
-            'openai-whisper installs into the venv — no <code>sudo</code> required.',
+            "openai-whisper installs into the venv — no <code>sudo</code> required.",
             WHISPER_SMALL_MODEL,
           ],
         };
@@ -409,7 +459,7 @@ class WhisperInstaller {
         return {
           title: WHISPER_VENV_TITLE,
           steps: [
-            'Uses your system Python 3.',
+            "Uses your system Python 3.",
             "We'll create <code>.venv-whisper/</code> in the app directory.",
             'This avoids the "externally-managed-environment" pip error on Ubuntu 23.04+, Debian 12+, Fedora 38+.',
             WHISPER_SMALL_MODEL,
@@ -420,31 +470,23 @@ class WhisperInstaller {
 
   _candidateCommands(): string[][] {
     const vp = this.venvPaths;
-    const out: string[][] = [
-      [vp.whisper],
-      [vp.python, '-m', 'whisper'],
-    ];
+    const out: string[][] = [[vp.whisper], [vp.python, "-m", "whisper"]];
 
-    if (this.platform === 'win32') {
+    if (this.platform === "win32") {
+      out.push(["whisper"], ["whisper.exe"], ["py", "-m", "whisper"], ["python", "-m", "whisper"]);
+    } else if (this.platform === "darwin") {
       out.push(
-        ['whisper'],
-        ['whisper.exe'],
-        ['py', '-m', 'whisper'],
-        ['python', '-m', 'whisper'],
-      );
-    } else if (this.platform === 'darwin') {
-      out.push(
-        ['/opt/homebrew/bin/whisper'],
-        ['/usr/local/bin/whisper'],
-        ['whisper'],
-        ['python3', '-m', 'whisper'],
+        ["/opt/homebrew/bin/whisper"],
+        ["/usr/local/bin/whisper"],
+        ["whisper"],
+        ["python3", "-m", "whisper"],
       );
     } else {
       out.push(
-        ['whisper'],
-        ['/usr/local/bin/whisper'],
-        ['/usr/bin/whisper'],
-        ['python3', '-m', 'whisper'],
+        ["whisper"],
+        ["/usr/local/bin/whisper"],
+        ["/usr/bin/whisper"],
+        ["python3", "-m", "whisper"],
       );
     }
     return out;
@@ -455,12 +497,12 @@ class WhisperInstaller {
     const trimmed = String(cmdString).trim();
     if (!trimmed) return null;
     const parts = trimmed.match(/(?:[^\s"]+|"[^"]*")+/g) || [trimmed];
-    return parts.map((p) => p.replace(/^"|"$/g, ''));
+    return parts.map((p) => p.replace(/^"|"$/g, ""));
   }
 
   async _probe(candidate: string[]): Promise<ProbeResult> {
     const cmd = candidate[0];
-    const args = [...candidate.slice(1), '--help'];
+    const args = [...candidate.slice(1), "--help"];
     const r = await this.runExecFn(cmd, args);
     if (!r.ok) return { ok: false };
     const version = this._extractVersion(r.stdout + r.stderr);
@@ -473,18 +515,16 @@ class WhisperInstaller {
   }
 
   _detectPython(): string | null {
-    const candidates = this.platform === 'win32'
-      ? ['py', 'python', 'python3']
-      : ['python3', 'python'];
+    const candidates =
+      this.platform === "win32" ? ["py", "python", "python3"] : ["python3", "python"];
     for (const c of candidates) {
       try {
-        const which = spawnSync(
-          this.platform === 'win32' ? 'where' : 'which',
-          [c],
-          { windowsHide: true, encoding: 'utf8' },
-        );
+        const which = spawnSync(this.platform === "win32" ? "where" : "which", [c], {
+          windowsHide: true,
+          encoding: "utf8",
+        });
         if (which.status === 0) {
-          const lines = (which.stdout || '')
+          const lines = (which.stdout || "")
             .toString()
             .split(/\r?\n/)
             .map((l) => l.trim())
@@ -493,24 +533,30 @@ class WhisperInstaller {
           if (lines.length > 0) {
             return lines[0];
           }
-          if (c === 'py') return c;
+          if (c === "py") return c;
         }
-      } catch { console.error("Error:"); /* logged */ }
+      } catch {
+        console.error("Error:"); /* logged */
+      }
     }
     return null;
   }
 
   async _getPythonVersion(pythonCmd: string): Promise<string | null> {
-    const r = await this.runExecFn(pythonCmd, ['-c', 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'], {
-      timeout: 10000,
-    });
+    const r = await this.runExecFn(
+      pythonCmd,
+      ["-c", 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")'],
+      {
+        timeout: 10000,
+      },
+    );
     if (!r.ok) return null;
-    const m = (r.stdout || '').trim().match(/^(\d+)\.(\d+)/);
+    const m = (r.stdout || "").trim().match(/^(\d+)\.(\d+)/);
     return m ? `${m[1]}.${m[2]}` : null;
   }
 
   _isPythonVersionOk(version: string): boolean {
-    const m = (version || '').match(/^(\d+)\.(\d+)/);
+    const m = (version || "").match(/^(\d+)\.(\d+)/);
     if (!m) return false;
     const major = parseInt(m[1], 10);
     const minor = parseInt(m[2], 10);
@@ -519,10 +565,17 @@ class WhisperInstaller {
     return false;
   }
 
-  async downloadModel(modelName = 'small', { onProgress }: { onProgress?: (line: string) => void } = {}): Promise<DownloadResult> {
+  async downloadModel(
+    modelName = "small",
+    { onProgress }: { onProgress?: (line: string) => void } = {},
+  ): Promise<DownloadResult> {
     const log = (line: string) => {
-      if (typeof onProgress === 'function' && line) {
-        try { onProgress(line); } catch { console.error("Error:"); /* logged */ }
+      if (typeof onProgress === "function" && line) {
+        try {
+          onProgress(line);
+        } catch {
+          console.error("Error:"); /* logged */
+        }
       }
     };
 
@@ -530,24 +583,32 @@ class WhisperInstaller {
     if (!pythonCmd) {
       const detectResult = await this.detect();
       if (!detectResult.found) {
-        return { ok: false, message: 'Whisper CLI not found. Install Whisper first.' };
+        return { ok: false, message: "Whisper CLI not found. Install Whisper first." };
       }
       pythonCmd = this._pythonFromCommand(detectResult.command!);
     }
 
     const downloadRoot = this.modelDir;
-    try { fs.mkdirSync(downloadRoot, { recursive: true }); } catch { console.error("Error:"); /* best effort */ }
+    try {
+      fs.mkdirSync(downloadRoot, { recursive: true });
+    } catch {
+      console.error("Error:"); /* best effort */
+    }
     log(`→ Downloading ${modelName} weights to ${downloadRoot} (this may take a minute)…`);
-    const loadResult = await this.runExecFn(pythonCmd, [
-      '-c',
-      `import whisper; whisper.load_model(${JSON.stringify(modelName)}, download_root=${JSON.stringify(downloadRoot)}); print('model_loaded')`
-    ], {
-      timeout: 600000,
-      onProgress: log,
-    });
+    const loadResult = await this.runExecFn(
+      pythonCmd,
+      [
+        "-c",
+        `import whisper; whisper.load_model(${JSON.stringify(modelName)}, download_root=${JSON.stringify(downloadRoot)}); print('model_loaded')`,
+      ],
+      {
+        timeout: 600000,
+        onProgress: log,
+      },
+    );
 
     if (!loadResult.ok) {
-      return { ok: false, message: loadResult.stderr || loadResult.error || 'Download failed' };
+      return { ok: false, message: loadResult.stderr || loadResult.error || "Download failed" };
     }
 
     const modelPath = this._getModelPath(modelName);
@@ -559,24 +620,24 @@ class WhisperInstaller {
     const vp = this.venvPaths;
     if (fs.existsSync(vp.python)) return vp.python;
 
-    const configured = (process.env.WHISPER_COMMAND || '').trim();
+    const configured = (process.env.WHISPER_COMMAND || "").trim();
     if (configured) return this._pythonFromCommand(configured);
     return null;
   }
 
   _pythonFromCommand(command: string): string {
-    if (!command) return this.platform === 'win32' ? 'python' : 'python3';
+    if (!command) return this.platform === "win32" ? "python" : "python3";
     const tokens = (String(command).match(/(?:[^\s"]+|"[^"]*")+/g) || [])
-      .map((p) => p.replace(/^"|"$/g, ''))
+      .map((p) => p.replace(/^"|"$/g, ""))
       .filter(Boolean);
-    if (!tokens.length) return this.platform === 'win32' ? 'python' : 'python3';
+    if (!tokens.length) return this.platform === "win32" ? "python" : "python3";
 
-    if (tokens.indexOf('-m') > 0) return tokens[0];
+    if (tokens.indexOf("-m") > 0) return tokens[0];
 
     const binDir = path.dirname(tokens[0]);
-    const sibling = path.join(binDir, this.platform === 'win32' ? 'python.exe' : 'python');
+    const sibling = path.join(binDir, this.platform === "win32" ? "python.exe" : "python");
     if (fs.existsSync(sibling)) return sibling;
-    return this.platform === 'win32' ? 'python' : 'python3';
+    return this.platform === "win32" ? "python" : "python3";
   }
 
   _getModelPath(modelName: string): string {

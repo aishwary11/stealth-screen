@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+.venv-whisper/
+src/**/*.js
+src/**/*.d.ts
+src/**/*.js.map
+*.tsbuildinfo
+package-lock.json
+*.log
+.env
+assets/

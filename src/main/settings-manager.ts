@@ -3,7 +3,7 @@
  * TypeScript rewrite with proper type annotations.
  */
 
-import fs from 'node:fs';
+import fs from "node:fs";
 
 export interface Settings {
   codingLanguage?: string;
@@ -53,7 +53,9 @@ export interface SpeechService {
  * Format a value for a single .env line.
  */
 export function formatEnvValue(raw: unknown): string {
-  const v = String(raw).replace(/[\r\n]+/g, " ").trim();
+  const v = String(raw)
+    .replace(/[\r\n]+/g, " ")
+    .trim();
   if (!/[\s"#]/.test(v)) return v;
   if (!v.includes("'")) return `'${v}'`;
   return `"${v.replaceAll('"', '\\"')}"`;
@@ -65,7 +67,7 @@ export function formatEnvValue(raw: unknown): string {
 export function getSettings(
   state: ApplicationState,
   windowManager: WindowManager,
-  speechService: SpeechService
+  speechService: SpeechService,
 ): Settings {
   return {
     codingLanguage: state.codingLanguage || "javascript",
@@ -81,7 +83,8 @@ export function getSettings(
     whisperModel: process.env.WHISPER_MODEL || "small",
     whisperLanguage: process.env.WHISPER_LANGUAGE || "auto",
     whisperDevice: process.env.WHISPER_DEVICE || "auto",
-    whisperCaptureMode: process.env.WHISPER_CAPTURE_MODE ||
+    whisperCaptureMode:
+      process.env.WHISPER_CAPTURE_MODE ||
       (process.env.WHISPER_MANUAL_CAPTURE === "true" ? "manual" : "vad"),
     whisperResponseTarget: process.env.WHISPER_RESPONSE_TARGET || "both",
     whisperSegmentMs: process.env.WHISPER_SEGMENT_MS || "4000",
@@ -136,7 +139,9 @@ export function persistEnvUpdates(envPath: string, updates: EnvUpdates): string[
   let existing = "";
   try {
     existing = fs.readFileSync(envPath, "utf8");
-  } catch { existing = ""; }
+  } catch {
+    existing = "";
+  }
 
   const existingLines = existing.length > 0 ? existing.split(/\r?\n/) : [];
   const updated = new Set<string>();
@@ -183,7 +188,7 @@ export function applyInMemoryUpdates(
   state: ApplicationState,
   windowManager: WindowManager,
   broadcast: (channel: string, data: unknown) => void,
-  IPC_SKILL_UPDATED: string
+  IPC_SKILL_UPDATED: string,
 ): void {
   if (settings.codingLanguage) {
     state.codingLanguage = settings.codingLanguage;

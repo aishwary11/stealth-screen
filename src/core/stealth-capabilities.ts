@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /**
  * What capture stealth the host OS can actually provide.
@@ -22,26 +22,26 @@ export const WINDOWS_EXCLUDE_FROM_CAPTURE_BUILD = 19041;
 
 export const CAPTURE_STEALTH = Object.freeze({
   /** Window is absent from captured frames. */
-  FULL: 'full',
+  FULL: "full",
   /** Window is present in captured frames but unreadable, or unconfirmable. */
-  DEGRADED: 'degraded',
+  DEGRADED: "degraded",
   /** Window is fully visible to anything that captures the screen. */
-  NONE: 'none'
+  NONE: "none",
 } as const);
 
-export type CaptureStealthLevel = typeof CAPTURE_STEALTH[keyof typeof CAPTURE_STEALTH];
+export type CaptureStealthLevel = (typeof CAPTURE_STEALTH)[keyof typeof CAPTURE_STEALTH];
 
 const LINUX_REASON =
-  'Electron does not implement window content protection on Linux, and no ' +
-  'package supplies it. Every Stealth Screen window is visible to screen shares, ' +
-  'recordings and screenshots. Use the panic-hide shortcut before you share.';
+  "Electron does not implement window content protection on Linux, and no " +
+  "package supplies it. Every Stealth Screen window is visible to screen shares, " +
+  "recordings and screenshots. Use the panic-hide shortcut before you share.";
 
 /**
  * Extract the build number from a Windows `os.release()` string such as
  * "10.0.26200".
  */
 export function parseWindowsBuild(release: unknown): number | null {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(release ?? ''));
+  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(release ?? ""));
   if (!match) {
     return null;
   }
@@ -64,10 +64,10 @@ export interface StealthCapabilities {
 }
 
 export function describeCapabilities(host: HostInfo = {}): StealthCapabilities {
-  const platform = String(host?.platform ?? '');
+  const platform = String(host?.platform ?? "");
   const release = host?.release;
 
-  if (platform === 'win32') {
+  if (platform === "win32") {
     const windowsBuild = parseWindowsBuild(release);
 
     if (windowsBuild === null) {
@@ -79,8 +79,8 @@ export function describeCapabilities(host: HostInfo = {}): StealthCapabilities {
         windowsBuild: null,
         reason:
           `Could not read the Windows build number from "${String(release)}", so ` +
-          'capture protection cannot be confirmed. Run the stealth check before ' +
-          'you share your screen.'
+          "capture protection cannot be confirmed. Run the stealth check before " +
+          "you share your screen.",
       };
     }
 
@@ -95,31 +95,31 @@ export function describeCapabilities(host: HostInfo = {}): StealthCapabilities {
       reason: excluded
         ? null
         : `Windows build ${windowsBuild} predates ${WINDOWS_EXCLUDE_FROM_CAPTURE_BUILD} ` +
-          '(Windows 10 2004), so windows can only be blacked out in captures ' +
-          'rather than removed from them. A black rectangle will be visible to ' +
-          'anyone receiving your screen.'
+          "(Windows 10 2004), so windows can only be blacked out in captures " +
+          "rather than removed from them. A black rectangle will be visible to " +
+          "anyone receiving your screen.",
     };
   }
 
-  if (platform === 'darwin') {
+  if (platform === "darwin") {
     return {
       contentProtection: true,
       taskbarSuppression: true,
       dockSuppression: true,
       captureStealth: CAPTURE_STEALTH.FULL,
       windowsBuild: null,
-      reason: null
+      reason: null,
     };
   }
 
-  if (platform === 'linux') {
+  if (platform === "linux") {
     return {
       contentProtection: false,
       taskbarSuppression: true,
       dockSuppression: false,
       captureStealth: CAPTURE_STEALTH.NONE,
       windowsBuild: null,
-      reason: LINUX_REASON
+      reason: LINUX_REASON,
     };
   }
 
@@ -130,7 +130,7 @@ export function describeCapabilities(host: HostInfo = {}): StealthCapabilities {
     captureStealth: CAPTURE_STEALTH.NONE,
     windowsBuild: null,
     reason:
-      `Unrecognised platform "${platform || 'unknown'}". Capture protection is ` +
-      'not available and must be assumed absent.'
+      `Unrecognised platform "${platform || "unknown"}". Capture protection is ` +
+      "not available and must be assumed absent.",
   };
 }

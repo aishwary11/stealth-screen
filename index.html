@@ -1,44 +1,139 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Stealth Screen</title>
-  <link href="./src/styles/common.css" rel="stylesheet" />
-  <link rel="stylesheet" href="src/styles/index.css">
-</head>
-<body>
-  <div class="toolbar">
-    <div class="tb" id="screenshotButton" title="Capture - built-in functions" onclick="if(window.electronAPI?.takeScreenshot) window.electronAPI.takeScreenshot()"><span class="tb-icon">📷</span></div>
-    <div class="sep"></div>
-    <div class="tb" id="skillIndicator" title="DSA - pure algorithms" onclick="if(window.electronAPI?.takeScreenshotDSA) window.electronAPI.takeScreenshotDSA()"><span class="tb-icon">🧠</span><span class="tb-label">DSA</span></div>
-    <div class="sep"></div>
-    <div class="tb" id="micButton" title="Voice"><span class="tb-icon">🎙️</span></div>
-    <div class="sep"></div>
-    <div class="tb" id="languageSelector" title="Language"><select class="lang" id="codingLanguage" aria-label="Coding language"><option value="python">Python</option><option value="javascript" selected>JavaScript</option><option value="typescript">TypeScript</option><option value="java">Java</option><option value="csharp">C#</option><option value="cpp">C++</option><option value="c">C</option><option value="go">Go</option><option value="rust">Rust</option><option value="ruby">Ruby</option><option value="php">PHP</option><option value="swift">Swift</option><option value="kotlin">Kotlin</option><option value="scala">Scala</option><option value="r">R</option><option value="dart">Dart</option><option value="sql">SQL</option><option value="perl">Perl</option><option value="lua">Lua</option></select></div>
-    <div class="sep"></div>
-    <div class="tb" id="settingsIndicator" title="Settings"><span class="tb-icon">⚙️</span></div>
-    <div class="sep"></div>
-    <div class="tb" id="infoButton" title="Shortcuts"><span class="tb-icon">ℹ️</span></div>
-    <div class="sep"></div>
-    <div class="dot green" id="statusDot" title="Status"></div>
-    <div class="sep"></div>
-    <div class="tb danger" id="exitButton" title="Exit" onclick="if(window.electronAPI?.quit) window.electronAPI.quit()"><span class="tb-icon">⏻</span></div>
-  </div>
-  <div id="shortcutsPopover" class="shortcuts-popover">
-    <div class="shortcuts-title">⚡ Shortcuts</div>
-    <table class="shortcuts-table"><thead><tr><th style="width:45%">Shortcut</th><th>Action</th></tr></thead>
-    <tbody>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">S</span></td><td>Capture screenshot</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">V</span></td><td>Toggle visibility</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">A</span></td><td>Toggle interaction</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">C</span></td><td>Open chat</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">R</span></td><td>Toggle speech</td></tr>
-      <tr><td><span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">,</span></td><td>Open settings</td></tr>
-    </tbody></table>
-    <div class="shortcuts-footer"><span>Arrows to scroll</span><a href="https://aishwary11.github.io" target="_blank" rel="noopener">@aishwary11</a></div>
-  </div>
-  <div class="hidden-indicator" id="hiddenIndicator"></div>
-  <script src="./src/renderer/main-window/index.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stealth Screen</title>
+    <link href="./src/styles/common.css" rel="stylesheet" />
+    <link rel="stylesheet" href="src/styles/index.css" />
+  </head>
+  <body>
+    <div class="toolbar">
+      <div
+        class="tb"
+        id="screenshotButton"
+        title="Capture - built-in functions"
+        onclick="if (window.electronAPI?.takeScreenshot) window.electronAPI.takeScreenshot();"
+      >
+        <span class="tb-icon">📷</span>
+      </div>
+      <div class="sep"></div>
+      <div
+        class="tb"
+        id="skillIndicator"
+        title="DSA - pure algorithms"
+        onclick="if (window.electronAPI?.takeScreenshotDSA) window.electronAPI.takeScreenshotDSA();"
+      >
+        <span class="tb-icon">🧠</span><span class="tb-label">DSA</span>
+      </div>
+      <div class="sep"></div>
+      <div class="tb" id="micButton" title="Voice"><span class="tb-icon">🎙️</span></div>
+      <div class="sep"></div>
+      <div class="tb" id="languageSelector" title="Language">
+        <select class="lang" id="codingLanguage" aria-label="Coding language">
+          <option value="python">Python</option>
+          <option value="javascript" selected>JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="java">Java</option>
+          <option value="csharp">C#</option>
+          <option value="cpp">C++</option>
+          <option value="c">C</option>
+          <option value="go">Go</option>
+          <option value="rust">Rust</option>
+          <option value="ruby">Ruby</option>
+          <option value="php">PHP</option>
+          <option value="swift">Swift</option>
+          <option value="kotlin">Kotlin</option>
+          <option value="scala">Scala</option>
+          <option value="r">R</option>
+          <option value="dart">Dart</option>
+          <option value="sql">SQL</option>
+          <option value="perl">Perl</option>
+          <option value="lua">Lua</option>
+        </select>
+      </div>
+      <div class="sep"></div>
+      <div class="tb" id="settingsIndicator" title="Settings"><span class="tb-icon">⚙️</span></div>
+      <div class="sep"></div>
+      <div class="tb" id="infoButton" title="Shortcuts"><span class="tb-icon">ℹ️</span></div>
+      <div class="sep"></div>
+      <div class="dot green" id="statusDot" title="Status"></div>
+      <div class="sep"></div>
+      <div
+        class="tb danger"
+        id="exitButton"
+        title="Exit"
+        onclick="if (window.electronAPI?.quit) window.electronAPI.quit();"
+      >
+        <span class="tb-icon">⏻</span>
+      </div>
+    </div>
+    <div id="shortcutsPopover" class="shortcuts-popover">
+      <div class="shortcuts-title">⚡ Shortcuts</div>
+      <table class="shortcuts-table">
+        <thead>
+          <tr>
+            <th style="width: 45%">Shortcut</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd"
+                >S</span
+              >
+            </td>
+            <td>Capture screenshot</td>
+          </tr>
+          <tr>
+            <td>
+              <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd"
+                >V</span
+              >
+            </td>
+            <td>Toggle visibility</td>
+          </tr>
+          <tr>
+            <td>
+              <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd"
+                >A</span
+              >
+            </td>
+            <td>Toggle interaction</td>
+          </tr>
+          <tr>
+            <td>
+              <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd"
+                >C</span
+              >
+            </td>
+            <td>Open chat</td>
+          </tr>
+          <tr>
+            <td>
+              <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd"
+                >R</span
+              >
+            </td>
+            <td>Toggle speech</td>
+          </tr>
+          <tr>
+            <td>
+              <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd"
+                >,</span
+              >
+            </td>
+            <td>Open settings</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="shortcuts-footer">
+        <span>Arrows to scroll</span
+        ><a href="https://aishwary11.github.io" target="_blank" rel="noopener">@aishwary11</a>
+      </div>
+    </div>
+    <div class="hidden-indicator" id="hiddenIndicator"></div>
+    <script src="./src/renderer/main-window/index.js"></script>
+  </body>
 </html>

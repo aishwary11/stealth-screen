@@ -154,6 +154,7 @@
     "electron-builder": "^26.15.3",
     "eslint": "^10.9.1",
     "eslint-plugin-sonarjs": "^4.2.0",
+    "prettier": "^3.9.6",
     "typescript": "^6.0.3"
   },
   "license": "ISC",
@@ -185,7 +186,9 @@
     "start": "npm run build:app && electron .",
     "test": "npm run compile && node --test \"out/test/**/*.test.js\"",
     "typecheck": "tsc --noEmit",
-    "watch": "tsc --watch"
+    "watch": "tsc --watch",
+    "format": "prettier --write \"src/**/*.ts\" \"prompts/**/*.md\" \"*.html\" \"*.json\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"prompts/**/*.md\" \"*.html\" \"*.json\""
   },
   "version": "1.0.0"
 }

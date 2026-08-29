@@ -1,737 +1,747 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chat</title>
+    <link href="./src/styles/common.css" rel="stylesheet" />
+    <link rel="stylesheet" href="src/styles/chat.css" />
+  </head>
 
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Chat</title>
-  <link href="./src/styles/common.css" rel="stylesheet" />
-  <link rel="stylesheet" href="src/styles/chat.css">
-</head>
-
-<body>
-  <div class="chat-container" id="chatContainer">
-    <header class="chat-header" role="banner">
-      <div class="header-title">
-        <i class="fas fa-microphone"></i>
-        Live Transcription & Chat
-        <div class="recording-indicator" id="recordingIndicator"></div>
-      </div>
-      <div class="header-actions">
-        <button class="icon-button btn-exit" id="exitButton" title="Exit app">
-          <i class="fas fa-power-off"></i>
-        </button>
-        <button class="icon-button copy-button" id="copyLastResponseBtn" title="Copy last AI response">
-          <i class="fas fa-copy"></i>
-        </button>
-        <button class="icon-button" id="clearHistoryBtn" title="Clear chat history">
-          <i class="fas fa-trash"></i>
-        </button>
-      </div>
-    </header>
-
-    <!-- Interim Text Overlay -->
-    <div class="interim-overlay" id="interimOverlay"></div>
-
-    <main class="chat-messages" id="chatMessages" role="log" aria-live="polite"></main>
-
-    <footer class="chat-input" role="contentinfo">
-      <div class="input-container">
-        <label for="messageInput" class="sr-only">Message input</label>
-        <textarea class="input-field" placeholder="Type a message… (Shift+Enter for newline)" id="messageInput" rows="1"
-          aria-label="Message input"></textarea>
-        <button class="mic-button" id="micButton">
+  <body>
+    <div class="chat-container" id="chatContainer">
+      <header class="chat-header" role="banner">
+        <div class="header-title">
           <i class="fas fa-microphone"></i>
-        </button>
-        <button class="send-button" id="sendButton">
-          <i class="fas fa-paper-plane"></i>
-        </button>
-      </div>
-    </footer>
-  </div>
-  <script src="src/renderer/shared/markdown.js"></script>
-  <script src="src/renderer/shared/mathrender.js"></script>
-  <script>
-    // Use electronAPI from preload script instead of direct require
-    const whysperAPI = window.electronAPI;
+          Live Transcription & Chat
+          <div class="recording-indicator" id="recordingIndicator"></div>
+        </div>
+        <div class="header-actions">
+          <button class="icon-button btn-exit" id="exitButton" title="Exit app">
+            <i class="fas fa-power-off"></i>
+          </button>
+          <button
+            class="icon-button copy-button"
+            id="copyLastResponseBtn"
+            title="Copy last AI response"
+          >
+            <i class="fas fa-copy"></i>
+          </button>
+          <button class="icon-button" id="clearHistoryBtn" title="Clear chat history">
+            <i class="fas fa-trash"></i>
+          </button>
+        </div>
+      </header>
 
-    const chatMessages = document.getElementById('chatMessages');
-    const recordingIndicator = document.getElementById('recordingIndicator');
-    const messageInput = document.getElementById('messageInput');
-    const sendButton = document.getElementById('sendButton');
-    const micButton = document.getElementById('micButton');
-    const chatContainer = document.getElementById('chatContainer');
-    const listeningIndicator = document.getElementById('listeningIndicator');
-    const listeningDuration = document.getElementById('listeningDuration');
-    const interimOverlay = document.getElementById('interimOverlay');
-    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
-    const exitButton = document.getElementById('exitButton');
-    const copyLastResponseBtn = document.getElementById('copyLastResponseBtn');
+      <!-- Interim Text Overlay -->
+      <div class="interim-overlay" id="interimOverlay"></div>
 
-    let isRecording = false;
-    let isInteractive = true;
-    let lastAssistantResponseText = '';
-    let listeningStartTime = null;
-    let listeningTimer = null;
-    let speechAvailable = false;
+      <main class="chat-messages" id="chatMessages" role="log" aria-live="polite"></main>
 
-    // Chat persistence and deduplication
-    const CHAT_HISTORY_KEY = 'stealth_screen_chat_history_v1';
-    let chatHistory = [];
-    const recentResponseHashes = new Set();
-    const RECENT_HASH_LIMIT = 50;
+      <footer class="chat-input" role="contentinfo">
+        <div class="input-container">
+          <label for="messageInput" class="sr-only">Message input</label>
+          <textarea
+            class="input-field"
+            placeholder="Type a message… (Shift+Enter for newline)"
+            id="messageInput"
+            rows="1"
+            aria-label="Message input"
+          ></textarea>
+          <button class="mic-button" id="micButton">
+            <i class="fas fa-microphone"></i>
+          </button>
+          <button class="send-button" id="sendButton">
+            <i class="fas fa-paper-plane"></i>
+          </button>
+        </div>
+      </footer>
+    </div>
+    <script src="src/renderer/shared/markdown.js"></script>
+    <script src="src/renderer/shared/mathrender.js"></script>
+    <script>
+      // Use electronAPI from preload script instead of direct require
+      const whysperAPI = window.electronAPI;
 
-    function hashString(str) {
-      try {
-        let h = 2166136261 >>> 0;
-        for (let i = 0; i < str.length; i++) {
-          const codePoint = str.codePointAt(i);
-          if (codePoint === undefined) continue;
-          h ^= codePoint;
-          h = Math.imul(h, 16777619);
+      const chatMessages = document.getElementById("chatMessages");
+      const recordingIndicator = document.getElementById("recordingIndicator");
+      const messageInput = document.getElementById("messageInput");
+      const sendButton = document.getElementById("sendButton");
+      const micButton = document.getElementById("micButton");
+      const chatContainer = document.getElementById("chatContainer");
+      const listeningIndicator = document.getElementById("listeningIndicator");
+      const listeningDuration = document.getElementById("listeningDuration");
+      const interimOverlay = document.getElementById("interimOverlay");
+      const clearHistoryBtn = document.getElementById("clearHistoryBtn");
+      const exitButton = document.getElementById("exitButton");
+      const copyLastResponseBtn = document.getElementById("copyLastResponseBtn");
+
+      let isRecording = false;
+      let isInteractive = true;
+      let lastAssistantResponseText = "";
+      let listeningStartTime = null;
+      let listeningTimer = null;
+      let speechAvailable = false;
+
+      // Chat persistence and deduplication
+      const CHAT_HISTORY_KEY = "stealth_screen_chat_history_v1";
+      let chatHistory = [];
+      const recentResponseHashes = new Set();
+      const RECENT_HASH_LIMIT = 50;
+
+      function hashString(str) {
+        try {
+          let h = 2166136261 >>> 0;
+          for (let i = 0; i < str.length; i++) {
+            const codePoint = str.codePointAt(i);
+            if (codePoint === undefined) continue;
+            h ^= codePoint;
+            h = Math.imul(h, 16777619);
+          }
+          return (h >>> 0).toString(16);
+        } catch (error) {
+          console.debug("Unable to hash string.", error);
+          return String(str?.length || 0);
         }
-        return (h >>> 0).toString(16);
-      } catch (error) {
-        console.debug('Unable to hash string.', error);
-        return String(str?.length || 0);
       }
-    }
 
-    function saveHistory() {
-      try {
-        localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(chatHistory.slice(-500)));
-      } catch (error) {
-        console.warn('Failed to save history', error);
-      }
-    }
-
-    function loadHistory() {
-      try {
-        const raw = localStorage.getItem(CHAT_HISTORY_KEY);
-        if (!raw) return;
-        const items = JSON.parse(raw);
-        if (Array.isArray(items)) {
-          chatHistory = items;
-          // Render
-          items.forEach(item => {
-            if (item.kind === 'message') {
-              addMessage(item.text, item.type, true);
-            } else if (item.kind === 'snippet') {
-              addCodeSnippet(item.language, item.code, true);
-            }
-          });
+      function saveHistory() {
+        try {
+          localStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(chatHistory.slice(-500)));
+        } catch (error) {
+          console.warn("Failed to save history", error);
         }
-      } catch (error) {
-        console.warn('Failed to load history', error);
-      }
-    }
-
-    function clearChatHistory(skipConfirm = false) {
-      if (!skipConfirm) {
-        const ok = confirm('Clear chat history?');
-        if (!ok) return;
-      }
-      chatHistory = [];
-      lastAssistantResponseText = '';
-      saveHistory();
-      // Clear DOM
-      if (chatMessages) chatMessages.innerHTML = '';
-    }
-
-    async function copyLastAssistantResponse() {
-      const textToCopy = (lastAssistantResponseText || '').trim();
-      if (!textToCopy) {
-        showInterimText('No assistant response to copy yet.');
-        return;
       }
 
-      try {
-        let copied = false;
-        if (window.electronAPI && typeof window.electronAPI.copyToClipboard === 'function') {
-          copied = await window.electronAPI.copyToClipboard(textToCopy);
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(CHAT_HISTORY_KEY);
+          if (!raw) return;
+          const items = JSON.parse(raw);
+          if (Array.isArray(items)) {
+            chatHistory = items;
+            // Render
+            items.forEach((item) => {
+              if (item.kind === "message") {
+                addMessage(item.text, item.type, true);
+              } else if (item.kind === "snippet") {
+                addCodeSnippet(item.language, item.code, true);
+              }
+            });
+          }
+        } catch (error) {
+          console.warn("Failed to load history", error);
         }
-        if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(textToCopy);
-          copied = true;
+      }
+
+      function clearChatHistory(skipConfirm = false) {
+        if (!skipConfirm) {
+          const ok = confirm("Clear chat history?");
+          if (!ok) return;
         }
-        if (!copied) {
-          const temp = document.createElement('textarea');
-          temp.value = textToCopy;
-          document.body.appendChild(temp);
-          temp.select();
-          document.execCommand('copy');
-          temp.remove();
-          copied = true;
+        chatHistory = [];
+        lastAssistantResponseText = "";
+        saveHistory();
+        // Clear DOM
+        if (chatMessages) chatMessages.innerHTML = "";
+      }
+
+      async function copyLastAssistantResponse() {
+        const textToCopy = (lastAssistantResponseText || "").trim();
+        if (!textToCopy) {
+          showInterimText("No assistant response to copy yet.");
+          return;
         }
 
-        if (copied) {
-          showInterimText('Last response copied to clipboard.');
+        try {
+          let copied = false;
+          if (window.electronAPI && typeof window.electronAPI.copyToClipboard === "function") {
+            copied = await window.electronAPI.copyToClipboard(textToCopy);
+          }
+          if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(textToCopy);
+            copied = true;
+          }
+          if (!copied) {
+            const temp = document.createElement("textarea");
+            temp.value = textToCopy;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand("copy");
+            temp.remove();
+            copied = true;
+          }
+
+          if (copied) {
+            showInterimText("Last response copied to clipboard.");
+          }
+        } catch (error) {
+          console.warn("Failed to copy last response", error);
+          showInterimText("Copy failed.");
         }
-      } catch (error) {
-        console.warn('Failed to copy last response', error);
-        showInterimText('Copy failed.');
       }
-    }
 
-    function applyMicVisibility() {
-      if (micButton) {
-        micButton.style.display = speechAvailable ? '' : 'none';
+      function applyMicVisibility() {
+        if (micButton) {
+          micButton.style.display = speechAvailable ? "" : "none";
+        }
       }
-    }
 
-    async function initSpeechAvailability() {
-      try {
-        if (window.electronAPI && window.electronAPI.getSpeechAvailability) {
-          speechAvailable = await window.electronAPI.getSpeechAvailability();
+      async function initSpeechAvailability() {
+        try {
+          if (window.electronAPI && window.electronAPI.getSpeechAvailability) {
+            speechAvailable = await window.electronAPI.getSpeechAvailability();
+            applyMicVisibility();
+          }
+        } catch (error) {
+          console.warn("Speech availability check failed.", error);
+          speechAvailable = false;
           applyMicVisibility();
         }
-      } catch (error) {
-        console.warn('Speech availability check failed.', error);
-        speechAvailable = false;
-        applyMicVisibility();
-      }
-    }
-
-    // Listen for availability changes
-    if (whysperAPI && whysperAPI.onSpeechAvailability) {
-      whysperAPI.onSpeechAvailability((event, data) => {
-        speechAvailable = Boolean(data?.available);
-        applyMicVisibility();
-      });
-    }
-
-    // Also capture generic LLM responses (from OCR/screenshot flows)
-    if (whysperAPI && whysperAPI.onLlmResponse) {
-      whysperAPI.onLlmResponse((event, data) => {
-        try {
-          hideThinkingIndicator();
-        } catch (error) {
-          console.debug('Thinking indicator cleanup failed.', error);
-        }
-        if (data && data.response) {
-          renderAssistantResponse(data.response);
-        }
-      });
-    }
-
-    // Clear on session-cleared from main
-    if (whysperAPI && whysperAPI.onSessionCleared) {
-      whysperAPI.onSessionCleared(() => {
-        clearChatHistory(true);
-      });
-    }
-
-    // Initialize availability and history
-    loadHistory();
-    initSpeechAvailability();
-
-    // Basic message function with markdown support for assistant messages
-    function addMessage(text, type = 'user', skipPersist = false) {
-      if (!chatMessages) {
-        console.error('Chat messages element not found!');
-        return;
       }
 
-      if (type === 'assistant' && typeof text === 'string' && text.trim()) {
-        lastAssistantResponseText = text.trim();
+      // Listen for availability changes
+      if (whysperAPI && whysperAPI.onSpeechAvailability) {
+        whysperAPI.onSpeechAvailability((event, data) => {
+          speechAvailable = Boolean(data?.available);
+          applyMicVisibility();
+        });
       }
 
-      const messageDiv = document.createElement('div');
-      messageDiv.className = `message ${type}`;
-
-      const timeDiv = document.createElement('div');
-      timeDiv.className = 'message-time';
-      timeDiv.textContent = new Date().toLocaleTimeString();
-
-      const textDiv = document.createElement('div');
-      textDiv.className = 'message-text';
-
-      // Format assistant messages as markdown
-      if (type === 'assistant') {
-        textDiv.innerHTML = formatMarkdown(text);
-        if (window.renderMathInElement) window.renderMathInElement(textDiv);
-      } else {
-        textDiv.textContent = text;
-      }
-
-      messageDiv.appendChild(timeDiv);
-      messageDiv.appendChild(textDiv);
-
-      chatMessages.appendChild(messageDiv);
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-
-      if (!skipPersist) {
-        chatHistory.push({ kind: 'message', type, text });
-        saveHistory();
-      }
-    }
-
-    // Markdown formatter using markdown.js library
-    function formatMarkdown(text) {
-      if (!text) return '';
-
-      try {
-        if (typeof markdown !== 'undefined' && markdown.toHTML) {
-          return markdown.toHTML(text);
-        }
-
-        console.warn('Markdown library not loaded, falling back to basic formatting');
-        return text
-          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-          .replace(/\*(.+?)\*/g, '<em>$1</em>')
-          .replace(/`(.+?)`/g, '<code>$1</code>')
-          .replaceAll('\n', '<br>');
-      } catch (error) {
-        console.error('Markdown parsing failed:', error);
-        return text.replaceAll('\n', '<br>');
-      }
-    }
-
-    // Show thinking indicator
-    function showThinkingIndicator() {
-      const thinkingDiv = document.createElement('div');
-      thinkingDiv.className = 'message assistant thinking';
-      thinkingDiv.id = 'thinking-indicator';
-
-      const timeDiv = document.createElement('div');
-      timeDiv.className = 'message-time';
-      timeDiv.textContent = new Date().toLocaleTimeString();
-
-      const textDiv = document.createElement('div');
-      textDiv.className = 'message-text thinking-dots';
-      textDiv.innerHTML = '<span class="dot">•</span><span class="dot">•</span><span class="dot">•</span>';
-
-      thinkingDiv.appendChild(timeDiv);
-      thinkingDiv.appendChild(textDiv);
-
-      chatMessages.appendChild(thinkingDiv);
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-    }
-
-    // Hide thinking indicator
-    function hideThinkingIndicator() {
-      const thinkingIndicator = document.getElementById('thinking-indicator');
-      if (thinkingIndicator) {
-        thinkingIndicator.remove();
-      }
-    }
-
-    // Minimalist Listening Animation Functions
-    function showListeningAnimation() {
-      if (listeningIndicator) {
-        listeningIndicator.classList.add('active');
-
-        // Start timer
-        listeningStartTime = Date.now();
-        listeningTimer = setInterval(() => {
-          if (listeningStartTime && listeningDuration) {
-            const elapsed = Math.floor((Date.now() - listeningStartTime) / 1000);
-            listeningDuration.textContent = `${elapsed}s`;
-          }
-        }, 1000);
-      }
-    }
-
-    function hideListeningAnimation() {
-      if (listeningIndicator) {
-        listeningIndicator.classList.remove('active');
-      }
-
-      // Hide interim overlay
-      if (interimOverlay) {
-        interimOverlay.classList.remove('active');
-      }
-
-      // Clear timer
-      if (listeningTimer) {
-        clearInterval(listeningTimer);
-        listeningTimer = null;
-      }
-
-      listeningStartTime = null;
-    }
-
-    function showInterimText(text) {
-      if (!interimOverlay) return;
-
-      if (text && text.trim()) {
-        interimOverlay.textContent = text;
-        interimOverlay.classList.add('active');
-      } else {
-        interimOverlay.classList.remove('active');
-      }
-    }
-
-    // Recording Event Handlers
-    function handleRecordingStarted() {
-      isRecording = true;
-
-      if (recordingIndicator) {
-        recordingIndicator.style.display = 'block';
-      }
-      if (micButton) {
-        micButton.classList.add('recording');
-      }
-
-      showListeningAnimation();
-    }
-
-    function handleRecordingStopped() {
-      isRecording = false;
-
-      if (recordingIndicator) {
-        recordingIndicator.style.display = 'none';
-      }
-      if (micButton) {
-        micButton.classList.remove('recording');
-      }
-
-      hideListeningAnimation();
-      addMessage('Stopped Listening', 'system');
-    }
-
-    function handleTranscription(text) {
-      if (text && typeof text === 'string' && text.trim().length > 0) {
-        // Hide listening animation first
-        hideListeningAnimation();
-
-        // Show transcribed text with slight delay for smooth transition
-        setTimeout(() => {
-          addMessage(text.trim(), 'transcription');
-
-          // Show thinking indicator after transcription
-          setTimeout(() => {
-            showThinkingIndicator();
-          }, 300);
-        }, 200);
-      } else {
-        console.warn('Invalid or empty transcription text - ignoring:', text);
-      }
-    }
-
-    // Helpers to capture AI response into chat (text + snippets)
-    function extractCodeBlocks(text) {
-      if (!text) return [];
-
-      const blocks = [];
-      const lines = String(text).split(/\r?\n/);
-      let index = 0;
-
-      while (index < lines.length) {
-        const line = lines[index];
-        const fenceMatch = line.match(/^(`{3,}|~{3,})([^\r\n]*)/);
-        if (!fenceMatch) {
-          index += 1;
-          continue;
-        }
-
-        const fence = fenceMatch[1];
-        const language = (fenceMatch[2] || 'text').trim() || 'text';
-        const blockLines = [];
-        let cursor = index + 1;
-
-        while (cursor < lines.length && !lines[cursor].startsWith(fence)) {
-          blockLines.push(lines[cursor]);
-          cursor += 1;
-        }
-
-        if (cursor < lines.length) {
-          blocks.push({
-            language: language.split(/\s+/)[0] || 'text',
-            code: blockLines.join('\n'),
-            fullMatch: [
-              fence + (fenceMatch[2] || ''),
-              ...blockLines,
-              fence
-            ].join('\n')
-          });
-          index = cursor + 1;
-          continue;
-        }
-
-        index += 1;
-      }
-
-      return blocks;
-    }
-    function stripCodeBlocks(text, blocks) {
-      let result = text || '';
-      blocks.forEach(b => { result = result.replace(b.fullMatch, ''); });
-      return result.replace(/\n\s*\n\s*\n/g, '\n\n').trim();
-    }
-    function escapeHtml(str) {
-      const div = document.createElement('div');
-      div.textContent = str ?? '';
-      return div.innerHTML;
-    }
-    function attachCopy(btn, codeText) {
-      if (!btn) return;
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        try {
-          let ok = false;
-          if (window.electronAPI && typeof window.electronAPI.copyToClipboard === 'function') {
-            ok = await window.electronAPI.copyToClipboard(codeText);
-          }
-          if (!ok) {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              await navigator.clipboard.writeText(codeText);
-              ok = true;
-            } else {
-              const ta = document.createElement('textarea');
-              ta.value = codeText;
-              document.body.appendChild(ta);
-              ta.select();
-              document.execCommand('copy');
-              ta.remove();
-              ok = true;
-            }
-          }
-          if (ok) {
-            btn.classList.add('copied');
-            const original = btn.textContent;
-            btn.textContent = 'Copied';
-            setTimeout(() => { btn.classList.remove('copied'); btn.textContent = original || 'Copy'; }, 1200);
-          }
-        } catch (err) {
-          console.warn('Copy failed', err);
-        }
-      });
-    }
-    function addCodeSnippet(language, code, skipPersist = false) {
-      if (!chatMessages) return;
-      const messageDiv = document.createElement('div');
-      messageDiv.className = 'message assistant';
-      const timeDiv = document.createElement('div');
-      timeDiv.className = 'message-time';
-      timeDiv.textContent = new Date().toLocaleTimeString();
-      const textDiv = document.createElement('div');
-      textDiv.className = 'message-text';
-
-      const lang = (language || 'text').toLowerCase();
-      const pre = document.createElement('pre');
-      const codeEl = document.createElement('code');
-      codeEl.className = `language-${lang}`;
-      codeEl.innerHTML = escapeHtml(code || '');
-
-      const copyBtn = document.createElement('button');
-      copyBtn.className = 'copy-btn';
-      copyBtn.textContent = 'Copy';
-      attachCopy(copyBtn, code || '');
-
-      pre.appendChild(copyBtn);
-      pre.appendChild(codeEl);
-
-      const label = document.createElement('div');
-      label.style.cssText = 'font-size:12px;color:rgba(255,255,255,0.8);margin-bottom:6px;';
-      label.textContent = `Snippet: ${lang.toUpperCase()}`;
-
-      textDiv.appendChild(label);
-      textDiv.appendChild(pre);
-
-      messageDiv.appendChild(timeDiv);
-      messageDiv.appendChild(textDiv);
-      chatMessages.appendChild(messageDiv);
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-
-
-
-      if (!skipPersist) {
-        chatHistory.push({ kind: 'snippet', language: lang, code: code || '' });
-        saveHistory();
-      }
-    }
-    function renderAssistantResponse(response) {
-      if (!response || typeof response !== 'string') return;
-      // Deduplication: avoid processing the same response twice
-      const normalized = response.trim();
-      const h = hashString(normalized);
-      if (recentResponseHashes.has(h)) return;
-      recentResponseHashes.add(h);
-      if (recentResponseHashes.size > RECENT_HASH_LIMIT) {
-        const first = recentResponseHashes.values().next().value;
-        recentResponseHashes.delete(first);
-      }
-
-      const blocks = extractCodeBlocks(response);
-      const textOnly = stripCodeBlocks(response, blocks);
-      // Add text response first (if any)
-      if (textOnly && textOnly.trim().length) {
-        addMessage(textOnly, 'assistant');
-      }
-      // Add each code snippet separately
-      blocks.forEach(b => addCodeSnippet(b.language, b.code));
-    }
-
-    // Basic IPC Event Listeners - simplified
-
-    // Listen for transcription events
-    if (whysperAPI) {
-      whysperAPI.onTranscriptionReceived((event, data) => {
-        if (data && data.text) {
-          handleTranscription(data.text);
-        } else {
-          console.warn('Invalid transcription data received:', data);
-        }
-      });
-
-      whysperAPI.onInterimTranscription((event, data) => {
-        if (data && data.text) {
-          showInterimText(data.text);
-        }
-      });
-
-      // Listen for speech status
-      whysperAPI.onSpeechStatus((event, data) => {
-        if (data && data.status) {
-          addMessage(data.status, 'system');
-
-          if (data.status.includes('started') || data.status.includes('Recording')) {
-            handleRecordingStarted();
-          } else if (data.status.includes('stopped') || data.status.includes('ended')) {
-            handleRecordingStopped();
-          }
-        }
-      });
-
-      // Listen for speech errors
-      whysperAPI.onSpeechError((event, data) => {
-        if (data && data.error) {
-          addMessage(`Error in recognizing speech`, 'error');
-          handleRecordingStopped();
-        }
-      });
-
-      // Listen for other events
-      whysperAPI.onRecordingStarted(() => {
-        handleRecordingStarted();
-      });
-
-      whysperAPI.onRecordingStopped(() => {
-        handleRecordingStopped();
-      });
-
-      whysperAPI.onSessionCleared(() => {
-        addMessage('Session memory has been cleared', 'system');
-      });
-
-      // Replace transcription LLM handler to store text + snippets
-      whysperAPI.onTranscriptionLlmResponse((event, data) => {
-        if (data && data.response) {
+      // Also capture generic LLM responses (from OCR/screenshot flows)
+      if (whysperAPI && whysperAPI.onLlmResponse) {
+        whysperAPI.onLlmResponse((event, data) => {
           try {
             hideThinkingIndicator();
           } catch (error) {
-            console.debug('Thinking indicator cleanup failed.', error);
+            console.debug("Thinking indicator cleanup failed.", error);
           }
-          renderAssistantResponse(data.response);
-        }
-      });
-    }
+          if (data && data.response) {
+            renderAssistantResponse(data.response);
+          }
+        });
+      }
 
-    // UI Event Listeners
-    if (exitButton) {
-      exitButton.addEventListener('click', () => {
-        if (window.electronAPI && window.electronAPI.quit) {
-          window.electronAPI.quit();
-        } else if (window.api && window.api.send) {
-          window.api.send('quit-app');
-        }
-      });
-    }
+      // Clear on session-cleared from main
+      if (whysperAPI && whysperAPI.onSessionCleared) {
+        whysperAPI.onSessionCleared(() => {
+          clearChatHistory(true);
+        });
+      }
 
-    if (clearHistoryBtn) {
-      clearHistoryBtn.addEventListener('click', () => clearChatHistory());
-    }
+      // Initialize availability and history
+      loadHistory();
+      initSpeechAvailability();
 
-    if (copyLastResponseBtn) {
-      copyLastResponseBtn.addEventListener('click', copyLastAssistantResponse);
-    }
-
-    if (micButton) {
-      micButton.addEventListener('click', async () => {
-        if (!isInteractive) {
-          addMessage('Window is in non-interactive mode. Press Alt+A to enable interaction.', 'error');
+      // Basic message function with markdown support for assistant messages
+      function addMessage(text, type = "user", skipPersist = false) {
+        if (!chatMessages) {
+          console.error("Chat messages element not found!");
           return;
         }
-        if (!speechAvailable) {
-          addMessage('Speech recognition is not configured.', 'system');
-          return;
+
+        if (type === "assistant" && typeof text === "string" && text.trim()) {
+          lastAssistantResponseText = text.trim();
         }
-        if (!whysperAPI) {
-          addMessage('Speech recognition is unavailable.', 'system');
-          return;
+
+        const messageDiv = document.createElement("div");
+        messageDiv.className = `message ${type}`;
+
+        const timeDiv = document.createElement("div");
+        timeDiv.className = "message-time";
+        timeDiv.textContent = new Date().toLocaleTimeString();
+
+        const textDiv = document.createElement("div");
+        textDiv.className = "message-text";
+
+        // Format assistant messages as markdown
+        if (type === "assistant") {
+          textDiv.innerHTML = formatMarkdown(text);
+          if (window.renderMathInElement) window.renderMathInElement(textDiv);
+        } else {
+          textDiv.textContent = text;
         }
+
+        messageDiv.appendChild(timeDiv);
+        messageDiv.appendChild(textDiv);
+
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        if (!skipPersist) {
+          chatHistory.push({ kind: "message", type, text });
+          saveHistory();
+        }
+      }
+
+      // Markdown formatter using markdown.js library
+      function formatMarkdown(text) {
+        if (!text) return "";
 
         try {
-          if (isRecording) {
-            await whysperAPI.stopSpeechRecognition();
-          } else {
-            await whysperAPI.startSpeechRecognition();
+          if (typeof markdown !== "undefined" && markdown.toHTML) {
+            return markdown.toHTML(text);
           }
+
+          console.warn("Markdown library not loaded, falling back to basic formatting");
+          return text
+            .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+            .replace(/\*(.+?)\*/g, "<em>$1</em>")
+            .replace(/`(.+?)`/g, "<code>$1</code>")
+            .replaceAll("\n", "<br>");
         } catch (error) {
-          console.warn('Error in recognizing speech', error);
-          addMessage('Error in recognizing speech', 'error');
-
-          // Show thinking indicator after user message
-          setTimeout(() => {
-            showThinkingIndicator();
-          }, 300);
-
-
+          console.error("Markdown parsing failed:", error);
+          return text.replaceAll("\n", "<br>");
         }
-      });
-    }
+      }
 
-    // Auto-resize for multiline textarea
-    function autoGrow(el) {
-      if (!el) return;
-      el.style.height = 'auto';
-      const max = 140; // keep within container limits
-      el.style.height = Math.min(el.scrollHeight, max) + 'px';
-    }
-    if (messageInput) {
-      autoGrow(messageInput);
-      messageInput.addEventListener('input', () => autoGrow(messageInput));
-    }
+      // Show thinking indicator
+      function showThinkingIndicator() {
+        const thinkingDiv = document.createElement("div");
+        thinkingDiv.className = "message assistant thinking";
+        thinkingDiv.id = "thinking-indicator";
 
-    // Replace keypress with keydown to support Shift+Enter for newline and Enter to send
-    if (messageInput) {
-      messageInput.addEventListener('keydown', async (e) => {
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          const text = messageInput.value.trim();
-          if (text) {
-            addMessage(text, 'user');
-            messageInput.value = '';
-            autoGrow(messageInput);
-            setTimeout(() => { showThinkingIndicator(); }, 300);
-            try {
-              if (whysperAPI && whysperAPI.sendChatMessage) {
-                await whysperAPI.sendChatMessage(text);
+        const timeDiv = document.createElement("div");
+        timeDiv.className = "message-time";
+        timeDiv.textContent = new Date().toLocaleTimeString();
+
+        const textDiv = document.createElement("div");
+        textDiv.className = "message-text thinking-dots";
+        textDiv.innerHTML =
+          '<span class="dot">•</span><span class="dot">•</span><span class="dot">•</span>';
+
+        thinkingDiv.appendChild(timeDiv);
+        thinkingDiv.appendChild(textDiv);
+
+        chatMessages.appendChild(thinkingDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+      }
+
+      // Hide thinking indicator
+      function hideThinkingIndicator() {
+        const thinkingIndicator = document.getElementById("thinking-indicator");
+        if (thinkingIndicator) {
+          thinkingIndicator.remove();
+        }
+      }
+
+      // Minimalist Listening Animation Functions
+      function showListeningAnimation() {
+        if (listeningIndicator) {
+          listeningIndicator.classList.add("active");
+
+          // Start timer
+          listeningStartTime = Date.now();
+          listeningTimer = setInterval(() => {
+            if (listeningStartTime && listeningDuration) {
+              const elapsed = Math.floor((Date.now() - listeningStartTime) / 1000);
+              listeningDuration.textContent = `${elapsed}s`;
+            }
+          }, 1000);
+        }
+      }
+
+      function hideListeningAnimation() {
+        if (listeningIndicator) {
+          listeningIndicator.classList.remove("active");
+        }
+
+        // Hide interim overlay
+        if (interimOverlay) {
+          interimOverlay.classList.remove("active");
+        }
+
+        // Clear timer
+        if (listeningTimer) {
+          clearInterval(listeningTimer);
+          listeningTimer = null;
+        }
+
+        listeningStartTime = null;
+      }
+
+      function showInterimText(text) {
+        if (!interimOverlay) return;
+
+        if (text && text.trim()) {
+          interimOverlay.textContent = text;
+          interimOverlay.classList.add("active");
+        } else {
+          interimOverlay.classList.remove("active");
+        }
+      }
+
+      // Recording Event Handlers
+      function handleRecordingStarted() {
+        isRecording = true;
+
+        if (recordingIndicator) {
+          recordingIndicator.style.display = "block";
+        }
+        if (micButton) {
+          micButton.classList.add("recording");
+        }
+
+        showListeningAnimation();
+      }
+
+      function handleRecordingStopped() {
+        isRecording = false;
+
+        if (recordingIndicator) {
+          recordingIndicator.style.display = "none";
+        }
+        if (micButton) {
+          micButton.classList.remove("recording");
+        }
+
+        hideListeningAnimation();
+        addMessage("Stopped Listening", "system");
+      }
+
+      function handleTranscription(text) {
+        if (text && typeof text === "string" && text.trim().length > 0) {
+          // Hide listening animation first
+          hideListeningAnimation();
+
+          // Show transcribed text with slight delay for smooth transition
+          setTimeout(() => {
+            addMessage(text.trim(), "transcription");
+
+            // Show thinking indicator after transcription
+            setTimeout(() => {
+              showThinkingIndicator();
+            }, 300);
+          }, 200);
+        } else {
+          console.warn("Invalid or empty transcription text - ignoring:", text);
+        }
+      }
+
+      // Helpers to capture AI response into chat (text + snippets)
+      function extractCodeBlocks(text) {
+        if (!text) return [];
+
+        const blocks = [];
+        const lines = String(text).split(/\r?\n/);
+        let index = 0;
+
+        while (index < lines.length) {
+          const line = lines[index];
+          const fenceMatch = line.match(/^(`{3,}|~{3,})([^\r\n]*)/);
+          if (!fenceMatch) {
+            index += 1;
+            continue;
+          }
+
+          const fence = fenceMatch[1];
+          const language = (fenceMatch[2] || "text").trim() || "text";
+          const blockLines = [];
+          let cursor = index + 1;
+
+          while (cursor < lines.length && !lines[cursor].startsWith(fence)) {
+            blockLines.push(lines[cursor]);
+            cursor += 1;
+          }
+
+          if (cursor < lines.length) {
+            blocks.push({
+              language: language.split(/\s+/)[0] || "text",
+              code: blockLines.join("\n"),
+              fullMatch: [fence + (fenceMatch[2] || ""), ...blockLines, fence].join("\n"),
+            });
+            index = cursor + 1;
+            continue;
+          }
+
+          index += 1;
+        }
+
+        return blocks;
+      }
+      function stripCodeBlocks(text, blocks) {
+        let result = text || "";
+        blocks.forEach((b) => {
+          result = result.replace(b.fullMatch, "");
+        });
+        return result.replace(/\n\s*\n\s*\n/g, "\n\n").trim();
+      }
+      function escapeHtml(str) {
+        const div = document.createElement("div");
+        div.textContent = str ?? "";
+        return div.innerHTML;
+      }
+      function attachCopy(btn, codeText) {
+        if (!btn) return;
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          try {
+            let ok = false;
+            if (window.electronAPI && typeof window.electronAPI.copyToClipboard === "function") {
+              ok = await window.electronAPI.copyToClipboard(codeText);
+            }
+            if (!ok) {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(codeText);
+                ok = true;
+              } else {
+                const ta = document.createElement("textarea");
+                ta.value = codeText;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                ta.remove();
+                ok = true;
               }
-            } catch (error) {
-              console.error('Failed to send chat message to main process:', error);
+            }
+            if (ok) {
+              btn.classList.add("copied");
+              const original = btn.textContent;
+              btn.textContent = "Copied";
+              setTimeout(() => {
+                btn.classList.remove("copied");
+                btn.textContent = original || "Copy";
+              }, 1200);
+            }
+          } catch (err) {
+            console.warn("Copy failed", err);
+          }
+        });
+      }
+      function addCodeSnippet(language, code, skipPersist = false) {
+        if (!chatMessages) return;
+        const messageDiv = document.createElement("div");
+        messageDiv.className = "message assistant";
+        const timeDiv = document.createElement("div");
+        timeDiv.className = "message-time";
+        timeDiv.textContent = new Date().toLocaleTimeString();
+        const textDiv = document.createElement("div");
+        textDiv.className = "message-text";
+
+        const lang = (language || "text").toLowerCase();
+        const pre = document.createElement("pre");
+        const codeEl = document.createElement("code");
+        codeEl.className = `language-${lang}`;
+        codeEl.innerHTML = escapeHtml(code || "");
+
+        const copyBtn = document.createElement("button");
+        copyBtn.className = "copy-btn";
+        copyBtn.textContent = "Copy";
+        attachCopy(copyBtn, code || "");
+
+        pre.appendChild(copyBtn);
+        pre.appendChild(codeEl);
+
+        const label = document.createElement("div");
+        label.style.cssText = "font-size:12px;color:rgba(255,255,255,0.8);margin-bottom:6px;";
+        label.textContent = `Snippet: ${lang.toUpperCase()}`;
+
+        textDiv.appendChild(label);
+        textDiv.appendChild(pre);
+
+        messageDiv.appendChild(timeDiv);
+        messageDiv.appendChild(textDiv);
+        chatMessages.appendChild(messageDiv);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        if (!skipPersist) {
+          chatHistory.push({ kind: "snippet", language: lang, code: code || "" });
+          saveHistory();
+        }
+      }
+      function renderAssistantResponse(response) {
+        if (!response || typeof response !== "string") return;
+        // Deduplication: avoid processing the same response twice
+        const normalized = response.trim();
+        const h = hashString(normalized);
+        if (recentResponseHashes.has(h)) return;
+        recentResponseHashes.add(h);
+        if (recentResponseHashes.size > RECENT_HASH_LIMIT) {
+          const first = recentResponseHashes.values().next().value;
+          recentResponseHashes.delete(first);
+        }
+
+        const blocks = extractCodeBlocks(response);
+        const textOnly = stripCodeBlocks(response, blocks);
+        // Add text response first (if any)
+        if (textOnly && textOnly.trim().length) {
+          addMessage(textOnly, "assistant");
+        }
+        // Add each code snippet separately
+        blocks.forEach((b) => addCodeSnippet(b.language, b.code));
+      }
+
+      // Basic IPC Event Listeners - simplified
+
+      // Listen for transcription events
+      if (whysperAPI) {
+        whysperAPI.onTranscriptionReceived((event, data) => {
+          if (data && data.text) {
+            handleTranscription(data.text);
+          } else {
+            console.warn("Invalid transcription data received:", data);
+          }
+        });
+
+        whysperAPI.onInterimTranscription((event, data) => {
+          if (data && data.text) {
+            showInterimText(data.text);
+          }
+        });
+
+        // Listen for speech status
+        whysperAPI.onSpeechStatus((event, data) => {
+          if (data && data.status) {
+            addMessage(data.status, "system");
+
+            if (data.status.includes("started") || data.status.includes("Recording")) {
+              handleRecordingStarted();
+            } else if (data.status.includes("stopped") || data.status.includes("ended")) {
+              handleRecordingStopped();
             }
           }
-        }
-        // If Shift+Enter, allow default to insert newline
-      });
-    }
+        });
 
-    // Global keyboard shortcuts
-    document.addEventListener('keydown', (e) => {
-      if (e.altKey && e.key === 'r') {
-        e.preventDefault();
-        if (!isInteractive || !speechAvailable) return;
-        micButton && micButton.click();
+        // Listen for speech errors
+        whysperAPI.onSpeechError((event, data) => {
+          if (data && data.error) {
+            addMessage(`Error in recognizing speech`, "error");
+            handleRecordingStopped();
+          }
+        });
+
+        // Listen for other events
+        whysperAPI.onRecordingStarted(() => {
+          handleRecordingStarted();
+        });
+
+        whysperAPI.onRecordingStopped(() => {
+          handleRecordingStopped();
+        });
+
+        whysperAPI.onSessionCleared(() => {
+          addMessage("Session memory has been cleared", "system");
+        });
+
+        // Replace transcription LLM handler to store text + snippets
+        whysperAPI.onTranscriptionLlmResponse((event, data) => {
+          if (data && data.response) {
+            try {
+              hideThinkingIndicator();
+            } catch (error) {
+              console.debug("Thinking indicator cleanup failed.", error);
+            }
+            renderAssistantResponse(data.response);
+          }
+        });
       }
-    });
 
-    // Initialize
-    if (!chatHistory || chatHistory.length === 0) {
-      addMessage('Recording in Progress. press Alt+R to stop recording.', 'system');
-    }
-  </script>
-</body>
+      // UI Event Listeners
+      if (exitButton) {
+        exitButton.addEventListener("click", () => {
+          if (window.electronAPI && window.electronAPI.quit) {
+            window.electronAPI.quit();
+          } else if (window.api && window.api.send) {
+            window.api.send("quit-app");
+          }
+        });
+      }
 
+      if (clearHistoryBtn) {
+        clearHistoryBtn.addEventListener("click", () => clearChatHistory());
+      }
+
+      if (copyLastResponseBtn) {
+        copyLastResponseBtn.addEventListener("click", copyLastAssistantResponse);
+      }
+
+      if (micButton) {
+        micButton.addEventListener("click", async () => {
+          if (!isInteractive) {
+            addMessage(
+              "Window is in non-interactive mode. Press Alt+A to enable interaction.",
+              "error",
+            );
+            return;
+          }
+          if (!speechAvailable) {
+            addMessage("Speech recognition is not configured.", "system");
+            return;
+          }
+          if (!whysperAPI) {
+            addMessage("Speech recognition is unavailable.", "system");
+            return;
+          }
+
+          try {
+            if (isRecording) {
+              await whysperAPI.stopSpeechRecognition();
+            } else {
+              await whysperAPI.startSpeechRecognition();
+            }
+          } catch (error) {
+            console.warn("Error in recognizing speech", error);
+            addMessage("Error in recognizing speech", "error");
+
+            // Show thinking indicator after user message
+            setTimeout(() => {
+              showThinkingIndicator();
+            }, 300);
+          }
+        });
+      }
+
+      // Auto-resize for multiline textarea
+      function autoGrow(el) {
+        if (!el) return;
+        el.style.height = "auto";
+        const max = 140; // keep within container limits
+        el.style.height = Math.min(el.scrollHeight, max) + "px";
+      }
+      if (messageInput) {
+        autoGrow(messageInput);
+        messageInput.addEventListener("input", () => autoGrow(messageInput));
+      }
+
+      // Replace keypress with keydown to support Shift+Enter for newline and Enter to send
+      if (messageInput) {
+        messageInput.addEventListener("keydown", async (e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (text) {
+              addMessage(text, "user");
+              messageInput.value = "";
+              autoGrow(messageInput);
+              setTimeout(() => {
+                showThinkingIndicator();
+              }, 300);
+              try {
+                if (whysperAPI && whysperAPI.sendChatMessage) {
+                  await whysperAPI.sendChatMessage(text);
+                }
+              } catch (error) {
+                console.error("Failed to send chat message to main process:", error);
+              }
+            }
+          }
+          // If Shift+Enter, allow default to insert newline
+        });
+      }
+
+      // Global keyboard shortcuts
+      document.addEventListener("keydown", (e) => {
+        if (e.altKey && e.key === "r") {
+          e.preventDefault();
+          if (!isInteractive || !speechAvailable) return;
+          micButton && micButton.click();
+        }
+      });
+
+      // Initialize
+      if (!chatHistory || chatHistory.length === 0) {
+        addMessage("Recording in Progress. press Alt+R to stop recording.", "system");
+      }
+    </script>
+  </body>
 </html>

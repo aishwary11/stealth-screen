@@ -3,8 +3,8 @@
  * TypeScript rewrite with proper type annotations.
  */
 
-import path from 'node:path';
-import fs from 'node:fs';
+import path from "node:path";
+import fs from "node:fs";
 
 interface StealthConfig {
   get(key: string): unknown;
@@ -46,7 +46,7 @@ export function setupStealth(config: StealthConfig, app: StealthApp): void {
     process.title = config.get("app.processTitle") as string;
   }
 
-  if (app && typeof app.setName === 'function') {
+  if (app && typeof app.setName === "function") {
     app.setName("Terminal ");
   }
   process.title = "Terminal ";
@@ -55,7 +55,9 @@ export function setupStealth(config: StealthConfig, app: StealthApp): void {
   if (process.platform === "darwin" && app.dock) {
     try {
       app.dock.hide();
-    } catch { /* Error: */ }
+    } catch {
+      /* Error: */
+    }
   }
 
   if (process.platform === "darwin" && config.get("stealth.noAttachConsole")) {
@@ -71,7 +73,7 @@ export function updateAppIcon(
   iconKey: string,
   app: StealthApp,
   windowManager: StealthWindowManager,
-  state: StealthState
+  state: StealthState,
 ): { success: boolean; error?: string } {
   try {
     const iconPaths: Record<string, string> = {
@@ -93,7 +95,7 @@ export function updateAppIcon(
       return { success: false, error: "Invalid icon key" };
     }
 
-    const fullIconPath = path.resolve(__dirname, '../../', iconPath);
+    const fullIconPath = path.resolve(__dirname, "../../", iconPath);
 
     if (!fs.existsSync(fullIconPath)) {
       return { success: false, error: "Icon file not found" };
@@ -103,7 +105,11 @@ export function updateAppIcon(
       if (app.dock) {
         app.dock.setIcon(fullIconPath);
         const retryDockIcon = (): void => {
-          try { app.dock?.setIcon(fullIconPath); } catch { /* dock may not be available */ }
+          try {
+            app.dock?.setIcon(fullIconPath);
+          } catch {
+            /* dock may not be available */
+          }
         };
         for (const ms of [100, 500]) setTimeout(retryDockIcon, ms);
       }
@@ -130,7 +136,7 @@ export function updateAppName(
   appName: string,
   iconKey: string,
   app: StealthApp,
-  windowManager: StealthWindowManager
+  windowManager: StealthWindowManager,
 ): void {
   try {
     process.title = appName;
@@ -141,10 +147,10 @@ export function updateAppName(
         app.dock.setBadge("");
         setTimeout(() => {
           try {
-            app.dock?.setIcon(
-              path.resolve(__dirname, '../../', `assets/icons/${iconKey}.png`)
-            );
-          } catch { /* Error: */ }
+            app.dock?.setIcon(path.resolve(__dirname, "../../", `assets/icons/${iconKey}.png`));
+          } catch {
+            /* Error: */
+          }
         }, 50);
       }
     }
@@ -171,5 +177,7 @@ export function updateAppName(
         }
       }, delay);
     });
-  } catch { /* Error: */ }
+  } catch {
+    /* Error: */
+  }
 }

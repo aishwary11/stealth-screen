@@ -3,9 +3,9 @@
  * TypeScript rewrite with proper type annotations.
  */
 
-import fs from 'node:fs';
-import readline from 'node:readline';
-import { spawn, ChildProcess } from 'node:child_process';
+import fs from "node:fs";
+import readline from "node:readline";
+import { spawn, ChildProcess } from "node:child_process";
 
 interface TranscribeOptions {
   model?: string;
@@ -76,7 +76,7 @@ export default class WhisperWorkerService {
   private scriptPath: string | null = null;
 
   static get NOT_CONFIGURED_MSG(): string {
-    return 'Persistent Whisper worker is not configured';
+    return "Persistent Whisper worker is not configured";
   }
 
   configure({ pythonPath, scriptPath, idleUnloadMs = 60000 }: ConfigureOptions): void {
@@ -94,7 +94,7 @@ export default class WhisperWorkerService {
       this.pythonPath &&
       this.scriptPath &&
       fs.existsSync(this.pythonPath) &&
-      fs.existsSync(this.scriptPath)
+      fs.existsSync(this.scriptPath),
     );
   }
 
@@ -105,15 +105,15 @@ export default class WhisperWorkerService {
     this._clearIdleTimer();
     const result = await this._request(
       {
-        action: 'transcribe',
+        action: "transcribe",
         audio_path: audioPath,
-        model: options.model || 'small',
-        language: options.language || 'auto',
+        model: options.model || "small",
+        language: options.language || "auto",
         model_dir: options.modelDir || null,
-        device: options.device || 'auto'
+        device: options.device || "auto",
       },
       180000,
-      options.onProgress
+      options.onProgress,
     );
     this._scheduleIdleUnload();
     return result;
@@ -125,10 +125,10 @@ export default class WhisperWorkerService {
     }
     this._clearIdleTimer();
     return this._request({
-      action: 'warmup',
-      model: options.model || 'small',
+      action: "warmup",
+      model: options.model || "small",
       model_dir: options.modelDir || null,
-      device: options.device || 'auto'
+      device: options.device || "auto",
     });
   }
 
@@ -138,11 +138,11 @@ export default class WhisperWorkerService {
     }
     this._clearIdleTimer();
     const result = await this._request({
-      action: 'detect',
+      action: "detect",
       audio_path: audioPath,
-      model: options.model || 'small',
+      model: options.model || "small",
       model_dir: options.modelDir || null,
-      device: options.device || 'auto'
+      device: options.device || "auto",
     });
     this._scheduleIdleUnload();
     return result;
@@ -170,21 +170,21 @@ export default class WhisperWorkerService {
       this._readyResolve = resolve;
     });
 
-    const child = spawn(this.pythonPath!, ['-u', this.scriptPath!], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true
+    const child = spawn(this.pythonPath!, ["-u", this.scriptPath!], {
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     });
     this.process = child;
 
     const lines = readline.createInterface({ input: child.stdout! });
-    lines.on('line', (line) => this._handleLine(line));
+    lines.on("line", (line) => this._handleLine(line));
 
-    child.stderr?.on('data', (chunk) => {
+    child.stderr?.on("data", (chunk) => {
       const msg = chunk.toString().trim();
       if (msg) process.stderr.write(`[WhisperWorker] ${msg}\n`);
     });
 
-    child.on('error', (error) => {
+    child.on("error", (error) => {
       if (this._readyResolve) {
         this._readyResolve();
         this._readyResolve = null;
@@ -192,9 +192,10 @@ export default class WhisperWorkerService {
       this._rejectAll(error);
     });
 
-    child.on('close', (code) => {
+    child.on("close", (code) => {
       const error = new Error(`Whisper worker exited with code ${code}`);
-      if (!this.closing && code !== 0) {}
+      if (!this.closing && code !== 0) {
+      }
       this.process = null;
       this.readyInfo = null;
       if (this._readyResolve) {
@@ -216,7 +217,7 @@ export default class WhisperWorkerService {
       return;
     }
 
-    if (message.event === 'ready') {
+    if (message.event === "ready") {
       this.readyInfo = message as unknown as WorkerInfo;
       if (this._readyResolve) {
         this._readyResolve();
@@ -225,10 +226,14 @@ export default class WhisperWorkerService {
       return;
     }
 
-    if (message.event === 'progress') {
+    if (message.event === "progress") {
       const listener = this._progressListeners.get(message.id);
       if (listener) {
-        try { listener(message.ratio || 0); } catch { /* ignore */ }
+        try {
+          listener(message.ratio || 0);
+        } catch {
+          /* ignore */
+        }
       }
       return;
     }
@@ -242,7 +247,7 @@ export default class WhisperWorkerService {
     if (message.ok) {
       pending.resolve(message);
     } else {
-      const error = new Error(message.error || 'Whisper worker request failed');
+      const error = new Error(message.error || "Whisper worker request failed");
       (error as any).workerTraceback = message.traceback;
       pending.reject(error);
     }
@@ -251,7 +256,7 @@ export default class WhisperWorkerService {
   private async _request(
     payload: WorkerRequest,
     timeoutMs = 180000,
-    onProgress: ((ratio: number) => void) | null = null
+    onProgress: ((ratio: number) => void) | null = null,
   ): Promise<WorkerResponse> {
     this._ensureProcess();
 
@@ -260,13 +265,13 @@ export default class WhisperWorkerService {
     }
 
     if (!this.process || this.process.killed) {
-      throw new Error('Whisper worker process is not running');
+      throw new Error("Whisper worker process is not running");
     }
 
     const id = ++this.sequence;
     const request = { ...payload, id };
 
-    if (typeof onProgress === 'function') {
+    if (typeof onProgress === "function") {
       this._progressListeners.set(id, onProgress);
     }
 
@@ -294,7 +299,7 @@ export default class WhisperWorkerService {
     this._clearIdleTimer();
     this.idleTimer = setTimeout(() => {
       if (!this.process || this.process.killed || this.pending.size > 0) return;
-      this._request({ action: 'unload' }, 30000);
+      this._request({ action: "unload" }, 30000);
     }, this.idleUnloadMs);
   }
 
@@ -320,7 +325,7 @@ export default class WhisperWorkerService {
     if (!this.process || this.process.killed) {
       this.process = null;
       this.readyInfo = null;
-      this._rejectAll(new Error('Whisper worker closed'));
+      this._rejectAll(new Error("Whisper worker closed"));
       return;
     }
 
@@ -329,12 +334,16 @@ export default class WhisperWorkerService {
     const gracefulTimeoutMs = 5000;
     const killTimer = setTimeout(() => {
       if (this.process && !this.process.killed) {
-        try { this.process.kill(); } catch { /* process may already be dead */ }
+        try {
+          this.process.kill();
+        } catch {
+          /* process may already be dead */
+        }
       }
     }, gracefulTimeoutMs);
 
     const id = ++this.sequence;
-    const request = { action: 'shutdown', id };
+    const request = { action: "shutdown", id };
 
     if (this._readyResolve) {
       this._readyResolve();
@@ -347,11 +356,11 @@ export default class WhisperWorkerService {
       // stdin may already be closed
     }
 
-    this.process.once('close', () => {
+    this.process.once("close", () => {
       clearTimeout(killTimer);
     });
 
-    this._rejectAll(new Error('Whisper worker closed'));
+    this._rejectAll(new Error("Whisper worker closed"));
     this.process = null;
     this.readyInfo = null;
   }

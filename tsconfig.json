@@ -1,48 +1,39 @@
 {
-   "compilerOptions": {
-      "allowJs": false,
-      "allowSyntheticDefaultImports": true,
-      "checkJs": false,
-      "declaration": false,
-      "esModuleInterop": true,
-      "exactOptionalPropertyTypes": false,
-      "forceConsistentCasingInFileNames": true,
-      "lib": [
-         "ES2025",
-         "DOM",
-         "DOM.Iterable"
-      ],
-      "module": "commonjs",
-      "noFallthroughCasesInSwitch": true,
-      "noImplicitOverride": true,
-      "noUncheckedIndexedAccess": false,
-      "noUnusedLocals": true,
-      "noUnusedParameters": false,
-      "outDir": ".",
-      "removeComments": false,
-      "resolveJsonModule": true,
-      "rootDir": ".",
-      "skipLibCheck": true,
-      "sourceMap": false,
-      "strict": true,
-      "target": "ES2025",
-      "typeRoots": [
-         "./node_modules/@types",
-         "./src/types"
-      ],
-      "useUnknownInCatchVariables": false
-   },
-   "exclude": [
-      "node_modules",
-      "dist",
-      "build",
-      "webapp",
-      ".venv-whisper",
-      ".whisper-models",
-      "bin",
-      "**/__pycache__"
-   ],
-   "include": [
-      "src/**/*.ts"
-   ]
+  "compilerOptions": {
+    "allowJs": false,
+    "allowSyntheticDefaultImports": true,
+    "checkJs": false,
+    "declaration": false,
+    "esModuleInterop": true,
+    "exactOptionalPropertyTypes": false,
+    "forceConsistentCasingInFileNames": true,
+    "lib": ["ES2025", "DOM", "DOM.Iterable"],
+    "module": "commonjs",
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": false,
+    "noUnusedLocals": true,
+    "noUnusedParameters": false,
+    "outDir": ".",
+    "removeComments": false,
+    "resolveJsonModule": true,
+    "rootDir": ".",
+    "skipLibCheck": true,
+    "sourceMap": false,
+    "strict": true,
+    "target": "ES2025",
+    "typeRoots": ["./node_modules/@types", "./src/types"],
+    "useUnknownInCatchVariables": false
+  },
+  "exclude": [
+    "node_modules",
+    "dist",
+    "build",
+    "webapp",
+    ".venv-whisper",
+    ".whisper-models",
+    "bin",
+    "**/__pycache__"
+  ],
+  "include": ["src/**/*.ts"]
 }

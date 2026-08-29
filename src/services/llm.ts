@@ -1,20 +1,20 @@
 // @ts-nocheck
 
-const ERR_LLM_NOT_INITIALIZED = 'ERR_LLM_NOT_INITIALIZED';
-const LLM_GEMINI_ENABLE_FALLBACK = 'llm.gemini.enableFallbackMethod';
-const LLM_GEMINI_TIMEOUT = 'llm.gemini.timeout';
-const LLM_GEMINI_FALLBACK_ENABLED = 'llm.gemini.fallbackEnabled';
-const LLM_GEMINI_FALLBACK_MODELS = 'llm.gemini.fallbackModels';
-const ERROR_HIGH_DEMAND = 'high demand';
-const RATE_LIMIT_ERROR = 'RATE_LIMIT_ERROR';
-const API_RATE_LIMITED_MSG = 'API rate limited. Try again shortly.';
+const ERR_LLM_NOT_INITIALIZED = "ERR_LLM_NOT_INITIALIZED";
+const LLM_GEMINI_ENABLE_FALLBACK = "llm.gemini.enableFallbackMethod";
+const LLM_GEMINI_TIMEOUT = "llm.gemini.timeout";
+const LLM_GEMINI_FALLBACK_ENABLED = "llm.gemini.fallbackEnabled";
+const LLM_GEMINI_FALLBACK_MODELS = "llm.gemini.fallbackModels";
+const ERROR_HIGH_DEMAND = "high demand";
+const RATE_LIMIT_ERROR = "RATE_LIMIT_ERROR";
+const API_RATE_LIMITED_MSG = "API rate limited. Try again shortly.";
 
-import { GoogleGenAI } from '@google/genai';
-import net from 'node:net';
-import https from 'node:https';
-import * as config from '../core/config';
-import { getProgrammingLanguageMeta, promptLoader } from '../main/prompt-loader';
-import sessionManager from '../main/session-manager';
+import { GoogleGenAI } from "@google/genai";
+import net from "node:net";
+import https from "node:https";
+import * as config from "../core/config";
+import { getProgrammingLanguageMeta, promptLoader } from "../main/prompt-loader";
+import sessionManager from "../main/session-manager";
 
 class LLMService {
   private client: any = null;
@@ -28,50 +28,52 @@ class LLMService {
   }
 
   initializeClient() {
-    const apiKey = config.getApiKey('GEMINI');
+    const apiKey = config.getApiKey("GEMINI");
 
-    if (!apiKey || apiKey === 'your-api-key-here') {
+    if (!apiKey || apiKey === "your-api-key-here") {
       return;
     }
 
     try {
       this.client = new GoogleGenAI({ apiKey });
-      this.model = config.get('llm.gemini.model');
+      this.model = config.get("llm.gemini.model");
       this.isInitialized = true;
-
     } catch (error) {
       this.isInitialized = false;
-      console.error('Failed to initialize LLM client:', error);
+      console.error("Failed to initialize LLM client:", error);
     }
   }
 
   getGenerationConfig(overrides = {}) {
-    const defaults = config.get('llm.gemini.generation') || {};
+    const defaults = config.get("llm.gemini.generation") || {};
     const fallback = {
       temperature: 0.7,
       topK: 40,
       topP: 0.95,
-      maxOutputTokens: 4096
+      maxOutputTokens: 4096,
     };
 
     const merged = { ...fallback, ...defaults, ...overrides };
     return Object.fromEntries(
-      Object.entries(merged).filter(([, value]) => value !== undefined && value !== null)
+      Object.entries(merged).filter(([, value]) => value !== undefined && value !== null),
     );
   }
 
   applyGenerationDefaults(request, overrides = {}) {
-    request.generationConfig = this.getGenerationConfig({ ...(request.generationConfig || {}), ...overrides });
+    request.generationConfig = this.getGenerationConfig({
+      ...(request.generationConfig || {}),
+      ...overrides,
+    });
     return request;
   }
 
   extractTextFromCandidates(response) {
     // New @google/genai SDK exposes response.text as a convenience getter.
-    if (response && typeof response.text === 'string' && response.text.trim().length > 0) {
+    if (response && typeof response.text === "string" && response.text.trim().length > 0) {
       return {
         text: response.text.trim(),
         candidate: response.candidates?.[0] || null,
-        finishReason: response.candidates?.[0]?.finishReason || null
+        finishReason: response.candidates?.[0]?.finishReason || null,
       };
     }
 
@@ -82,33 +84,38 @@ class LLMService {
         : [];
 
     if (!candidates.length) {
-      throw new Error('No candidates in Gemini response');
+      throw new Error("No candidates in Gemini response");
     }
 
-    const candidateWithText = candidates.find(candidate => {
+    const candidateWithText = candidates.find((candidate) => {
       const parts = candidate?.content?.parts;
-      return Array.isArray(parts) && parts.some(part => typeof part.text === 'string' && part.text.trim().length > 0);
+      return (
+        Array.isArray(parts) &&
+        parts.some((part) => typeof part.text === "string" && part.text.trim().length > 0)
+      );
     });
 
     if (!candidateWithText) {
-      const finishReasons = candidates.map(c => c.finishReason || 'unknown').join(', ');
+      const finishReasons = candidates.map((c) => c.finishReason || "unknown").join(", ");
       throw new Error(`No text parts in candidates. Finish reasons: ${finishReasons}`);
     }
 
     const textParts = candidateWithText.content.parts
-      .filter(part => typeof part.text === 'string' && part.text.trim().length > 0)
-      .map(part => part.text.trim());
+      .filter((part) => typeof part.text === "string" && part.text.trim().length > 0)
+      .map((part) => part.text.trim());
 
     if (!textParts.length) {
-      throw new Error(`Candidate parts missing text after filtering: ${JSON.stringify(candidateWithText)}`);
+      throw new Error(
+        `Candidate parts missing text after filtering: ${JSON.stringify(candidateWithText)}`,
+      );
     }
 
-    const text = textParts.join('\n');
+    const text = textParts.join("\n");
 
     return {
       text,
       candidate: candidateWithText,
-      finishReason: candidateWithText.finishReason || null
+      finishReason: candidateWithText.finishReason || null,
     };
   }
 
@@ -123,13 +130,19 @@ class LLMService {
    * @param {string|null} programmingLanguage - optional language context for skills that need it
    * @returns {Promise<{response: string, metadata: object}>}
    */
-  async processImageWithSkill(imageBuffer, mimeType, activeSkill, _sessionMemory = [], programmingLanguage = null) {
+  async processImageWithSkill(
+    imageBuffer,
+    mimeType,
+    activeSkill,
+    _sessionMemory = [],
+    programmingLanguage = null,
+  ) {
     if (!this.isInitialized) {
       throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
 
     if (!imageBuffer || !Buffer.isBuffer(imageBuffer)) {
-      throw new Error('Invalid image buffer provided to processImageWithSkill');
+      throw new Error("Invalid image buffer provided to processImageWithSkill");
     }
 
     const startTime = Date.now();
@@ -137,21 +150,21 @@ class LLMService {
 
     try {
       // Build system instruction using the skill prompt (with optional language injection)
-      const skillPrompt = promptLoader.getSkillPrompt(activeSkill, programmingLanguage) || '';
+      const skillPrompt = promptLoader.getSkillPrompt(activeSkill, programmingLanguage) || "";
 
       // Build request with text + image parts
-      const base64 = imageBuffer.toString('base64');
+      const base64 = imageBuffer.toString("base64");
 
       const request = {
         contents: [
           {
-            role: 'user',
+            role: "user",
             parts: [
               { text: this.formatImageInstruction(activeSkill, programmingLanguage) },
-              { inlineData: { data: base64, mimeType } }
-            ]
-          }
-        ]
+              { inlineData: { data: base64, mimeType } },
+            ],
+          },
+        ],
       };
 
       this.applyGenerationDefaults(request);
@@ -170,7 +183,9 @@ class LLMService {
           responseText = await this.executeRequest(request);
         }
       } catch (error) {
-        const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
+        const secondaryFn = preferAlternative
+          ? this.executeRequest.bind(this)
+          : this.executeAlternativeRequest.bind(this);
 
         try {
           responseText = await secondaryFn(request);
@@ -184,7 +199,6 @@ class LLMService {
         ? this.enforceProgrammingLanguage(responseText, programmingLanguage)
         : responseText;
 
-
       return {
         response: finalResponse,
         metadata: {
@@ -194,47 +208,61 @@ class LLMService {
           requestId: this.requestCount,
           usedFallback: false,
           isImageAnalysis: true,
-          mimeType
-        }
+          mimeType,
+        },
       };
     } catch (error) {
       this.errorCount++;
-      process.stderr.write('[LLM] processImageWithSkill error: ' + (error.message || error) + '\n');
+      process.stderr.write("[LLM] processImageWithSkill error: " + (error.message || error) + "\n");
 
       if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
-        return this.generateFallbackResponse('[image]', activeSkill);
+        return this.generateFallbackResponse("[image]", activeSkill);
       }
       throw error;
     }
   }
 
-  async processImageWithSkillStream(imageBuffer, mimeType, activeSkill, _sessionMemory = [], programmingLanguage = null, onDelta = null) {
-    process.stderr.write("[LLM] processImageWithSkillStream start, model=" + this.model + " mime=" + mimeType + " isInit=" + this.isInitialized);
+  async processImageWithSkillStream(
+    imageBuffer,
+    mimeType,
+    activeSkill,
+    _sessionMemory = [],
+    programmingLanguage = null,
+    onDelta = null,
+  ) {
+    process.stderr.write(
+      "[LLM] processImageWithSkillStream start, model=" +
+        this.model +
+        " mime=" +
+        mimeType +
+        " isInit=" +
+        this.isInitialized,
+    );
     if (!this.isInitialized) {
       throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
 
     if (!imageBuffer || !Buffer.isBuffer(imageBuffer)) {
-      throw new Error('Invalid image buffer provided to processImageWithSkillStream');
+      throw new Error("Invalid image buffer provided to processImageWithSkillStream");
     }
 
     const startTime = Date.now();
     this.requestCount++;
 
     try {
-      const skillPrompt = promptLoader.getSkillPrompt(activeSkill, programmingLanguage) || '';
-      const base64 = imageBuffer.toString('base64');
+      const skillPrompt = promptLoader.getSkillPrompt(activeSkill, programmingLanguage) || "";
+      const base64 = imageBuffer.toString("base64");
 
       const geminiRequest = {
         contents: [
           {
-            role: 'user',
+            role: "user",
             parts: [
               { text: this.formatImageInstruction(activeSkill, programmingLanguage) },
-              { inlineData: { data: base64, mimeType } }
-            ]
-          }
-        ]
+              { inlineData: { data: base64, mimeType } },
+            ],
+          },
+        ],
       };
       this.applyGenerationDefaults(geminiRequest);
       if (skillPrompt && skillPrompt.trim().length > 0) {
@@ -243,13 +271,13 @@ class LLMService {
 
       // Use streaming HTTPS for fast perceived response — text arrives in chunks
       const fullText = await this.executeStreamingRequest(geminiRequest, (delta) => {
-        if (typeof onDelta === 'function' && delta) {
+        if (typeof onDelta === "function" && delta) {
           onDelta(delta);
         }
       });
 
       if (!fullText || fullText.trim().length === 0) {
-        throw new Error('Empty streaming response for image analysis');
+        throw new Error("Empty streaming response for image analysis");
       }
 
       const finalResponse = programmingLanguage
@@ -265,14 +293,14 @@ class LLMService {
           requestId: this.requestCount,
           usedFallback: false,
           isImageAnalysis: true,
-          mimeType
-        }
+          mimeType,
+        },
       };
     } catch (error) {
-      process.stderr.write('[LLM] Image analysis failed: ' + (error.message || error) + '\n');
+      process.stderr.write("[LLM] Image analysis failed: " + (error.message || error) + "\n");
       this.errorCount++;
       if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
-        return this.generateFallbackResponse('[image]', activeSkill);
+        return this.generateFallbackResponse("[image]", activeSkill);
       }
       throw error;
     }
@@ -280,13 +308,20 @@ class LLMService {
 
   formatImageInstruction(activeSkill: string, programmingLanguage: string | null) {
     if (!programmingLanguage) {
-      return 'Solve this. Give ONLY the function. No explanation. Just code + Time/Space complexity.';
+      return "Solve this. Give ONLY the function. No explanation. Just code + Time/Space complexity.";
     }
     const lang = programmingLanguage.toUpperCase();
     const NL = String.fromCharCode(10);
-    return 'Language: ' + lang + '. Write code exclusively in ' + lang + '. Do NOT use any other language.' + NL + 'Solve this. Give ONLY the function. No explanation. Just code + Time/Space complexity.';
+    return (
+      "Language: " +
+      lang +
+      ". Write code exclusively in " +
+      lang +
+      ". Do NOT use any other language." +
+      NL +
+      "Solve this. Give ONLY the function. No explanation. Just code + Time/Space complexity."
+    );
   }
-
 
   async processTextWithSkill(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
     if (!this.isInitialized) {
@@ -297,8 +332,12 @@ class LLMService {
     this.requestCount++;
 
     try {
-
-      const geminiRequest = this.buildGeminiRequest(text, activeSkill, sessionMemory, programmingLanguage);
+      const geminiRequest = this.buildGeminiRequest(
+        text,
+        activeSkill,
+        sessionMemory,
+        programmingLanguage,
+      );
 
       const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
       let response;
@@ -309,7 +348,9 @@ class LLMService {
           response = await this.executeRequest(geminiRequest);
         }
       } catch (error) {
-        const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
+        const secondaryFn = preferAlternative
+          ? this.executeRequest.bind(this)
+          : this.executeAlternativeRequest.bind(this);
         try {
           response = await secondaryFn(geminiRequest);
         } catch (secondaryError) {
@@ -322,7 +363,6 @@ class LLMService {
         ? this.enforceProgrammingLanguage(response, programmingLanguage)
         : response;
 
-
       return {
         response: finalResponse,
         metadata: {
@@ -330,8 +370,8 @@ class LLMService {
           programmingLanguage,
           processingTime: Date.now() - startTime,
           requestId: this.requestCount,
-          usedFallback: false
-        }
+          usedFallback: false,
+        },
       };
     } catch (error) {
       this.errorCount++;
@@ -344,7 +384,13 @@ class LLMService {
     }
   }
 
-  async processTextWithSkillStream(text, activeSkill, sessionMemory = [], programmingLanguage = null, onDelta = null) {
+  async processTextWithSkillStream(
+    text,
+    activeSkill,
+    sessionMemory = [],
+    programmingLanguage = null,
+    onDelta = null,
+  ) {
     if (!this.isInitialized) {
       throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
@@ -353,10 +399,15 @@ class LLMService {
     this.requestCount++;
 
     try {
-      const geminiRequest = this.buildGeminiRequest(text, activeSkill, sessionMemory, programmingLanguage);
+      const geminiRequest = this.buildGeminiRequest(
+        text,
+        activeSkill,
+        sessionMemory,
+        programmingLanguage,
+      );
 
       const fullText = await this.executeStreamingRequest(geminiRequest, (delta) => {
-        if (typeof onDelta === 'function' && delta) {
+        if (typeof onDelta === "function" && delta) {
           onDelta(delta);
         }
       });
@@ -364,7 +415,6 @@ class LLMService {
       const finalResponse = programmingLanguage
         ? this.enforceProgrammingLanguage(fullText, programmingLanguage)
         : fullText;
-
 
       return {
         response: finalResponse,
@@ -374,15 +424,20 @@ class LLMService {
           processingTime: Date.now() - startTime,
           requestId: this.requestCount,
           usedFallback: false,
-          streamed: true
-        }
+          streamed: true,
+        },
       };
     } catch (error) {
       return this.processTextWithSkill(text, activeSkill, sessionMemory, programmingLanguage);
     }
   }
 
-  async processTranscriptionWithIntelligentResponse(text, activeSkill, sessionMemory = [], programmingLanguage = null) {
+  async processTranscriptionWithIntelligentResponse(
+    text,
+    activeSkill,
+    sessionMemory = [],
+    programmingLanguage = null,
+  ) {
     if (!this.isInitialized) {
       throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
@@ -391,8 +446,12 @@ class LLMService {
     this.requestCount++;
 
     try {
-
-      const geminiRequest = this.buildIntelligentTranscriptionRequest(text, activeSkill, sessionMemory, programmingLanguage);
+      const geminiRequest = this.buildIntelligentTranscriptionRequest(
+        text,
+        activeSkill,
+        sessionMemory,
+        programmingLanguage,
+      );
 
       const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
       let response;
@@ -403,7 +462,9 @@ class LLMService {
           response = await this.executeRequest(geminiRequest);
         }
       } catch (error) {
-        const secondaryFn = preferAlternative ? this.executeRequest.bind(this) : this.executeAlternativeRequest.bind(this);
+        const secondaryFn = preferAlternative
+          ? this.executeRequest.bind(this)
+          : this.executeAlternativeRequest.bind(this);
         try {
           response = await secondaryFn(geminiRequest);
         } catch (secondaryError) {
@@ -416,7 +477,6 @@ class LLMService {
         ? this.enforceProgrammingLanguage(response, programmingLanguage)
         : response;
 
-
       return {
         response: finalResponse,
         metadata: {
@@ -425,8 +485,8 @@ class LLMService {
           processingTime: Date.now() - startTime,
           requestId: this.requestCount,
           usedFallback: false,
-          isTranscriptionResponse: true
-        }
+          isTranscriptionResponse: true,
+        },
       };
     } catch (error) {
       this.errorCount++;
@@ -447,18 +507,18 @@ class LLMService {
     try {
       if (!text || !programmingLanguage) return text;
       const languageMeta = getProgrammingLanguageMeta(programmingLanguage);
-      const fenceTag = languageMeta.fenceTag || 'text';
+      const fenceTag = languageMeta.fenceTag || "text";
 
       // Replace all triple-backtick fences' language token with the selected tag
       const replacedBackticks = text.replace(/```([^\n]*)\n/g, (match, info) => {
-        const current = (info || '').trim();
+        const current = (info || "").trim();
         // If already the desired fenceTag as the first token, keep as is
         if (current.split(/\s+/)[0].toLowerCase() === fenceTag) return match;
-        return '```' + fenceTag + '\n';
+        return "```" + fenceTag + "\n";
       });
 
       // Optionally normalize tildes fences to backticks with correct tag
-      return replacedBackticks.replace(/~~~([^\n]*)\n/g, () => '```' + fenceTag + '\n');
+      return replacedBackticks.replace(/~~~([^\n]*)\n/g, () => "```" + fenceTag + "\n");
     } catch (error) {
       return text;
     }
@@ -467,10 +527,16 @@ class LLMService {
   buildGeminiRequest(text, activeSkill, sessionMemory, programmingLanguage) {
     // Check if we have the new conversation history format
 
-    if (sessionManager && typeof sessionManager.getConversationHistory === 'function') {
+    if (sessionManager && typeof sessionManager.getConversationHistory === "function") {
       const conversationHistory = sessionManager.getConversationHistory(15);
       const skillContext = sessionManager.getSkillContext(activeSkill, programmingLanguage);
-      return this.buildGeminiRequestWithHistory(text, activeSkill, conversationHistory, skillContext, programmingLanguage);
+      return this.buildGeminiRequestWithHistory(
+        text,
+        activeSkill,
+        conversationHistory,
+        skillContext,
+        programmingLanguage,
+      );
     }
 
     // Fallback to old method for compatibility - now with programming language support
@@ -478,11 +544,11 @@ class LLMService {
       activeSkill,
       text,
       sessionMemory,
-      programmingLanguage
+      programmingLanguage,
     );
 
     const request = {
-      contents: []
+      contents: [],
     };
 
     this.applyGenerationDefaults(request);
@@ -490,22 +556,27 @@ class LLMService {
     // Use the skill prompt that already has programming language injected
     if (requestComponents.shouldUseModelMemory && requestComponents.skillPrompt) {
       (request as any).systemInstruction = {
-        parts: [{ text: requestComponents.skillPrompt }]
+        parts: [{ text: requestComponents.skillPrompt }],
       };
-
     }
 
     request.contents.push({
-      role: 'user',
-      parts: [{ text: this.formatUserMessage(text, activeSkill) }]
+      role: "user",
+      parts: [{ text: this.formatUserMessage(text, activeSkill) }],
     });
 
     return request;
   }
 
-  buildGeminiRequestWithHistory(text, activeSkill, conversationHistory, skillContext, _programmingLanguage) {
+  buildGeminiRequestWithHistory(
+    text,
+    activeSkill,
+    conversationHistory,
+    skillContext,
+    _programmingLanguage,
+  ) {
     const request = {
-      contents: []
+      contents: [],
     };
 
     this.applyGenerationDefaults(request);
@@ -513,24 +584,25 @@ class LLMService {
     // Use the skill prompt from context (which may already include programming language)
     if (skillContext.skillPrompt) {
       request.systemInstruction = {
-        parts: [{ text: skillContext.skillPrompt }]
+        parts: [{ text: skillContext.skillPrompt }],
       };
-
     }
 
     // Add conversation history (excluding system messages) with validation
     const conversationContents = conversationHistory
-      .filter(event => {
-        return event.role !== 'system' &&
+      .filter((event) => {
+        return (
+          event.role !== "system" &&
           event.content &&
-          typeof event.content === 'string' &&
-          event.content.trim().length > 0;
+          typeof event.content === "string" &&
+          event.content.trim().length > 0
+        );
       })
-      .map(event => {
+      .map((event) => {
         const content = event.content.trim();
         return {
-          role: event.role === 'model' ? 'model' : 'user',
-          parts: [{ text: content }]
+          role: event.role === "model" ? "model" : "user",
+          parts: [{ text: content }],
         };
       });
 
@@ -540,123 +612,144 @@ class LLMService {
     // Format and validate the current user input
     const formattedMessage = this.formatUserMessage(text, activeSkill);
     if (!formattedMessage || formattedMessage.trim().length === 0) {
-      throw new Error('Failed to format user message or message is empty');
+      throw new Error("Failed to format user message or message is empty");
     }
 
     // Add the current user input
     request.contents.push({
-      role: 'user',
-      parts: [{ text: formattedMessage }]
+      role: "user",
+      parts: [{ text: formattedMessage }],
     });
-
 
     return request;
   }
 
   buildIntelligentTranscriptionRequest(text, activeSkill, sessionMemory, programmingLanguage) {
     // Validate input text first
-    const cleanText = text && typeof text === 'string' ? text.trim() : '';
+    const cleanText = text && typeof text === "string" ? text.trim() : "";
     if (!cleanText) {
-      throw new Error('Empty or invalid transcription text provided to buildIntelligentTranscriptionRequest');
+      throw new Error(
+        "Empty or invalid transcription text provided to buildIntelligentTranscriptionRequest",
+      );
     }
 
     // Check if we have the new conversation history format
 
-    if (sessionManager && typeof sessionManager.getConversationHistory === 'function') {
+    if (sessionManager && typeof sessionManager.getConversationHistory === "function") {
       const conversationHistory = sessionManager.getConversationHistory(10);
       const skillContext = sessionManager.getSkillContext(activeSkill, programmingLanguage);
-      return this.buildIntelligentTranscriptionRequestWithHistory(cleanText, activeSkill, conversationHistory, skillContext, programmingLanguage);
+      return this.buildIntelligentTranscriptionRequestWithHistory(
+        cleanText,
+        activeSkill,
+        conversationHistory,
+        skillContext,
+        programmingLanguage,
+      );
     }
 
     // Fallback to basic intelligent request
     const request = {
-      contents: []
+      contents: [],
     };
 
     this.applyGenerationDefaults(request);
 
     // Add intelligent filtering system instruction
-    const intelligentPrompt = this.getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage);
+    const intelligentPrompt = this.getIntelligentTranscriptionPrompt(
+      activeSkill,
+      programmingLanguage,
+    );
     if (!intelligentPrompt) {
-      throw new Error('Failed to generate intelligent transcription prompt');
+      throw new Error("Failed to generate intelligent transcription prompt");
     }
 
     request.systemInstruction = {
-      parts: [{ text: intelligentPrompt }]
+      parts: [{ text: intelligentPrompt }],
     };
 
     request.contents.push({
-      role: 'user',
-      parts: [{ text: cleanText }]
+      role: "user",
+      parts: [{ text: cleanText }],
     });
-
 
     return request;
   }
 
-  buildIntelligentTranscriptionRequestWithHistory(text, activeSkill, conversationHistory, skillContext, programmingLanguage) {
+  buildIntelligentTranscriptionRequestWithHistory(
+    text,
+    activeSkill,
+    conversationHistory,
+    skillContext,
+    programmingLanguage,
+  ) {
     const request = {
-      contents: []
+      contents: [],
     };
 
     this.applyGenerationDefaults(request);
 
     // For chat/transcription messages, DO NOT include the full skill prompt; use only the intelligent filter prompt
-    const intelligentPrompt = this.getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage);
+    const intelligentPrompt = this.getIntelligentTranscriptionPrompt(
+      activeSkill,
+      programmingLanguage,
+    );
     request.systemInstruction = { parts: [{ text: intelligentPrompt }] };
 
     // Add recent conversation history (excluding system messages) with validation
     const conversationContents = conversationHistory
-      .filter(event => {
+      .filter((event) => {
         // Filter out system messages and ensure content exists and is valid
-        return event.role !== 'system' &&
+        return (
+          event.role !== "system" &&
           event.content &&
-          typeof event.content === 'string' &&
-          event.content.trim().length > 0;
+          typeof event.content === "string" &&
+          event.content.trim().length > 0
+        );
       })
       .slice(-8) // Keep last 8 exchanges for context
-      .map(event => {
+      .map((event) => {
         const content = event.content.trim();
         if (!content) {
           return null;
         }
         return {
-          role: event.role === 'model' ? 'model' : 'user',
-          parts: [{ text: content }]
+          role: event.role === "model" ? "model" : "user",
+          parts: [{ text: content }],
         };
       })
-      .filter(content => content !== null); // Remove any null entries
+      .filter((content) => content !== null); // Remove any null entries
 
     // Add the conversation history
     request.contents.push(...conversationContents);
 
     // Validate and add the current transcription
-    const cleanText = text && typeof text === 'string' ? text.trim() : '';
+    const cleanText = text && typeof text === "string" ? text.trim() : "";
     if (!cleanText) {
-      throw new Error('Empty or invalid transcription text provided');
+      throw new Error("Empty or invalid transcription text provided");
     }
 
     request.contents.push({
-      role: 'user',
-      parts: [{ text: cleanText }]
+      role: "user",
+      parts: [{ text: cleanText }],
     });
 
     // Ensure we have at least one content item
     if (request.contents.length === 0) {
-      throw new Error('No valid content to send to Gemini API');
+      throw new Error("No valid content to send to Gemini API");
     }
-
 
     return request;
   }
 
   getIntelligentTranscriptionPrompt(activeSkill: string, programmingLanguage: string | null) {
-    const isCapture = activeSkill === 'capture';
+    const isCapture = activeSkill === "capture";
     const builtInRule = isCapture
       ? "USE built-in functions (split, reverse, sort, map, filter)."
       : "NO built-in functions. Write with loops. For Go use []byte not []rune.";
     const langLine = programmingLanguage
-      ? "PROGRAMMING LANGUAGE: " + getProgrammingLanguageMeta(programmingLanguage).label + ". Write ALL code in this language only."
+      ? "PROGRAMMING LANGUAGE: " +
+        getProgrammingLanguageMeta(programmingLanguage).label +
+        ". Write ALL code in this language only."
       : "";
     return [
       langLine,
@@ -674,7 +767,9 @@ class LLMService {
       "- Check edge cases: empty input, single element, duplicates.",
       "- If any check fails, fix and re-validate.",
       "No preamble. Just the output.",
-    ].filter(Boolean).join(String.fromCharCode(10));
+    ]
+      .filter(Boolean)
+      .join(String.fromCharCode(10));
   }
 
   formatUserMessage(text, activeSkill) {
@@ -683,12 +778,11 @@ class LLMService {
 
   /* eslint-disable sonarjs/cognitive-complexity */
   async executeRequest(geminiRequest) {
-    const maxRetries = config.get('llm.gemini.maxRetries');
+    const maxRetries = config.get("llm.gemini.maxRetries");
     const timeout = config.get(LLM_GEMINI_TIMEOUT);
     const primaryModel = this.model;
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
-
 
     let lastError = null;
 
@@ -696,29 +790,27 @@ class LLMService {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
           const timeoutPromise = new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Request timeout')), timeout)
+            setTimeout(() => reject(new Error("Request timeout")), timeout),
           );
-
 
           const requestPromise = this.client.models.generateContent({
             model: modelName,
             contents: geminiRequest.contents,
             config: {
               ...geminiRequest.generationConfig,
-            systemInstruction: geminiRequest.systemInstruction
-            }
+              systemInstruction: geminiRequest.systemInstruction,
+            },
           });
           const result = await Promise.race([requestPromise, timeoutPromise]);
 
           if (!result) {
-            throw new Error('Empty response from Gemini API');
+            throw new Error("Empty response from Gemini API");
           }
 
           const { text, finishReason } = this.extractTextFromCandidates(result);
 
-          if (finishReason === 'MAX_TOKENS') {
+          if (finishReason === "MAX_TOKENS") {
           }
-
 
           return text;
         } catch (error) {
@@ -726,15 +818,15 @@ class LLMService {
           lastError = error;
 
           // Enhanced error logging for fetch failures
-          if (errorInfo.type === 'NETWORK_ERROR') {
+          if (errorInfo.type === "NETWORK_ERROR") {
           }
-
 
           // For model-unavailable / overloaded / rate-limit errors, move to
           // the next fallback model immediately instead of burning all retries.
-          const isModelUnavailable = errorInfo.type === RATE_LIMIT_ERROR ||
-            error.message.includes('503') ||
-            error.message.includes('UNAVAILABLE') ||
+          const isModelUnavailable =
+            errorInfo.type === RATE_LIMIT_ERROR ||
+            error.message.includes("503") ||
+            error.message.includes("UNAVAILABLE") ||
             error.message.includes(ERROR_HIGH_DEMAND);
 
           if (isModelUnavailable && modelName !== modelsToTry[modelsToTry.length - 1]) {
@@ -749,14 +841,15 @@ class LLMService {
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
           const delay = baseDelay * attempt + Math.random() * 1000;
 
-
           await this.delay(delay);
         }
       }
     }
 
     const finalErrorInfo = this.analyzeError(lastError);
-    const finalError = new Error(`Gemini API failed after trying ${modelsToTry.join(', ')}: ${lastError?.message}`);
+    const finalError = new Error(
+      `Gemini API failed after trying ${modelsToTry.join(", ")}: ${lastError?.message}`,
+    );
     finalError.errorAnalysis = finalErrorInfo;
     finalError.originalError = lastError;
     throw finalError;
@@ -770,7 +863,13 @@ class LLMService {
    * {response, metadata} shape. Falls back to the non-streaming path on any
    * streaming failure so reliability is never worse than before.
    */
-  async processTranscriptionWithIntelligentResponseStream(text, activeSkill, sessionMemory = [], programmingLanguage = null, onDelta = null) {
+  async processTranscriptionWithIntelligentResponseStream(
+    text,
+    activeSkill,
+    sessionMemory = [],
+    programmingLanguage = null,
+    onDelta = null,
+  ) {
     if (!this.isInitialized) {
       throw new Error(ERR_LLM_NOT_INITIALIZED);
     }
@@ -779,10 +878,15 @@ class LLMService {
     this.requestCount++;
 
     try {
-      const geminiRequest = this.buildIntelligentTranscriptionRequest(text, activeSkill, sessionMemory, programmingLanguage);
+      const geminiRequest = this.buildIntelligentTranscriptionRequest(
+        text,
+        activeSkill,
+        sessionMemory,
+        programmingLanguage,
+      );
 
       const fullText = await this.executeStreamingRequest(geminiRequest, (delta) => {
-        if (typeof onDelta === 'function' && delta) {
+        if (typeof onDelta === "function" && delta) {
           onDelta(delta);
         }
       });
@@ -790,7 +894,6 @@ class LLMService {
       const finalResponse = programmingLanguage
         ? this.enforceProgrammingLanguage(fullText, programmingLanguage)
         : fullText;
-
 
       return {
         response: finalResponse,
@@ -801,13 +904,18 @@ class LLMService {
           requestId: this.requestCount,
           usedFallback: false,
           streamed: true,
-          isTranscriptionResponse: true
-        }
+          isTranscriptionResponse: true,
+        },
       };
     } catch (error) {
       // Non-streaming path returns the same shape; the caller renders it as a
       // single final response.
-      return this.processTranscriptionWithIntelligentResponse(text, activeSkill, sessionMemory, programmingLanguage);
+      return this.processTranscriptionWithIntelligentResponse(
+        text,
+        activeSkill,
+        sessionMemory,
+        programmingLanguage,
+      );
     }
   }
 
@@ -815,18 +923,23 @@ class LLMService {
   _extractChunkText(chunk) {
     try {
       const t = chunk && chunk.text;
-      if (typeof t === 'string') {
+      if (typeof t === "string") {
         return t;
       }
     } catch (error) {
       // `.text` getter can throw on non-text parts; fall through to manual read.
     }
     try {
-      const parts = (chunk && chunk.candidates && chunk.candidates[0] &&
-        chunk.candidates[0].content && chunk.candidates[0].content.parts) || [];
-      return parts.map((p) => (p && typeof p.text === 'string' ? p.text : '')).join('');
+      const parts =
+        (chunk &&
+          chunk.candidates &&
+          chunk.candidates[0] &&
+          chunk.candidates[0].content &&
+          chunk.candidates[0].content.parts) ||
+        [];
+      return parts.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("");
     } catch (error) {
-      return '';
+      return "";
     }
   }
 
@@ -837,7 +950,7 @@ class LLMService {
    */
   /* eslint-disable sonarjs/cognitive-complexity */
   async executeStreamingRequest(geminiRequest, onDelta) {
-    const maxRetries = config.get('llm.gemini.maxRetries');
+    const maxRetries = config.get("llm.gemini.maxRetries");
     let apiKey = config.getApiKeyForRequest("GEMINI");
     const primaryModel = this.model;
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
@@ -848,22 +961,26 @@ class LLMService {
     for (const modelName of modelsToTry) {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          const fullText = await this._streamRequestForModel(geminiRequest, modelName, apiKey, onDelta);
+          const fullText = await this._streamRequestForModel(
+            geminiRequest,
+            modelName,
+            apiKey,
+            onDelta,
+          );
 
           if (!fullText) {
-            throw new Error('Empty streamed response from Gemini API');
+            throw new Error("Empty streamed response from Gemini API");
           }
-
 
           return fullText;
         } catch (error) {
           const errorInfo = this.analyzeError(error);
           lastError = error;
 
-
-          const isModelUnavailable = errorInfo.type === RATE_LIMIT_ERROR ||
-            error.message.includes('503') ||
-            error.message.includes('UNAVAILABLE') ||
+          const isModelUnavailable =
+            errorInfo.type === RATE_LIMIT_ERROR ||
+            error.message.includes("503") ||
+            error.message.includes("UNAVAILABLE") ||
             error.message.includes(ERROR_HIGH_DEMAND);
 
           if (isModelUnavailable && modelName !== modelsToTry.at(-1)) {
@@ -885,7 +1002,7 @@ class LLMService {
       }
     }
 
-    throw lastError || new Error('Gemini streaming request failed');
+    throw lastError || new Error("Gemini streaming request failed");
   }
   /* eslint-enable sonarjs/cognitive-complexity */
 
@@ -896,41 +1013,43 @@ class LLMService {
     const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
 
     const options = {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-        'Content-Length': Buffer.byteLength(postData),
-        'User-Agent': this.getUserAgent()
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+        "Content-Length": Buffer.byteLength(postData),
+        "User-Agent": this.getUserAgent(),
       },
       timeout,
-      agent
+      agent,
     };
 
     return new Promise((resolve, reject) => {
       const req = https.request(url, options, (res) => {
         if (res.statusCode !== 200) {
-          let errBody = '';
-          res.on('data', (c) => { errBody += c; });
-          res.on('end', () => reject(new Error(`HTTP ${res.statusCode}: ${errBody}`)));
+          let errBody = "";
+          res.on("data", (c) => {
+            errBody += c;
+          });
+          res.on("end", () => reject(new Error(`HTTP ${res.statusCode}: ${errBody}`)));
           return;
         }
 
-        let fullText = '';
-        let buffer = '';
+        let fullText = "";
+        let buffer = "";
 
-        res.setEncoding('utf8');
-        res.on('data', (chunk) => {
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
           buffer += chunk;
           let idx;
-          while ((idx = buffer.indexOf('\n')) !== -1) {
+          while ((idx = buffer.indexOf("\n")) !== -1) {
             const line = buffer.slice(0, idx).trim();
             buffer = buffer.slice(idx + 1);
-            if (!line.startsWith('data:')) {
+            if (!line.startsWith("data:")) {
               continue;
             }
             const payload = line.slice(5).trim();
-            if (!payload || payload === '[DONE]') {
+            if (!payload || payload === "[DONE]") {
               continue;
             }
             try {
@@ -938,7 +1057,7 @@ class LLMService {
               const piece = this._extractChunkText(json);
               if (piece) {
                 fullText += piece;
-                if (typeof onDelta === 'function') {
+                if (typeof onDelta === "function") {
                   onDelta(piece);
                 }
               }
@@ -949,14 +1068,14 @@ class LLMService {
           }
         });
 
-        res.on('end', () => resolve(fullText.trim()));
-        res.on('error', (error) => reject(new Error(`Streaming response error: ${error.message}`)));
+        res.on("end", () => resolve(fullText.trim()));
+        res.on("error", (error) => reject(new Error(`Streaming response error: ${error.message}`)));
       });
 
-      req.on('error', (error) => reject(new Error(`Streaming request failed: ${error.message}`)));
-      req.on('timeout', () => {
+      req.on("error", (error) => reject(new Error(`Streaming request failed: ${error.message}`)));
+      req.on("timeout", () => {
         req.destroy();
-        reject(new Error('Streaming request timeout'));
+        reject(new Error("Streaming request timeout"));
       });
 
       req.write(postData);
@@ -968,9 +1087,9 @@ class LLMService {
     // Quick connectivity check
     try {
       await this.testNetworkConnection({
-        host: 'generativelanguage.googleapis.com',
+        host: "generativelanguage.googleapis.com",
         port: 443,
-        name: 'Gemini API Endpoint'
+        name: "Gemini API Endpoint",
       });
     } catch (error) {
       // Don't throw here - let the actual API call fail with more detail
@@ -980,12 +1099,12 @@ class LLMService {
   getUserAgent() {
     try {
       // Try to get user agent from Electron if available
-      if (typeof navigator !== 'undefined' && navigator.userAgent) {
+      if (typeof navigator !== "undefined" && navigator.userAgent) {
         return navigator.userAgent;
       }
       return `Node.js/${process.version} (${process.platform}; ${process.arch})`;
     } catch {
-      return 'Unknown';
+      return "Unknown";
     }
   }
 
@@ -993,73 +1112,79 @@ class LLMService {
     const errorMessage = error.message.toLowerCase();
 
     // Network connectivity errors
-    if (errorMessage.includes('fetch failed') ||
-      errorMessage.includes('network error') ||
-      errorMessage.includes('enotfound') ||
-      errorMessage.includes('econnrefused') ||
-      errorMessage.includes('timeout')) {
+    if (
+      errorMessage.includes("fetch failed") ||
+      errorMessage.includes("network error") ||
+      errorMessage.includes("enotfound") ||
+      errorMessage.includes("econnrefused") ||
+      errorMessage.includes("timeout")
+    ) {
       return {
-        type: 'NETWORK_ERROR',
+        type: "NETWORK_ERROR",
         isNetworkError: true,
-        suggestedAction: 'Check internet connection and firewall settings'
+        suggestedAction: "Check internet connection and firewall settings",
       };
     }
 
     // API key errors
-    if (errorMessage.includes('unauthorized') ||
-      errorMessage.includes('invalid api key') ||
-      errorMessage.includes('forbidden')) {
+    if (
+      errorMessage.includes("unauthorized") ||
+      errorMessage.includes("invalid api key") ||
+      errorMessage.includes("forbidden")
+    ) {
       return {
-        type: 'AUTH_ERROR',
+        type: "AUTH_ERROR",
         isNetworkError: false,
-        suggestedAction: 'Verify Gemini API key configuration'
+        suggestedAction: "Verify Gemini API key configuration",
       };
     }
 
     // Rate limiting
-    if (errorMessage.includes('quota') ||
-      errorMessage.includes('rate limit') ||
-      errorMessage.includes('too many requests')) {
+    if (
+      errorMessage.includes("quota") ||
+      errorMessage.includes("rate limit") ||
+      errorMessage.includes("too many requests")
+    ) {
       return {
-        type: 'RATE_LIMIT_ERROR',
+        type: "RATE_LIMIT_ERROR",
         isNetworkError: false,
-        suggestedAction: 'Wait before retrying or check API quota'
+        suggestedAction: "Wait before retrying or check API quota",
       };
     }
 
     // Timeout errors
-    if (errorMessage.includes('request timeout') || errorMessage.includes('etimedout')) {
+    if (errorMessage.includes("request timeout") || errorMessage.includes("etimedout")) {
       return {
-        type: 'TIMEOUT_ERROR',
+        type: "TIMEOUT_ERROR",
         isNetworkError: true,
-        suggestedAction: 'Check network latency or increase timeout'
+        suggestedAction: "Check network latency or increase timeout",
       };
     }
 
     return {
-      type: 'UNKNOWN_ERROR',
+      type: "UNKNOWN_ERROR",
       isNetworkError: false,
-      suggestedAction: 'Check logs for more details'
+      suggestedAction: "Check logs for more details",
     };
   }
 
   async checkNetworkConnectivity() {
     const connectivityTests = [
-      { host: 'google.com', port: 443, name: 'Google (HTTPS)' },
-      { host: 'generativelanguage.googleapis.com', port: 443, name: 'Gemini API Endpoint' }
+      { host: "google.com", port: 443, name: "Google (HTTPS)" },
+      { host: "generativelanguage.googleapis.com", port: 443, name: "Gemini API Endpoint" },
     ];
 
     const results = await Promise.allSettled(
-      connectivityTests.map(test => this.testNetworkConnection(test))
+      connectivityTests.map((test) => this.testNetworkConnection(test)),
     );
 
     return {
       timestamp: new Date().toISOString(),
       tests: results.map((result, index) => ({
         ...connectivityTests[index],
-        success: result.status === 'fulfilled' && result.value,
-        error: result.status === 'rejected' ? result.reason.message : null
-      }))
+        success: result.status === "fulfilled" && result.value,
+        error: result.status === "rejected" ? result.reason.message : null,
+      })),
     };
   }
 
@@ -1072,13 +1197,13 @@ class LLMService {
         reject(new Error(`Connection timeout to ${host}:${port}`));
       }, 5000);
 
-      socket.on('connect', () => {
+      socket.on("connect", () => {
         clearTimeout(timeout);
         socket.destroy();
         resolve(true);
       });
 
-      socket.on('error', (error) => {
+      socket.on("error", (error) => {
         clearTimeout(timeout);
         reject(new Error(`Connection failed to ${host}:${port}: ${error.message}`));
       });
@@ -1088,12 +1213,11 @@ class LLMService {
   }
 
   generateFallbackResponse(text, activeSkill) {
-
     const fallbackResponses = {
-      'dsa': `${API_RATE_LIMITED_MSG} or use Ctrl+Shift+S.`,
-      'system-design': API_RATE_LIMITED_MSG,
-      'programming': API_RATE_LIMITED_MSG,
-      'default': API_RATE_LIMITED_MSG
+      dsa: `${API_RATE_LIMITED_MSG} or use Ctrl+Shift+S.`,
+      "system-design": API_RATE_LIMITED_MSG,
+      programming: API_RATE_LIMITED_MSG,
+      default: API_RATE_LIMITED_MSG,
     };
 
     const response = fallbackResponses[activeSkill] || fallbackResponses.default;
@@ -1104,33 +1228,67 @@ class LLMService {
         skill: activeSkill,
         processingTime: 0,
         requestId: this.requestCount,
-        usedFallback: true
-      }
+        usedFallback: true,
+      },
     };
   }
 
   generateIntelligentFallbackResponse(text, activeSkill) {
-
     // Simple heuristic to determine if message seems skill-related
     const skillKeywords = {
-      'dsa': ['algorithm', 'data structure', 'array', 'tree', 'graph', 'sort', 'search', 'complexity', 'big o'],
-      'programming': ['code', 'function', 'variable', 'class', 'method', 'bug', 'debug', 'syntax'],
-      'system-design': ['scalability', 'database', 'architecture', 'microservice', 'load balancer', 'cache'],
-      'behavioral': ['interview', 'experience', 'situation', 'leadership', 'conflict', 'team'],
-      'sales': ['customer', 'deal', 'negotiation', 'price', 'revenue', 'prospect'],
-      'presentation': ['slide', 'audience', 'public speaking', 'presentation', 'nervous'],
-      'data-science': ['data', 'model', 'machine learning', 'statistics', 'analytics', 'python', 'pandas'],
-      'devops': ['deployment', 'ci/cd', 'docker', 'kubernetes', 'infrastructure', 'monitoring'],
-      'negotiation': ['negotiate', 'compromise', 'agreement', 'terms', 'conflict resolution']
+      dsa: [
+        "algorithm",
+        "data structure",
+        "array",
+        "tree",
+        "graph",
+        "sort",
+        "search",
+        "complexity",
+        "big o",
+      ],
+      programming: ["code", "function", "variable", "class", "method", "bug", "debug", "syntax"],
+      "system-design": [
+        "scalability",
+        "database",
+        "architecture",
+        "microservice",
+        "load balancer",
+        "cache",
+      ],
+      behavioral: ["interview", "experience", "situation", "leadership", "conflict", "team"],
+      sales: ["customer", "deal", "negotiation", "price", "revenue", "prospect"],
+      presentation: ["slide", "audience", "public speaking", "presentation", "nervous"],
+      "data-science": [
+        "data",
+        "model",
+        "machine learning",
+        "statistics",
+        "analytics",
+        "python",
+        "pandas",
+      ],
+      devops: ["deployment", "ci/cd", "docker", "kubernetes", "infrastructure", "monitoring"],
+      negotiation: ["negotiate", "compromise", "agreement", "terms", "conflict resolution"],
     };
 
     const textLower = text.toLowerCase();
     const relevantKeywords = skillKeywords[activeSkill] || [];
-    const hasRelevantKeywords = relevantKeywords.some(keyword => textLower.includes(keyword));
+    const hasRelevantKeywords = relevantKeywords.some((keyword) => textLower.includes(keyword));
 
     // Check for question indicators
-    const questionIndicators = ['how', 'what', 'why', 'when', 'where', 'can you', 'could you', 'should i', '?'];
-    const seemsLikeQuestion = questionIndicators.some(indicator => textLower.includes(indicator));
+    const questionIndicators = [
+      "how",
+      "what",
+      "why",
+      "when",
+      "where",
+      "can you",
+      "could you",
+      "should i",
+      "?",
+    ];
+    const seemsLikeQuestion = questionIndicators.some((indicator) => textLower.includes(indicator));
 
     let response;
     if (hasRelevantKeywords || seemsLikeQuestion) {
@@ -1146,20 +1304,20 @@ class LLMService {
         processingTime: 0,
         requestId: this.requestCount,
         usedFallback: true,
-        isTranscriptionResponse: true
-      }
+        isTranscriptionResponse: true,
+      },
     };
   }
 
   async testConnection() {
     if (!this.isInitialized) {
-      return { success: false, error: 'Service not initialized' };
+      return { success: false, error: "Service not initialized" };
     }
 
     try {
       // First check network connectivity
       const networkCheck = await this.checkNetworkConnectivity();
-      const hasNetworkIssues = networkCheck.tests.some(test => !test.success);
+      const hasNetworkIssues = networkCheck.tests.some((test) => !test.success);
 
       if (hasNetworkIssues) {
       }
@@ -1178,28 +1336,28 @@ class LLMService {
           result = await this.client.models.generateContent({
             model: modelName,
             contents: 'Test connection. Please respond with "OK".',
-            config: generationConfig
+            config: generationConfig,
           });
           usedModel = modelName;
           const latency = Date.now() - startTime;
           const { text } = this.extractTextFromCandidates(result);
-
 
           return {
             success: true,
             response: text,
             latency,
             model: usedModel,
-            networkConnectivity: networkCheck
+            networkConnectivity: networkCheck,
           };
         } catch (error) {
           lastError = error;
 
-          const isModelUnavailable = error.message.includes('503') ||
-            error.message.includes('UNAVAILABLE') ||
+          const isModelUnavailable =
+            error.message.includes("503") ||
+            error.message.includes("UNAVAILABLE") ||
             error.message.includes(ERROR_HIGH_DEMAND) ||
-            error.message.includes('quota') ||
-            error.message.includes('rate limit');
+            error.message.includes("quota") ||
+            error.message.includes("rate limit");
 
           if (!isModelUnavailable && modelName === this.model) {
             // Primary model failed for a non-availability reason; don't hide it
@@ -1208,7 +1366,7 @@ class LLMService {
         }
       }
 
-      throw lastError || new Error('Connection test failed on all models');
+      throw lastError || new Error("Connection test failed on all models");
     } catch (error) {
       const errorAnalysis = this.analyzeError(error);
 
@@ -1220,9 +1378,9 @@ class LLMService {
       return {
         success: false,
         error: friendlyError,
-        errorType: errorAnalysis?.type || 'UNKNOWN',
+        errorType: errorAnalysis?.type || "UNKNOWN",
         errorAnalysis,
-        networkConnectivity: await this.checkNetworkConnectivity().catch((_error) => null)
+        networkConnectivity: await this.checkNetworkConnectivity().catch((_error) => null),
       };
     }
   }
@@ -1232,35 +1390,42 @@ class LLMService {
    */
   _friendlyTestError(error, analysis) {
     const type = analysis?.type;
-    const raw = (error?.message || '').toLowerCase();
+    const raw = (error?.message || "").toLowerCase();
 
-    if (type === 'NETWORK_ERROR' || raw.includes('fetch failed') || raw.includes('enotfound')) {
-      return 'Cannot reach Google servers. Check your internet connection, firewall, or VPN settings.';
+    if (type === "NETWORK_ERROR" || raw.includes("fetch failed") || raw.includes("enotfound")) {
+      return "Cannot reach Google servers. Check your internet connection, firewall, or VPN settings.";
     }
-    if (type === 'AUTH_ERROR' || raw.includes('api key') || raw.includes('401') || raw.includes('403')) {
-      return 'Invalid API key or insufficient permissions. Double-check the key at aistudio.google.com/apikey.';
+    if (
+      type === "AUTH_ERROR" ||
+      raw.includes("api key") ||
+      raw.includes("401") ||
+      raw.includes("403")
+    ) {
+      return "Invalid API key or insufficient permissions. Double-check the key at aistudio.google.com/apikey.";
     }
-    if (type === RATE_LIMIT_ERROR || raw.includes('429') || raw.includes('quota')) {
-      return 'Rate limit or quota exceeded. Wait a moment or check your Google Cloud billing.';
+    if (type === RATE_LIMIT_ERROR || raw.includes("429") || raw.includes("quota")) {
+      return "Rate limit or quota exceeded. Wait a moment or check your Google Cloud billing.";
     }
-    if (type === 'TIMEOUT_ERROR') {
-      return 'Request timed out. The Google API may be slow or unreachable right now.';
+    if (type === "TIMEOUT_ERROR") {
+      return "Request timed out. The Google API may be slow or unreachable right now.";
     }
-    if (type === 'MODEL_ERROR' || raw.includes('model') || raw.includes('404')) {
-      return 'The configured Gemini model is unavailable. Try a different model in Settings.';
+    if (type === "MODEL_ERROR" || raw.includes("model") || raw.includes("404")) {
+      return "The configured Gemini model is unavailable. Try a different model in Settings.";
     }
-    if (raw.includes('503') || raw.includes('unavailable') || raw.includes(ERROR_HIGH_DEMAND)) {
-      return 'Gemini is experiencing high demand. Please wait a moment and try again.';
+    if (raw.includes("503") || raw.includes("unavailable") || raw.includes(ERROR_HIGH_DEMAND)) {
+      return "Gemini is experiencing high demand. Please wait a moment and try again.";
     }
     // Fall back to a stripped-down raw message (no SDK prefix noise)
-    return (error?.message || 'Connection failed').replace(/^\[(GoogleGenerativeAI|GoogleGenAI) Error\]:\s*/i, '');
+    return (error?.message || "Connection failed").replace(
+      /^\[(GoogleGenerativeAI|GoogleGenAI) Error\]:\s*/i,
+      "",
+    );
   }
 
   updateApiKey(newApiKey) {
     process.env.GEMINI_API_KEY = newApiKey;
     this.isInitialized = false;
     this.initializeClient();
-
   }
 
   getStats() {
@@ -1268,21 +1433,23 @@ class LLMService {
       isInitialized: this.isInitialized,
       requestCount: this.requestCount,
       errorCount: this.errorCount,
-      successRate: this.requestCount > 0 ? ((this.requestCount - this.errorCount) / this.requestCount) * 100 : 0,
-      config: config.get('llm.gemini')
+      successRate:
+        this.requestCount > 0
+          ? ((this.requestCount - this.errorCount) / this.requestCount) * 100
+          : 0,
+      config: config.get("llm.gemini"),
     };
   }
 
   delay(ms: number) {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   async executeAlternativeRequest(geminiRequest) {
-    const apiKey = config.getApiKey('GEMINI');
-    const primaryModel = config.get('llm.gemini.model');
+    const apiKey = config.getApiKey("GEMINI");
+    const primaryModel = config.get("llm.gemini.model");
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
-
 
     let lastError = null;
 
@@ -1292,8 +1459,9 @@ class LLMService {
       } catch (error) {
         lastError = error;
 
-        const isModelUnavailable = error.message.includes('503') ||
-          error.message.includes('UNAVAILABLE') ||
+        const isModelUnavailable =
+          error.message.includes("503") ||
+          error.message.includes("UNAVAILABLE") ||
           error.message.includes(ERROR_HIGH_DEMAND);
 
         if (!isModelUnavailable && modelName === primaryModel) {
@@ -1302,11 +1470,10 @@ class LLMService {
       }
     }
 
-    throw lastError || new Error('Alternative HTTPS request failed for all models');
+    throw lastError || new Error("Alternative HTTPS request failed for all models");
   }
 
   async _executeAlternativeRequestForModel(geminiRequest, modelName, apiKey) {
-
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
 
     const postData = JSON.stringify(geminiRequest);
@@ -1314,26 +1481,26 @@ class LLMService {
     const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
 
     const options = {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-        'Content-Length': Buffer.byteLength(postData),
-        'User-Agent': this.getUserAgent()
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+        "Content-Length": Buffer.byteLength(postData),
+        "User-Agent": this.getUserAgent(),
       },
       timeout: config.get(LLM_GEMINI_TIMEOUT),
-      agent
+      agent,
     };
 
     return new Promise((resolve, reject) => {
       const req = https.request(url, options, (res) => {
-        let data = '';
+        let data = "";
 
-        res.on('data', (chunk) => {
+        res.on("data", (chunk) => {
           data += chunk;
         });
 
-        res.on('end', () => {
+        res.on("end", () => {
           try {
             if (res.statusCode !== 200) {
               reject(new Error(`HTTP ${res.statusCode}: ${data}`));
@@ -1342,12 +1509,10 @@ class LLMService {
 
             const response = JSON.parse(data);
 
-
             const { text, finishReason } = this.extractTextFromCandidates(response);
 
-            if (finishReason === 'MAX_TOKENS') {
+            if (finishReason === "MAX_TOKENS") {
             }
-
 
             resolve(text.trim());
           } catch (parseError) {
@@ -1356,13 +1521,13 @@ class LLMService {
         });
       });
 
-      req.on('error', (error) => {
+      req.on("error", (error) => {
         reject(new Error(`Alternative request failed: ${error.message}`));
       });
 
-      req.on('timeout', () => {
+      req.on("timeout", () => {
         req.destroy();
-        reject(new Error('Alternative request timeout'));
+        reject(new Error("Alternative request timeout"));
       });
 
       req.write(postData);

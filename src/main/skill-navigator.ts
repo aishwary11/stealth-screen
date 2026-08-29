@@ -27,7 +27,7 @@ export function navigateSkill(
   direction: number,
   state: SkillState,
   sessionManager: SessionManager,
-  windowManager: WindowManager
+  windowManager: WindowManager,
 ): string | null {
   const currentIndex = AVAILABLE_SKILLS.indexOf(state.activeSkill);
   if (currentIndex === -1) return null;
@@ -55,7 +55,7 @@ export function setActiveSkill(
   skill: string,
   state: SkillState,
   sessionManager: SessionManager,
-  windowManager: WindowManager
+  windowManager: WindowManager,
 ): void {
   state.activeSkill = skill;
   sessionManager.setActiveSkill(skill);

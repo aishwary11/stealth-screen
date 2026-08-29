@@ -1,20 +1,20 @@
-import os from 'node:os';
-import path from 'node:path';
+import os from "node:os";
+import path from "node:path";
 
-const env = process.env.NODE_ENV || 'development';
-const appDataDir = path.join(os.homedir(), '.Stealth Screen');
+const env = process.env.NODE_ENV || "development";
+const appDataDir = path.join(os.homedir(), ".Stealth Screen");
 
 let config: Record<string, any>;
 
 function loadConfiguration(): void {
   config = {
     app: {
-      name: 'Stealth Screen',
-      version: '1.0.0',
-      processTitle: 'Stealth Screen',
+      name: "Stealth Screen",
+      version: "1.0.0",
+      processTitle: "Stealth Screen",
       dataDir: appDataDir,
-      isDevelopment: env === 'development',
-      isProduction: env === 'production'
+      isDevelopment: env === "development",
+      isProduction: env === "production",
     },
 
     window: {
@@ -26,20 +26,20 @@ function loadConfiguration(): void {
         nodeIntegration: false,
         contextIsolation: true,
         enableRemoteModule: false,
-        preload: path.join(__dirname, '../main/preload.js')
-      }
+        preload: path.join(__dirname, "../main/preload.js"),
+      },
     },
 
     ocr: {
-      language: 'eng',
+      language: "eng",
       tempDir: os.tmpdir(),
-      cleanupDelay: 5000
+      cleanupDelay: 5000,
     },
 
     llm: {
       gemini: {
-        model: 'gemini-3.7-flash',
-        fallbackModels: ['gemini-2.5-flash', 'gemini-3.5-flash-lite'],
+        model: "gemini-3.7-flash",
+        fallbackModels: ["gemini-2.5-flash", "gemini-3.5-flash-lite"],
         maxRetries: 1,
         timeout: 30000,
         fallbackEnabled: true,
@@ -48,22 +48,22 @@ function loadConfiguration(): void {
           temperature: 0.7,
           topK: 16,
           topP: 0.9,
-          maxOutputTokens: 2048
-        }
-      }
+          maxOutputTokens: 2048,
+        },
+      },
     },
 
     speech: {
-      provider: 'azure',
+      provider: "azure",
       azure: {
-        language: 'en-US',
+        language: "en-US",
         enableDictation: true,
         enableAudioLogging: false,
-        outputFormat: 'detailed'
+        outputFormat: "detailed",
       },
       whisper: {
-        model: 'small',
-        language: 'auto',
+        model: "small",
+        language: "auto",
         // segmentMs is the legacy fixed-window size and now acts as the
         // hard upper bound for a single utterance when VAD is enabled.
         segmentMs: 4000,
@@ -84,31 +84,31 @@ function loadConfiguration(): void {
         preRollMs: 300,
         // Absolute RMS energy floor (normalized 0..1). Energy below this is
         // always treated as silence regardless of the adaptive noise floor.
-        vadEnergyFloor: 0.008
-      }
+        vadEnergyFloor: 0.008,
+      },
     },
 
     session: {
       maxMemorySize: 1000,
       compressionThreshold: 500,
-      clearOnRestart: false
+      clearOnRestart: false,
     },
 
     stealth: {
       hideFromDock: true,
       noAttachConsole: true,
-      disguiseProcess: true
-    }
+      disguiseProcess: true,
+    },
   };
 }
 
 export function get(keyPath: string): any {
-  return keyPath.split('.').reduce<any>((obj, key) => obj?.[key], config);
+  return keyPath.split(".").reduce<any>((obj, key) => obj?.[key], config);
 }
 export function set(keyPath: string, value: unknown): void {
-  const keys = keyPath.split('.');
+  const keys = keyPath.split(".");
   const lastKey = keys.pop() as string;
-  const target = keys.reduce<any>((obj, key) => obj[key] = obj[key] || {}, config);
+  const target = keys.reduce<any>((obj, key) => (obj[key] = obj[key] || {}), config);
   target[lastKey] = value;
 }
 
@@ -116,7 +116,12 @@ export function getApiKey(service: string): string | undefined {
   const envKey = service.toUpperCase() + "_API_KEY";
   const raw = process.env[envKey];
   if (!raw) return undefined;
-  const key = raw.split("|").map(function (k) { return k.trim(); }).find(Boolean);
+  const key = raw
+    .split("|")
+    .map(function (k) {
+      return k.trim();
+    })
+    .find(Boolean);
   return key || raw;
 }
 
@@ -126,7 +131,12 @@ export function getApiKeyForRequest(service: string): string | undefined {
   const envKey = service.toUpperCase() + "_API_KEY";
   const raw = process.env[envKey];
   if (!raw) return undefined;
-  const keys = raw.split("|").map(function (k) { return k.trim(); }).filter(Boolean);
+  const keys = raw
+    .split("|")
+    .map(function (k) {
+      return k.trim();
+    })
+    .filter(Boolean);
   if (keys.length === 0) return undefined;
   return keys[_currentKeyIndex % keys.length];
 }
@@ -135,10 +145,21 @@ export function rotateApiKey(service: string): string | undefined {
   const envKey = service.toUpperCase() + "_API_KEY";
   const raw = process.env[envKey];
   if (!raw) return undefined;
-  const keys = raw.split("|").map(function (k) { return k.trim(); }).filter(Boolean);
+  const keys = raw
+    .split("|")
+    .map(function (k) {
+      return k.trim();
+    })
+    .filter(Boolean);
   if (keys.length <= 1) return keys[0];
   _currentKeyIndex = (_currentKeyIndex + 1) % keys.length;
-  process.stderr.write("[Config] Rotated to API key #" + (_currentKeyIndex + 1) + " of " + keys.length + String.fromCodePoint(10));
+  process.stderr.write(
+    "[Config] Rotated to API key #" +
+      (_currentKeyIndex + 1) +
+      " of " +
+      keys.length +
+      String.fromCodePoint(10),
+  );
   return keys[_currentKeyIndex];
 }
 
@@ -146,7 +167,12 @@ export function getApiKeyCount(service: string): number {
   const envKey = service.toUpperCase() + "_API_KEY";
   const raw = process.env[envKey];
   if (!raw) return 0;
-  return raw.split("|").map(function (k) { return k.trim(); }).filter(Boolean).length;
+  return raw
+    .split("|")
+    .map(function (k) {
+      return k.trim();
+    })
+    .filter(Boolean).length;
 }
 
 export function isFeatureEnabled(feature: string): boolean {

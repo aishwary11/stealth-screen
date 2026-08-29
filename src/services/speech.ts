@@ -1,31 +1,41 @@
 // @ts-nocheck
 
-import * as config from '../core/config';
-const EVT_RECORDING_STOPPED = 'recording-stopped';
+import * as config from "../core/config";
+const EVT_RECORDING_STOPPED = "recording-stopped";
 // Enhanced polyfills for Azure Speech SDK in Node.js environment
 // Minimal ReadableStream stub for Node environments that lack the Web Streams
 // API (Node < 18 or Electron builds without the flag). The Blob/File shims
 // below call it only to satisfy structural type checks; real stream data is
 // never consumed in the main-process speech service.
-if (typeof ReadableStream === 'undefined') {
+if (typeof ReadableStream === "undefined") {
   global.ReadableStream = class ReadableStream {
-    constructor() { this.locked = false; }
-    cancel() { return Promise.resolve(); }
-    getReader() { return { read: () => Promise.resolve({ done: true, value: undefined }), releaseLock: () => {} }; }
+    constructor() {
+      this.locked = false;
+    }
+    cancel() {
+      return Promise.resolve();
+    }
+    getReader() {
+      return {
+        read: () => Promise.resolve({ done: true, value: undefined }),
+        releaseLock: () => {},
+      };
+    }
   };
 }
 
-if (typeof window === 'undefined') {
+if (typeof window === "undefined") {
   global.window = {
     navigator: {
-      userAgent: 'Node.js',
-      platform: 'node',
+      userAgent: "Node.js",
+      platform: "node",
       mediaDevices: {
-        getUserMedia: () => Promise.resolve({
-          getAudioTracks: () => [],
-          getTracks: () => [],
-          stop: () => {}
-        }),
+        getUserMedia: () =>
+          Promise.resolve({
+            getAudioTracks: () => [],
+            getTracks: () => [],
+            stop: () => {},
+          }),
         getSupportedConstraints: () => ({
           audio: true,
           video: false,
@@ -34,17 +44,18 @@ if (typeof window === 'undefined') {
           autoGainControl: true,
           sampleRate: true,
           sampleSize: true,
-          channelCount: true
+          channelCount: true,
         }),
-        enumerateDevices: () => Promise.resolve([
-          {
-            deviceId: 'default',
-            kind: 'audioinput',
-            label: 'Default - Microphone',
-            groupId: 'default'
-          }
-        ])
-      }
+        enumerateDevices: () =>
+          Promise.resolve([
+            {
+              deviceId: "default",
+              kind: "audioinput",
+              label: "Default - Microphone",
+              groupId: "default",
+            },
+          ]),
+      },
     },
     document: {
       createElement: (tagName) => {
@@ -65,15 +76,15 @@ if (typeof window === 'undefined') {
           removeAttribute: () => {},
           click: () => {},
           focus: () => {},
-          blur: () => {}
+          blur: () => {},
         };
 
-        if (tagName.toLowerCase() === 'audio') {
+        if (tagName.toLowerCase() === "audio") {
           Object.assign(element, {
             play: () => Promise.resolve(),
             pause: () => {},
             load: () => {},
-            canPlayType: () => 'probably',
+            canPlayType: () => "probably",
             volume: 1,
             muted: false,
             paused: true,
@@ -88,9 +99,9 @@ if (typeof window === 'undefined') {
             loop: false,
             controls: false,
             crossOrigin: null,
-            preload: 'metadata',
-            src: '',
-            currentSrc: ''
+            preload: "metadata",
+            src: "",
+            currentSrc: "",
           });
         }
 
@@ -105,25 +116,25 @@ if (typeof window === 'undefined') {
         appendChild: () => {},
         removeChild: () => {},
         insertBefore: () => {},
-        style: {}
+        style: {},
       },
       head: {
         appendChild: () => {},
         removeChild: () => {},
         insertBefore: () => {},
-        style: {}
-      }
+        style: {},
+      },
     },
     location: {
-      href: 'file:///',
-      protocol: 'file:',
-      host: '',
-      hostname: '',
-      port: '',
-      pathname: '/',
-      search: '',
-      hash: '',
-      origin: 'file://'
+      href: "file:///",
+      protocol: "file:",
+      host: "",
+      hostname: "",
+      port: "",
+      pathname: "/",
+      search: "",
+      hash: "",
+      origin: "file://",
     },
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -138,28 +149,28 @@ if (typeof window === 'undefined') {
       error: () => {},
       warn: () => {},
       info: () => {},
-      debug: () => {}
+      debug: () => {},
     },
     /* eslint-disable sonarjs/no-identical-functions */
     AudioContext: class AudioContext {
       constructor() {
         this.listener = {
           setPosition: () => {},
-          setOrientation: () => {}
+          setOrientation: () => {},
         };
         this.destination = {
           connect: () => {},
           disconnect: () => {},
           channelCount: 2,
-          channelCountMode: 'explicit',
-          channelInterpretation: 'speakers'
+          channelCountMode: "explicit",
+          channelInterpretation: "speakers",
         };
       }
       createMediaStreamSource(stream) {
         return {
           connect: () => {},
           disconnect: () => {},
-          mediaStream: stream
+          mediaStream: stream,
         };
       }
       createGain() {
@@ -170,8 +181,8 @@ if (typeof window === 'undefined') {
             value: 1,
             setValueAtTime: () => {},
             linearRampToValueAtTime: () => {},
-            exponentialRampToValueAtTime: () => {}
-          }
+            exponentialRampToValueAtTime: () => {},
+          },
         };
       }
       createScriptProcessor(bufferSize = 4096, inputChannels = 1, outputChannels = 1) {
@@ -181,7 +192,7 @@ if (typeof window === 'undefined') {
           onaudioprocess: null,
           bufferSize,
           numberOfInputs: inputChannels,
-          numberOfOutputs: outputChannels
+          numberOfOutputs: outputChannels,
         };
       }
       createAnalyser() {
@@ -196,7 +207,7 @@ if (typeof window === 'undefined') {
           getByteFrequencyData: () => {},
           getByteTimeDomainData: () => {},
           getFloatFrequencyData: () => {},
-          getFloatTimeDomainData: () => {}
+          getFloatTimeDomainData: () => {},
         };
       }
       decodeAudioData() {
@@ -205,45 +216,45 @@ if (typeof window === 'undefined') {
           sampleRate: 44100,
           numberOfChannels: 1,
           duration: 1,
-          getChannelData: () => new Float32Array(44100)
+          getChannelData: () => new Float32Array(44100),
         });
       }
       suspend() {
-        this.state = 'suspended';
+        this.state = "suspended";
         return Promise.resolve();
       }
       resume() {
-        this.state = 'running';
+        this.state = "running";
         return Promise.resolve();
       }
       close() {
-        this.state = 'closed';
+        this.state = "closed";
         return Promise.resolve();
       }
-    
-      state = 'running';
+
+      state = "running";
       sampleRate = 16000;
       currentTime = 0;
-},
+    },
     webkitAudioContext: class webkitAudioContext {
       constructor() {
         this.listener = {
           setPosition: () => {},
-          setOrientation: () => {}
+          setOrientation: () => {},
         };
         this.destination = {
           connect: () => {},
           disconnect: () => {},
           channelCount: 2,
-          channelCountMode: 'explicit',
-          channelInterpretation: 'speakers'
+          channelCountMode: "explicit",
+          channelInterpretation: "speakers",
         };
       }
       createMediaStreamSource(stream) {
         return {
           connect: () => {},
           disconnect: () => {},
-          mediaStream: stream
+          mediaStream: stream,
         };
       }
       createGain() {
@@ -254,8 +265,8 @@ if (typeof window === 'undefined') {
             value: 1,
             setValueAtTime: () => {},
             linearRampToValueAtTime: () => {},
-            exponentialRampToValueAtTime: () => {}
-          }
+            exponentialRampToValueAtTime: () => {},
+          },
         };
       }
       createScriptProcessor(bufferSize = 4096, inputChannels = 1, outputChannels = 1) {
@@ -265,7 +276,7 @@ if (typeof window === 'undefined') {
           onaudioprocess: null,
           bufferSize,
           numberOfInputs: inputChannels,
-          numberOfOutputs: outputChannels
+          numberOfOutputs: outputChannels,
         };
       }
       createAnalyser() {
@@ -280,7 +291,7 @@ if (typeof window === 'undefined') {
           getByteFrequencyData: () => {},
           getByteTimeDomainData: () => {},
           getFloatFrequencyData: () => {},
-          getFloatTimeDomainData: () => {}
+          getFloatTimeDomainData: () => {},
         };
       }
       decodeAudioData() {
@@ -289,38 +300,38 @@ if (typeof window === 'undefined') {
           sampleRate: 44100,
           numberOfChannels: 1,
           duration: 1,
-          getChannelData: () => new Float32Array(44100)
+          getChannelData: () => new Float32Array(44100),
         });
       }
       suspend() {
-        this.state = 'suspended';
+        this.state = "suspended";
         return Promise.resolve();
       }
       resume() {
-        this.state = 'running';
+        this.state = "running";
         return Promise.resolve();
       }
       close() {
-        this.state = 'closed';
+        this.state = "closed";
         return Promise.resolve();
       }
-    
-      state = 'running';
+
+      state = "running";
       sampleRate = 16000;
       currentTime = 0;
-},
+    },
     /* eslint-enable sonarjs/no-identical-functions */
     URL: class URL {
       constructor(url) {
         this.href = url;
-        this.protocol = 'https:';
-        this.host = 'localhost';
-        this.hostname = 'localhost';
-        this.port = '';
-        this.pathname = '/';
-        this.search = '';
-        this.hash = '';
-        this.origin = 'https://localhost';
+        this.protocol = "https:";
+        this.host = "localhost";
+        this.hostname = "localhost";
+        this.port = "";
+        this.pathname = "/";
+        this.search = "";
+        this.hash = "";
+        this.origin = "https://localhost";
       }
       toString() {
         return this.href;
@@ -329,7 +340,7 @@ if (typeof window === 'undefined') {
     Blob: class Blob {
       constructor(parts = [], options = {}) {
         this.size = 0;
-        this.type = options.type || '';
+        this.type = options.type || "";
         this.parts = parts;
       }
       slice() {
@@ -339,7 +350,7 @@ if (typeof window === 'undefined') {
         return new ReadableStream();
       }
       text() {
-        return Promise.resolve('');
+        return Promise.resolve("");
       }
       arrayBuffer() {
         return Promise.resolve(new ArrayBuffer(0));
@@ -349,7 +360,7 @@ if (typeof window === 'undefined') {
       constructor(parts, name, options = {}) {
         this.name = name;
         this.size = 0;
-        this.type = options.type || '';
+        this.type = options.type || "";
         this.lastModified = Date.now();
         this.parts = parts;
       }
@@ -360,20 +371,36 @@ if (typeof window === 'undefined') {
         return new ReadableStream();
       }
       text() {
-        return Promise.resolve('');
+        return Promise.resolve("");
       }
       arrayBuffer() {
         return Promise.resolve(new ArrayBuffer(0));
       }
-    }
+    },
   };
   global.document = global.window.document;
-  try { global.navigator = global.window.navigator; } catch { /* navigator is getter-only in modern Electron */ }
+  try {
+    global.navigator = global.window.navigator;
+  } catch {
+    /* navigator is getter-only in modern Electron */
+  }
   global.AudioContext = global.window.AudioContext;
   global.webkitAudioContext = global.window.webkitAudioContext;
-  try { global.URL = global.window.URL; } catch { /* URL may be getter-only */ }
-  try { global.Blob = global.window.Blob; } catch { /* Blob may be getter-only */ }
-  try { global.File = global.window.File; } catch { /* File may be getter-only */ }
+  try {
+    global.URL = global.window.URL;
+  } catch {
+    /* URL may be getter-only */
+  }
+  try {
+    global.Blob = global.window.Blob;
+  } catch {
+    /* Blob may be getter-only */
+  }
+  try {
+    global.File = global.window.File;
+  } catch {
+    /* File may be getter-only */
+  }
 
   if (!global.performance) {
     global.performance = {
@@ -383,7 +410,7 @@ if (typeof window === 'undefined') {
       clearMarks: () => {},
       clearMeasures: () => {},
       getEntriesByName: () => [],
-      getEntriesByType: () => []
+      getEntriesByType: () => [],
     };
   }
 
@@ -394,36 +421,40 @@ if (typeof window === 'undefined') {
           arr[i] = Math.floor(Math.random() * 256);
         }
         return arr;
-      }
+      },
     };
   }
 }
 
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
-import { EventEmitter } from 'node:events';
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { EventEmitter } from "node:events";
 
-import WhisperWorkerService from './whisper-worker';
+import WhisperWorkerService from "./whisper-worker";
 
 // ---------------------------------------------------------------------------
 // Module-level constants (eliminates sonarjs/no-duplicate-string)
 // ---------------------------------------------------------------------------
-const MSG_RECORDING_STOPPED = 'Recording stopped';
-const MSG_NOT_INITIALIZED    = 'Speech service not initialized';
-const PROVIDER_WHISPER       = 'whisper';
-const PROVIDER_AZURE         = 'azure';
+const MSG_RECORDING_STOPPED = "Recording stopped";
+const MSG_NOT_INITIALIZED = "Speech service not initialized";
+const PROVIDER_WHISPER = "whisper";
+const PROVIDER_AZURE = "azure";
 
 let sdk = null;
 try {
-  sdk = require('microsoft-cognitiveservices-speech-sdk');
-} catch { console.error("Error:"); }
+  sdk = require("microsoft-cognitiveservices-speech-sdk");
+} catch {
+  console.error("Error:");
+}
 
 let recorder = null;
 try {
-  recorder = require('node-record-lpcm16');
-} catch { console.error("Error:"); }
+  recorder = require("node-record-lpcm16");
+} catch {
+  console.error("Error:");
+}
 
 class SpeechService extends EventEmitter {
   constructor() {
@@ -438,7 +469,7 @@ class SpeechService extends EventEmitter {
     this.pushStream = null;
     this.recording = null;
     this.available = false;
-    this.provider = 'disabled';
+    this.provider = "disabled";
     this.runtimeSettings = {};
     this.segmentBuffers = [];
     this.segmentBytes = 0;
@@ -458,7 +489,7 @@ class SpeechService extends EventEmitter {
 
   initializeClient() {
     this._cleanup();
-    this.provider = 'disabled';
+    this.provider = "disabled";
     this.available = false;
     this.speechConfig = null;
     this.whisperCommand = null;
@@ -476,38 +507,44 @@ class SpeechService extends EventEmitter {
       return;
     }
 
-    const reason = 'Speech recognition disabled. Configure Azure or local Whisper.';
-    
-    this.emit('status', reason);
+    const reason = "Speech recognition disabled. Configure Azure or local Whisper.";
+
+    this.emit("status", reason);
   }
 
   _initializeAzureClient() {
     try {
       if (!sdk) {
-        throw new Error('Azure Speech SDK dependency is not installed');
+        throw new Error("Azure Speech SDK dependency is not installed");
       }
 
-      if (!recorder || typeof recorder.record !== 'function') {
-        throw new Error('Local microphone recorder dependency is not installed');
+      if (!recorder || typeof recorder.record !== "function") {
+        throw new Error("Local microphone recorder dependency is not installed");
       }
 
-      const subscriptionKey = this._getSetting('azureKey') || process.env.AZURE_SPEECH_KEY;
-      const region = this._getSetting('azureRegion') || process.env.AZURE_SPEECH_REGION;
+      const subscriptionKey = this._getSetting("azureKey") || process.env.AZURE_SPEECH_KEY;
+      const region = this._getSetting("azureRegion") || process.env.AZURE_SPEECH_REGION;
 
       if (!subscriptionKey || !region) {
-        const reason = 'Azure Speech credentials not found. Speech recognition disabled.';
-        this.emit('status', reason);
+        const reason = "Azure Speech credentials not found. Speech recognition disabled.";
+        this.emit("status", reason);
         return;
       }
 
       this.speechConfig = sdk.SpeechConfig.fromSubscription(subscriptionKey, region);
 
-      const azureConfig = config.get('speech.azure') || {};
-      this.speechConfig.speechRecognitionLanguage = azureConfig.language || 'en-US';
+      const azureConfig = config.get("speech.azure") || {};
+      this.speechConfig.speechRecognitionLanguage = azureConfig.language || "en-US";
       this.speechConfig.outputFormat = sdk.OutputFormat.Detailed;
-      this.speechConfig.setProperty(sdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs, '5000');
-      this.speechConfig.setProperty(sdk.PropertyId.SpeechServiceConnection_EndSilenceTimeoutMs, '2000');
-      this.speechConfig.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, '2000');
+      this.speechConfig.setProperty(
+        sdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs,
+        "5000",
+      );
+      this.speechConfig.setProperty(
+        sdk.PropertyId.SpeechServiceConnection_EndSilenceTimeoutMs,
+        "2000",
+      );
+      this.speechConfig.setProperty(sdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, "2000");
 
       if (azureConfig.enableDictation) {
         this.speechConfig.enableDictation();
@@ -518,12 +555,11 @@ class SpeechService extends EventEmitter {
       }
 
       this.available = true;
-      
-      this.emit('status', 'Azure Speech Services ready');
+
+      this.emit("status", "Azure Speech Services ready");
     } catch (error) {
-      
       this.available = false;
-      this.emit('status', 'Azure speech unavailable');
+      this.emit("status", "Azure speech unavailable");
     }
   }
 
@@ -531,19 +567,18 @@ class SpeechService extends EventEmitter {
     try {
       this.whisperCommand = this._resolveWhisperCommand();
       if (!this.whisperCommand) {
-        const reason = 'Local Whisper unavailable. Install the Whisper CLI or set WHISPER_COMMAND.';
-        
-        this.emit('status', reason);
+        const reason = "Local Whisper unavailable. Install the Whisper CLI or set WHISPER_COMMAND.";
+
+        this.emit("status", reason);
         return;
       }
 
       this.available = true;
       this._configureWhisperWorker();
-      this.emit('status', 'Local Whisper ready');
+      this.emit("status", "Local Whisper ready");
     } catch (error) {
-      
       this.available = false;
-      this.emit('status', 'Local Whisper unavailable');
+      this.emit("status", "Local Whisper unavailable");
     }
   }
 
@@ -551,18 +586,17 @@ class SpeechService extends EventEmitter {
     try {
       if (!this.available) {
         const errorMsg = `Speech provider "${this.provider}" is not available`;
-        
-        this.emit('error', errorMsg);
+
+        this.emit("error", errorMsg);
         return;
       }
 
       if (this.isRecording) {
-        
         return;
       }
 
       if (this.isProcessingAudio) {
-        this.emit('status', 'Please wait for the current transcription to finish');
+        this.emit("status", "Please wait for the current transcription to finish");
         return;
       }
 
@@ -581,20 +615,19 @@ class SpeechService extends EventEmitter {
 
       throw new Error(`Unsupported speech provider: ${this.provider}`);
     } catch (error) {
-      
-      this.emit('error', `Speech recognition failed to start: ${error.message}`);
+      this.emit("error", `Speech recognition failed to start: ${error.message}`);
       this.isRecording = false;
     }
   }
 
   _startAzureRecording() {
     if (!this.speechConfig) {
-      throw new Error('Azure Speech client not initialized');
+      throw new Error("Azure Speech client not initialized");
     }
 
     this.isRecording = true;
-    this.emit('recording-started');
-    this.emit('status', 'Azure recording started');
+    this.emit("recording-started");
+    this.emit("status", "Azure recording started");
     this._cleanup();
 
     try {
@@ -603,8 +636,7 @@ class SpeechService extends EventEmitter {
       this._startMicrophoneCapture();
       this.recognizer = new sdk.SpeechRecognizer(this.speechConfig, this.audioConfig);
     } catch (error) {
-      
-      this.emit('error', `Audio configuration failed: ${error.message}`);
+      this.emit("error", `Audio configuration failed: ${error.message}`);
       this.isRecording = false;
       return;
     }
@@ -612,65 +644,76 @@ class SpeechService extends EventEmitter {
     this.recognizer.recognizing = (s, e) => {
       try {
         if (e.result.reason === sdk.ResultReason.RecognizingSpeech) {
-          this.emit('interim-transcription', e.result.text);
+          this.emit("interim-transcription", e.result.text);
         }
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
     };
 
     this.recognizer.recognized = (s, e) => {
       try {
-        if (e.result.reason === sdk.ResultReason.RecognizedSpeech && e.result.text && e.result.text.trim()) {
-          this.emit('transcription', e.result.text);
+        if (
+          e.result.reason === sdk.ResultReason.RecognizedSpeech &&
+          e.result.text &&
+          e.result.text.trim()
+        ) {
+          this.emit("transcription", e.result.text);
         }
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
     };
 
     this.recognizer.canceled = (s, e) => {
-      
-
       if (e.reason === sdk.CancellationReason.Error) {
-        const details = e.errorDetails || '';
-        if (details.includes('1006')) {
-          this.emit('error', 'Network connection failed. Please check your internet connection.');
-        } else if (details.includes('InvalidServiceCredentials')) {
-          this.emit('error', 'Invalid Azure Speech credentials. Please check AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.');
-        } else if (details.includes('Forbidden')) {
-          this.emit('error', 'Access denied. Please check your Azure Speech service subscription and region.');
-        } else if (details.includes('AudioInputMicrophone_InitializationFailure')) {
-          this.emit('error', 'Microphone initialization failed. Please check microphone permissions and availability.');
+        const details = e.errorDetails || "";
+        if (details.includes("1006")) {
+          this.emit("error", "Network connection failed. Please check your internet connection.");
+        } else if (details.includes("InvalidServiceCredentials")) {
+          this.emit(
+            "error",
+            "Invalid Azure Speech credentials. Please check AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.",
+          );
+        } else if (details.includes("Forbidden")) {
+          this.emit(
+            "error",
+            "Access denied. Please check your Azure Speech service subscription and region.",
+          );
+        } else if (details.includes("AudioInputMicrophone_InitializationFailure")) {
+          this.emit(
+            "error",
+            "Microphone initialization failed. Please check microphone permissions and availability.",
+          );
         } else {
-          this.emit('error', `Recognition error: ${details}`);
+          this.emit("error", `Recognition error: ${details}`);
         }
       }
 
       this.stopRecording();
     };
 
-    this.recognizer.sessionStarted = (_s, _e) => {
-      
-    };
+    this.recognizer.sessionStarted = (_s, _e) => {};
 
     this.recognizer.sessionStopped = () => {
       this.stopRecording();
     };
 
     const startTimeout = setTimeout(() => {
-      
-      this.emit('error', 'Speech recognition start timeout. Please try again.');
+      this.emit("error", "Speech recognition start timeout. Please try again.");
       this.stopRecording();
     }, 10000);
 
     this.recognizer.startContinuousRecognitionAsync(
       () => {
         clearTimeout(startTimeout);
-        
       },
       (error) => {
         clearTimeout(startTimeout);
-        this.emit('error', `Recognition startup failed: ${error}`);
+        this.emit("error", `Recognition startup failed: ${error}`);
         this.isRecording = false;
         this._cleanup();
-      }
+      },
     );
   }
 
@@ -684,19 +727,18 @@ class SpeechService extends EventEmitter {
     this.pendingFinal = false;
     this.manualStopRequested = false;
     this._resetVadState();
-    this.emit('recording-started');
-    this.emit('status', 'Local Whisper recording started');
+    this.emit("recording-started");
+    this.emit("status", "Local Whisper recording started");
 
     if (this.whisperWorker.isConfigured()) {
-      this.whisperWorker.warmup({
-        model: this._getWhisperModel(),
-        modelDir: this._getWhisperModelDir(),
-        device: this._getWhisperDevice()
-      }).then((_result) => {
-        
-      }).catch((error) => {
-        
-      });
+      this.whisperWorker
+        .warmup({
+          model: this._getWhisperModel(),
+          modelDir: this._getWhisperModelDir(),
+          device: this._getWhisperDevice(),
+        })
+        .then((_result) => {})
+        .catch((error) => {});
     }
 
     // Capture microphone audio in the renderer via the Web Audio API on Windows
@@ -705,9 +747,9 @@ class SpeechService extends EventEmitter {
     // and a child-process mic that the system TCC prompt can't attribute. The
     // renderer path uses getUserMedia, which macOS prompts for cleanly via the
     // app's NSMicrophoneUsageDescription. Linux keeps the native recorder path.
-    this.useRendererCapture = process.platform === 'win32' || process.platform === 'darwin';
+    this.useRendererCapture = process.platform === "win32" || process.platform === "darwin";
     if (this.useRendererCapture) {
-      this.emit('status', 'Waiting for microphone audio…');
+      this.emit("status", "Waiting for microphone audio…");
       // The renderer starts sending chunks once it receives the recording-started event.
       if (!this._isManualCaptureMode()) {
         this._startSegmentWatchdog();
@@ -719,7 +761,6 @@ class SpeechService extends EventEmitter {
     if (!this._isManualCaptureMode()) {
       this._startSegmentWatchdog();
     }
-
   }
 
   /**
@@ -731,14 +772,14 @@ class SpeechService extends EventEmitter {
    * both the renderer (Web Audio) and native (sox/arecord) capture paths.
    */
   _resetVadState() {
-    this.vadSpeaking = false;        // currently inside an utterance
-    this.vadSpeechMs = 0;            // accumulated voiced audio in this segment
-    this.vadSilenceMs = 0;           // trailing silence since last voiced chunk
-    this.vadNoiseFloor = 0;          // adaptive EMA of background energy
-    this.vadNoiseInit = false;       // has the noise floor been seeded
-    this.vadPreRoll = [];            // ring of recent pre-speech chunks
-    this.vadPreRollMs = 0;           // duration held in the pre-roll ring
-    this.vadLastChunkAt = 0;         // timestamp of the last ingested chunk
+    this.vadSpeaking = false; // currently inside an utterance
+    this.vadSpeechMs = 0; // accumulated voiced audio in this segment
+    this.vadSilenceMs = 0; // trailing silence since last voiced chunk
+    this.vadNoiseFloor = 0; // adaptive EMA of background energy
+    this.vadNoiseInit = false; // has the noise floor been seeded
+    this.vadPreRoll = []; // ring of recent pre-speech chunks
+    this.vadPreRollMs = 0; // duration held in the pre-roll ring
+    this.vadLastChunkAt = 0; // timestamp of the last ingested chunk
   }
 
   /**
@@ -814,7 +855,7 @@ class SpeechService extends EventEmitter {
    * once a natural pause (trailing silence) is detected. Falls back to plain
    * buffering when VAD is disabled.
    */
-/* eslint-disable sonarjs/cognitive-complexity */
+  /* eslint-disable sonarjs/cognitive-complexity */
   _ingestWhisperAudio(buffer) {
     if (!buffer || !buffer.length) {
       return;
@@ -828,7 +869,7 @@ class SpeechService extends EventEmitter {
       const capturedMs = this.segmentBytes / 32;
       if (!this.manualStopRequested && capturedMs >= this._getManualCaptureMaxMs()) {
         this.manualStopRequested = true;
-        this.emit('status', 'Maximum recording duration reached; processing audio');
+        this.emit("status", "Maximum recording duration reached; processing audio");
         setImmediate(() => this.stopRecording());
       }
       return;
@@ -928,9 +969,7 @@ class SpeechService extends EventEmitter {
     this.vadSilenceMs = 0;
     this.vadPreRoll = [];
     this.vadPreRollMs = 0;
-    this._flushWhisperSegment({ final: false }).catch((error) => {
-      
-    });
+    this._flushWhisperSegment({ final: false }).catch((error) => {});
   }
 
   _chunkDurationMs(buffer) {
@@ -952,10 +991,9 @@ class SpeechService extends EventEmitter {
           },
           (_error) => {
             this._finalizeStop(MSG_RECORDING_STOPPED);
-          }
+          },
         );
       } catch (error) {
-        
         this._finalizeStop(MSG_RECORDING_STOPPED);
       }
       return;
@@ -964,7 +1002,7 @@ class SpeechService extends EventEmitter {
     if (this.provider === PROVIDER_WHISPER) {
       this.isProcessingAudio = true;
       this.emit(EVT_RECORDING_STOPPED);
-      this.emit('status', 'Processing local speech…');
+      this.emit("status", "Processing local speech…");
       this._finalizeWhisperStop({ captureAlreadyStopped: true });
       return;
     }
@@ -981,15 +1019,16 @@ class SpeechService extends EventEmitter {
     if (this.recording) {
       try {
         this.recording.stop();
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
       this.recording = null;
     }
 
     try {
       await this._flushWhisperSegment({ final: true });
     } catch (error) {
-      
-      this.emit('error', `Whisper transcription failed: ${error.message}`);
+      this.emit("error", `Whisper transcription failed: ${error.message}`);
     } finally {
       this._cleanup();
       this.isProcessingAudio = false;
@@ -997,14 +1036,14 @@ class SpeechService extends EventEmitter {
       if (!captureAlreadyStopped) {
         this.emit(EVT_RECORDING_STOPPED);
       }
-      this.emit('status', MSG_RECORDING_STOPPED);
+      this.emit("status", MSG_RECORDING_STOPPED);
     }
   }
 
   _finalizeStop(statusMessage) {
     this._cleanup();
     this.emit(EVT_RECORDING_STOPPED);
-    this.emit('status', statusMessage);
+    this.emit("status", statusMessage);
   }
 
   _cleanup() {
@@ -1016,32 +1055,40 @@ class SpeechService extends EventEmitter {
     if (this.recognizer) {
       try {
         this.recognizer.close();
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
       this.recognizer = null;
     }
 
     if (this.audioConfig) {
       try {
-        if (typeof this.audioConfig.close === 'function') {
+        if (typeof this.audioConfig.close === "function") {
           this.audioConfig.close();
         }
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
       this.audioConfig = null;
     }
 
     if (this.recording) {
       try {
         this.recording.stop();
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
       this.recording = null;
     }
 
     if (this.pushStream) {
       try {
-        if (typeof this.pushStream.close === 'function') {
+        if (typeof this.pushStream.close === "function") {
           this.pushStream.close();
         }
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
       this.pushStream = null;
     }
 
@@ -1071,7 +1118,7 @@ class SpeechService extends EventEmitter {
       return await new Promise((resolve, reject) => {
         recognizer.recognizeOnceAsync(
           (result) => {
-            resolve(result.reason === sdk.ResultReason.RecognizedSpeech ? result.text : '');
+            resolve(result.reason === sdk.ResultReason.RecognizedSpeech ? result.text : "");
             recognizer.close();
             audioConfig.close();
           },
@@ -1079,7 +1126,7 @@ class SpeechService extends EventEmitter {
             reject(new Error(`File recognition error: ${error}`));
             recognizer.close();
             audioConfig.close();
-          }
+          },
         );
       });
     }
@@ -1091,7 +1138,7 @@ class SpeechService extends EventEmitter {
     throw new Error(MSG_NOT_INITIALIZED);
   }
 
-/* eslint-disable sonarjs/cognitive-complexity */
+  /* eslint-disable sonarjs/cognitive-complexity */
   async testConnection() {
     if (this.provider === PROVIDER_AZURE) {
       if (!this.speechConfig) {
@@ -1103,7 +1150,7 @@ class SpeechService extends EventEmitter {
         const recognizer = new sdk.SpeechRecognizer(this.speechConfig, audioConfig);
         recognizer.close();
         audioConfig.close();
-        return { success: true, message: 'Azure connection test successful' };
+        return { success: true, message: "Azure connection test successful" };
       } catch (error) {
         return { success: false, message: error.message };
       }
@@ -1116,38 +1163,40 @@ class SpeechService extends EventEmitter {
           await this.whisperWorker.warmup({
             model: this._getWhisperModel(),
             modelDir: this._getWhisperModelDir(),
-            device: this._getWhisperDevice()
+            device: this._getWhisperDevice(),
           });
           const info = this.whisperWorker.getWorkerInfo();
-          const gpu = info && info.gpu ? ` (GPU: ${info.gpu})` : '';
+          const gpu = info && info.gpu ? ` (GPU: ${info.gpu})` : "";
           return {
             success: true,
             message: `Persistent Whisper worker ready${gpu}`,
-            workerInfo: info
+            workerInfo: info,
           };
-        } catch { console.error("Error:"); }
+        } catch {
+          console.error("Error:");
+        }
       }
 
       // --- CLI fallback probe -----------------------------------------------
       if (!this.whisperCommand) {
-        return { success: false, message: 'Local Whisper CLI not found' };
+        return { success: false, message: "Local Whisper CLI not found" };
       }
       // Actually probe the executable to confirm it works
       const probe = spawnSync(
         this.whisperCommand.command,
-        [...this.whisperCommand.baseArgs, '--help'],
-        { encoding: 'utf8', timeout: 10000 }
+        [...this.whisperCommand.baseArgs, "--help"],
+        { encoding: "utf8", timeout: 10000 },
       );
       if (probe.error || probe.status !== 0) {
         const err = probe.error ? probe.error.message : `exit code ${probe.status}`;
         return {
           success: false,
-          message: `Local Whisper CLI detected but probe failed: ${err}`
+          message: `Local Whisper CLI detected but probe failed: ${err}`,
         };
       }
       return {
         success: true,
-        message: `Local Whisper CLI works: ${this.whisperCommand.command}`
+        message: `Local Whisper CLI works: ${this.whisperCommand.command}`,
       };
     }
 
@@ -1169,26 +1218,26 @@ class SpeechService extends EventEmitter {
             torch: workerInfo.torch,
             cudaAvailable: workerInfo.cuda_available,
             torchCuda: workerInfo.torch_cuda,
-            gpu: workerInfo.gpu
+            gpu: workerInfo.gpu,
           }
         : null,
       effectiveSettings: {
         speechProvider: this.provider,
-        azureKey: this._getSetting('azureKey') || '',
-        azureRegion: this._getSetting('azureRegion') || process.env.AZURE_SPEECH_REGION || '',
-        whisperCommand: this._getSetting('whisperCommand') || process.env.WHISPER_COMMAND || '',
+        azureKey: this._getSetting("azureKey") || "",
+        azureRegion: this._getSetting("azureRegion") || process.env.AZURE_SPEECH_REGION || "",
+        whisperCommand: this._getSetting("whisperCommand") || process.env.WHISPER_COMMAND || "",
         whisperModelDir: this._getWhisperModelDir(),
         whisperModel: this._getWhisperModel(),
         whisperLanguage: this._getWhisperLanguage(),
         whisperCaptureMode: this._getWhisperCaptureMode(),
         whisperDevice: this._getWhisperDevice(),
-        whisperSegmentMs: String(this._getWhisperSegmentMs())
+        whisperSegmentMs: String(this._getWhisperSegmentMs()),
       },
       config: {
-        azure: config.get('speech.azure') || {},
-        whisper: config.get('speech.whisper') || {},
-        selectedProvider: this.provider
-      }
+        azure: config.get("speech.azure") || {},
+        whisper: config.get("speech.whisper") || {},
+        selectedProvider: this.provider,
+      },
     };
   }
 
@@ -1205,7 +1254,7 @@ class SpeechService extends EventEmitter {
   }
 
   isManualCaptureMode() {
-    return this.provider === PROVIDER_WHISPER && this._getWhisperCaptureMode() === 'manual';
+    return this.provider === PROVIDER_WHISPER && this._getWhisperCaptureMode() === "manual";
   }
 
   shutdown() {
@@ -1216,7 +1265,18 @@ class SpeechService extends EventEmitter {
   }
 
   updateSettings(settings = {}) {
-    const speechKeys = ['speechProvider', 'azureKey', 'azureRegion', 'whisperCommand', 'whisperModelDir', 'whisperModel', 'whisperLanguage', 'whisperCaptureMode', 'whisperDevice', 'whisperSegmentMs'];
+    const speechKeys = [
+      "speechProvider",
+      "azureKey",
+      "azureRegion",
+      "whisperCommand",
+      "whisperModelDir",
+      "whisperModel",
+      "whisperLanguage",
+      "whisperCaptureMode",
+      "whisperDevice",
+      "whisperSegmentMs",
+    ];
     let changed = false;
 
     for (const key of speechKeys) {
@@ -1234,28 +1294,37 @@ class SpeechService extends EventEmitter {
   }
 
   _getConfiguredProvider() {
-    const provider = String(this._getSetting('speechProvider') || process.env.SPEECH_PROVIDER || '').trim().toLowerCase();
+    const provider = String(this._getSetting("speechProvider") || process.env.SPEECH_PROVIDER || "")
+      .trim()
+      .toLowerCase();
 
     if (provider === PROVIDER_AZURE || provider === PROVIDER_WHISPER) {
       return provider;
     }
 
-    const hasAzure = !!((this._getSetting('azureKey') || process.env.AZURE_SPEECH_KEY) &&
-      (this._getSetting('azureRegion') || process.env.AZURE_SPEECH_REGION));
+    const hasAzure = !!(
+      (this._getSetting("azureKey") || process.env.AZURE_SPEECH_KEY) &&
+      (this._getSetting("azureRegion") || process.env.AZURE_SPEECH_REGION)
+    );
 
     if (hasAzure) {
-      return 'azure';
+      return "azure";
     }
 
-    return 'whisper';
+    return "whisper";
   }
 
   _getWhisperModel() {
-    return this._getSetting('whisperModel') || process.env.WHISPER_MODEL || config.get('speech.whisper.model') || 'small';
+    return (
+      this._getSetting("whisperModel") ||
+      process.env.WHISPER_MODEL ||
+      config.get("speech.whisper.model") ||
+      "small"
+    );
   }
 
   _getWhisperModelDir() {
-    const configured = this._getSetting('whisperModelDir') || process.env.WHISPER_MODEL_DIR || '';
+    const configured = this._getSetting("whisperModelDir") || process.env.WHISPER_MODEL_DIR || "";
     // Honor an absolute configured dir. Empty or relative values (the old
     // `.whisper-models` default resolved against an unstable cwd) are replaced
     // with the stable userData location the installer downloads weights into,
@@ -1272,81 +1341,122 @@ class SpeechService extends EventEmitter {
    */
   _getUserDataModelDir() {
     try {
-      
-      return path.join(app.getPath('userData'), '.whisper-models');
+      return path.join(app.getPath("userData"), ".whisper-models");
     } catch (error) {
-      return '';
+      return "";
     }
   }
 
   _getWhisperLanguage() {
-    return this._getSetting('whisperLanguage') || process.env.WHISPER_LANGUAGE || config.get('speech.whisper.language') || 'auto';
+    return (
+      this._getSetting("whisperLanguage") ||
+      process.env.WHISPER_LANGUAGE ||
+      config.get("speech.whisper.language") ||
+      "auto"
+    );
   }
 
   _getWhisperSegmentMs() {
-    const rawValue = this._getSetting('whisperSegmentMs') || process.env.WHISPER_SEGMENT_MS || config.get('speech.whisper.segmentMs') || 4000;
+    const rawValue =
+      this._getSetting("whisperSegmentMs") ||
+      process.env.WHISPER_SEGMENT_MS ||
+      config.get("speech.whisper.segmentMs") ||
+      4000;
     const parsed = Number(rawValue);
     return Number.isFinite(parsed) ? Math.max(2000, parsed) : 4000;
   }
 
   _vadNumber(settingKey, envKey, configPath, fallback, min) {
-    const raw = this._getSetting(settingKey) || process.env[envKey] || config.get(configPath) || fallback;
+    const raw =
+      this._getSetting(settingKey) || process.env[envKey] || config.get(configPath) || fallback;
     const parsed = Number(raw);
     const value = Number.isFinite(parsed) ? parsed : fallback;
-    return typeof min === 'number' ? Math.max(min, value) : value;
+    return typeof min === "number" ? Math.max(min, value) : value;
   }
 
   _isVadEnabled() {
-    const override = this._getSetting('whisperVadEnabled');
-    if (override === false || override === 'false') return false;
-    if (override === true || override === 'true') return true;
-    if (process.env.WHISPER_VAD_ENABLED === 'false') return false;
-    const configured = config.get('speech.whisper.vadEnabled');
+    const override = this._getSetting("whisperVadEnabled");
+    if (override === false || override === "false") return false;
+    if (override === true || override === "true") return true;
+    if (process.env.WHISPER_VAD_ENABLED === "false") return false;
+    const configured = config.get("speech.whisper.vadEnabled");
     return configured !== false;
   }
 
   _getSilenceHangoverMs() {
-    return this._vadNumber('whisperSilenceHangoverMs', 'WHISPER_SILENCE_HANGOVER_MS', 'speech.whisper.silenceHangoverMs', 700, 200);
+    return this._vadNumber(
+      "whisperSilenceHangoverMs",
+      "WHISPER_SILENCE_HANGOVER_MS",
+      "speech.whisper.silenceHangoverMs",
+      700,
+      200,
+    );
   }
 
   _getMinUtteranceMs() {
-    return this._vadNumber('whisperMinUtteranceMs', 'WHISPER_MIN_UTTERANCE_MS', 'speech.whisper.minUtteranceMs', 350, 100);
+    return this._vadNumber(
+      "whisperMinUtteranceMs",
+      "WHISPER_MIN_UTTERANCE_MS",
+      "speech.whisper.minUtteranceMs",
+      350,
+      100,
+    );
   }
 
   _getMaxUtteranceMs() {
-    return this._vadNumber('whisperMaxUtteranceMs', 'WHISPER_MAX_UTTERANCE_MS', 'speech.whisper.maxUtteranceMs', 15000, 2000);
+    return this._vadNumber(
+      "whisperMaxUtteranceMs",
+      "WHISPER_MAX_UTTERANCE_MS",
+      "speech.whisper.maxUtteranceMs",
+      15000,
+      2000,
+    );
   }
 
   _getPreRollMs() {
-    return this._vadNumber('whisperPreRollMs', 'WHISPER_PRE_ROLL_MS', 'speech.whisper.preRollMs', 300, 0);
+    return this._vadNumber(
+      "whisperPreRollMs",
+      "WHISPER_PRE_ROLL_MS",
+      "speech.whisper.preRollMs",
+      300,
+      0,
+    );
   }
 
   _getVadEnergyFloor() {
-    return this._vadNumber('whisperVadEnergyFloor', 'WHISPER_VAD_ENERGY_FLOOR', 'speech.whisper.vadEnergyFloor', 0.008, 0.0005);
+    return this._vadNumber(
+      "whisperVadEnergyFloor",
+      "WHISPER_VAD_ENERGY_FLOOR",
+      "speech.whisper.vadEnergyFloor",
+      0.008,
+      0.0005,
+    );
   }
 
   _getSetting(key) {
     const value = this.runtimeSettings[key];
-    return value === '' ? null : value;
+    return value === "" ? null : value;
   }
 
   _isManualCaptureMode() {
-    return this._getWhisperCaptureMode() === 'manual';
+    return this._getWhisperCaptureMode() === "manual";
   }
 
   _getWhisperCaptureMode() {
     const configured = String(
-      this._getSetting('whisperCaptureMode') || process.env.WHISPER_CAPTURE_MODE || ''
-    ).trim().toLowerCase();
-    if (configured === 'manual' || configured === 'vad') {
+      this._getSetting("whisperCaptureMode") || process.env.WHISPER_CAPTURE_MODE || "",
+    )
+      .trim()
+      .toLowerCase();
+    if (configured === "manual" || configured === "vad") {
       return configured;
     }
 
     // Backward compatibility for existing local configurations.
     if (process.env.WHISPER_MANUAL_CAPTURE !== undefined) {
-      return process.env.WHISPER_MANUAL_CAPTURE === 'false' ? 'vad' : 'manual';
+      return process.env.WHISPER_MANUAL_CAPTURE === "false" ? "vad" : "manual";
     }
-    return 'vad';
+    return "vad";
   }
 
   _getManualCaptureMaxMs() {
@@ -1355,11 +1465,13 @@ class SpeechService extends EventEmitter {
   }
 
   _getWhisperDevice() {
-    return String(process.env.WHISPER_DEVICE || 'auto').trim().toLowerCase();
+    return String(process.env.WHISPER_DEVICE || "auto")
+      .trim()
+      .toLowerCase();
   }
 
   _getWhisperPythonPath() {
-    const configuredPython = String(process.env.WHISPER_PYTHON || '').trim();
+    const configuredPython = String(process.env.WHISPER_PYTHON || "").trim();
     if (configuredPython) {
       const resolvedPython = path.isAbsolute(configuredPython)
         ? path.normalize(configuredPython)
@@ -1379,7 +1491,7 @@ class SpeechService extends EventEmitter {
     }
 
     const command = path.normalize(this.whisperCommand.command);
-    const moduleIndex = this.whisperCommand.baseArgs.indexOf('-m');
+    const moduleIndex = this.whisperCommand.baseArgs.indexOf("-m");
     if (
       moduleIndex !== -1 &&
       this.whisperCommand.baseArgs[moduleIndex + 1] === PROVIDER_WHISPER &&
@@ -1388,15 +1500,15 @@ class SpeechService extends EventEmitter {
       return command;
     }
 
-    const pythonName = process.platform === 'win32' ? 'python.exe' : 'python';
+    const pythonName = process.platform === "win32" ? "python.exe" : "python";
     const siblingPython = path.join(path.dirname(command), pythonName);
     return fs.existsSync(siblingPython) ? siblingPython : null;
   }
 
   _getWhisperWorkerScriptPath() {
-    const sourcePath = path.resolve(__dirname, '..', '..', 'scripts', 'whisper_worker.py');
-    return sourcePath.includes('app.asar')
-      ? sourcePath.replace('app.asar', 'app.asar.unpacked')
+    const sourcePath = path.resolve(__dirname, "..", "..", "scripts", "whisper_worker.py");
+    return sourcePath.includes("app.asar")
+      ? sourcePath.replace("app.asar", "app.asar.unpacked")
       : sourcePath;
   }
 
@@ -1414,13 +1526,12 @@ class SpeechService extends EventEmitter {
    */
   _getUserDataWhisperCandidate() {
     try {
-      
-      const userData = app.getPath('userData');
-      const binDir = process.platform === 'win32' ? 'Scripts' : 'bin';
-      const ext = process.platform === 'win32' ? '.exe' : '';
-      const python = path.join(userData, '.venv-whisper', binDir, `python${ext}`);
+      const userData = app.getPath("userData");
+      const binDir = process.platform === "win32" ? "Scripts" : "bin";
+      const ext = process.platform === "win32" ? ".exe" : "";
+      const python = path.join(userData, ".venv-whisper", binDir, `python${ext}`);
       if (fs.existsSync(python)) {
-        return { command: python, baseArgs: ['-m', 'whisper'] };
+        return { command: python, baseArgs: ["-m", "whisper"] };
       }
     } catch (error) {
       // electron may not be available in unit tests
@@ -1429,7 +1540,7 @@ class SpeechService extends EventEmitter {
   }
 
   _resolveWhisperCommand() {
-    const configured = this._getSetting('whisperCommand') || process.env.WHISPER_COMMAND;
+    const configured = this._getSetting("whisperCommand") || process.env.WHISPER_COMMAND;
     const candidates = [];
 
     if (configured) {
@@ -1439,15 +1550,21 @@ class SpeechService extends EventEmitter {
     // Persistent app venv (highest priority after explicit config)
     const userDataVenv = this._getUserDataWhisperCandidate();
     if (userDataVenv) {
-      candidates.push({ ...userDataVenv, source: 'app userData venv' });
+      candidates.push({ ...userDataVenv, source: "app userData venv" });
     }
 
     // Platform-aware fallback candidates (higher priority = tried first)
-    candidates.push({ command: 'whisper', baseArgs: [], source: 'system PATH' });
-    if (process.platform === 'win32') {
-      candidates.push({ command: 'whisper.exe', baseArgs: [], source: 'system PATH (exe)' }, { command: 'py', baseArgs: ['-3', '-m', 'whisper'], source: 'py launcher' });
+    candidates.push({ command: "whisper", baseArgs: [], source: "system PATH" });
+    if (process.platform === "win32") {
+      candidates.push(
+        { command: "whisper.exe", baseArgs: [], source: "system PATH (exe)" },
+        { command: "py", baseArgs: ["-3", "-m", "whisper"], source: "py launcher" },
+      );
     }
-    candidates.push({ command: 'python3', baseArgs: ['-m', 'whisper'], source: 'python3 module' }, { command: 'python', baseArgs: ['-m', 'whisper'], source: 'python module' });
+    candidates.push(
+      { command: "python3", baseArgs: ["-m", "whisper"], source: "python3 module" },
+      { command: "python", baseArgs: ["-m", "whisper"], source: "python module" },
+    );
 
     for (const candidate of candidates) {
       if (!candidate?.command) {
@@ -1456,12 +1573,10 @@ class SpeechService extends EventEmitter {
 
       const resolved = this._probeWhisperCandidate(candidate);
       if (resolved) {
-        
         return resolved;
       }
     }
 
-    
     return null;
   }
 
@@ -1474,20 +1589,21 @@ class SpeechService extends EventEmitter {
    * under a second. Returns the candidate on success, else null.
    */
   _probeWhisperModuleFast(candidate) {
-    const mIdx = candidate.baseArgs.indexOf('-m');
+    const mIdx = candidate.baseArgs.indexOf("-m");
     if (mIdx === -1 || candidate.baseArgs[mIdx + 1] !== PROVIDER_WHISPER) {
       return null; // not a `-m whisper` form (e.g. a whisper binary)
     }
     const pyArgs = candidate.baseArgs.slice(0, mIdx);
-    const script = 'import importlib.util,sys; sys.exit(0 if importlib.util.find_spec("whisper") else 1)';
+    const script =
+      'import importlib.util,sys; sys.exit(0 if importlib.util.find_spec("whisper") else 1)';
     try {
       // No shell: an absolute .exe runs directly. shell:true on Windows does
       // NOT quote args, so a spaced path like
       //   C:\Users\CANDAN SINGH\...\python.exe
       // would be split at the space and the probe would wrongly fail —
       // hiding the mic for any user whose profile name contains a space.
-      const probe = spawnSync(candidate.command, [...pyArgs, '-c', script], {
-        encoding: 'utf8',
+      const probe = spawnSync(candidate.command, [...pyArgs, "-c", script], {
+        encoding: "utf8",
         timeout: 8000,
         windowsHide: true,
       });
@@ -1506,14 +1622,13 @@ class SpeechService extends EventEmitter {
    */
   _probeWhisperCandidate(candidate) {
     const cmd = candidate.command;
-    const args = [...candidate.baseArgs, '--help'];
+    const args = [...candidate.baseArgs, "--help"];
 
     // Fast path: skip spawnSync if the file clearly doesn't exist
-    if (path.isAbsolute(cmd) || cmd.includes(path.sep) || cmd.includes('/')) {
+    if (path.isAbsolute(cmd) || cmd.includes(path.sep) || cmd.includes("/")) {
       try {
         const normalized = path.normalize(cmd);
         if (!fs.existsSync(normalized)) {
-          
           return null;
         }
       } catch (error) {
@@ -1525,14 +1640,13 @@ class SpeechService extends EventEmitter {
     // Cheap torch-free check first so the mic appears on the first run.
     const fast = this._probeWhisperModuleFast(candidate);
     if (fast) {
-      
       return fast;
     }
 
     let probe;
     try {
       probe = spawnSync(cmd, args, {
-        encoding: 'utf8',
+        encoding: "utf8",
         // First `import whisper` (torch/numba) can be slow on a cold cache.
         timeout: 30000,
         windowsHide: true,
@@ -1540,13 +1654,13 @@ class SpeechService extends EventEmitter {
         // spaced paths (e.g. "C:\Users\CANDAN SINGH\...") and breaks the probe.
       });
     } catch (error) {
-      
       return null;
     }
 
-    const output = `${probe.stdout || ''}\n${probe.stderr || ''}`;
-    const noModule = output.includes('No module named whisper');
-    const isHelpOutput = output.includes('usage:') || output.includes('whisper') || output.includes('options');
+    const output = `${probe.stdout || ""}\n${probe.stderr || ""}`;
+    const noModule = output.includes("No module named whisper");
+    const isHelpOutput =
+      output.includes("usage:") || output.includes("whisper") || output.includes("options");
 
     if (!probe.error && probe.status === 0 && !noModule) {
       return candidate;
@@ -1554,7 +1668,6 @@ class SpeechService extends EventEmitter {
 
     // Some whisper builds exit with non-zero on --help but still print usage
     if (!probe.error && !noModule && isHelpOutput) {
-      
       return candidate;
     }
     return null;
@@ -1573,7 +1686,7 @@ class SpeechService extends EventEmitter {
     candidates.push({
       command: normalizedCmd,
       baseArgs: parsed.baseArgs,
-      source: 'configured (normalized)'
+      source: "configured (normalized)",
     });
 
     const resolvedPath = path.resolve(normalizedCmd);
@@ -1581,37 +1694,65 @@ class SpeechService extends EventEmitter {
       candidates.push({
         command: resolvedPath,
         baseArgs: parsed.baseArgs,
-        source: 'configured (resolved)'
+        source: "configured (resolved)",
       });
     }
 
-    if (process.platform === 'win32') {
+    if (process.platform === "win32") {
       const base = normalizedCmd;
       // Try .exe / .cmd / .bat variants when extension is missing
       if (!/\.(exe|cmd|bat)$/i.test(base)) {
-        candidates.push({ command: `${base}.exe`, baseArgs: parsed.baseArgs, source: 'configured (.exe)' });
-        candidates.push({ command: `${base}.cmd`, baseArgs: parsed.baseArgs, source: 'configured (.cmd)' });
+        candidates.push({
+          command: `${base}.exe`,
+          baseArgs: parsed.baseArgs,
+          source: "configured (.exe)",
+        });
+        candidates.push({
+          command: `${base}.cmd`,
+          baseArgs: parsed.baseArgs,
+          source: "configured (.cmd)",
+        });
         if (resolvedPath !== base) {
-          candidates.push({ command: `${resolvedPath}.exe`, baseArgs: parsed.baseArgs, source: 'configured (resolved .exe)' });
+          candidates.push({
+            command: `${resolvedPath}.exe`,
+            baseArgs: parsed.baseArgs,
+            source: "configured (resolved .exe)",
+          });
         }
       }
       // Some Windows venvs create whisper-script.py alongside whisper.exe
-      const scriptPath = base + '-script.py';
-      candidates.push({ command: 'python', baseArgs: [scriptPath, ...parsed.baseArgs], source: 'configured (script.py)' });
+      const scriptPath = base + "-script.py";
+      candidates.push({
+        command: "python",
+        baseArgs: [scriptPath, ...parsed.baseArgs],
+        source: "configured (script.py)",
+      });
       // Try using the venv's own python with -m whisper
-      const venvPython = path.join(path.dirname(base), 'python.exe');
+      const venvPython = path.join(path.dirname(base), "python.exe");
       if (fs.existsSync(venvPython)) {
-        candidates.push({ command: venvPython, baseArgs: ['-m', 'whisper', ...parsed.baseArgs], source: 'configured (venv python -m whisper)' });
+        candidates.push({
+          command: venvPython,
+          baseArgs: ["-m", "whisper", ...parsed.baseArgs],
+          source: "configured (venv python -m whisper)",
+        });
       }
     } else {
       // On Unix, try the directory's python3 with -m whisper if the configured path looks like a venv entry point
-      const venvPython3 = path.join(path.dirname(normalizedCmd), 'python3');
+      const venvPython3 = path.join(path.dirname(normalizedCmd), "python3");
       if (fs.existsSync(venvPython3)) {
-        candidates.push({ command: venvPython3, baseArgs: ['-m', 'whisper', ...parsed.baseArgs], source: 'configured (venv python3 -m whisper)' });
+        candidates.push({
+          command: venvPython3,
+          baseArgs: ["-m", "whisper", ...parsed.baseArgs],
+          source: "configured (venv python3 -m whisper)",
+        });
       }
-      const venvPython = path.join(path.dirname(normalizedCmd), 'python');
+      const venvPython = path.join(path.dirname(normalizedCmd), "python");
       if (fs.existsSync(venvPython)) {
-        candidates.push({ command: venvPython, baseArgs: ['-m', 'whisper', ...parsed.baseArgs], source: 'configured (venv python -m whisper)' });
+        candidates.push({
+          command: venvPython,
+          baseArgs: ["-m", "whisper", ...parsed.baseArgs],
+          source: "configured (venv python -m whisper)",
+        });
       }
     }
 
@@ -1621,25 +1762,28 @@ class SpeechService extends EventEmitter {
   _parseCommand(rawCommand) {
     // Respect double-quoted segments so Windows userData paths like
     // "C:\Users\CANDAN SINGH\...\python.exe" survive intact.
-    const trimmed = String(rawCommand || '').trim();
+    const trimmed = String(rawCommand || "").trim();
     if (!trimmed) {
       return null;
     }
     const parts = trimmed.match(/(?:[^\s"]+|"[^"]*")+/g) || [trimmed];
-    const normalized = parts.map((p) => p.replace(/^"|"$/g, '')).filter(Boolean);
+    const normalized = parts.map((p) => p.replace(/^"|"$/g, "")).filter(Boolean);
     if (normalized.length === 0) {
       return null;
     }
 
     return {
       command: normalized[0],
-      baseArgs: normalized.slice(1)
+      baseArgs: normalized.slice(1),
     };
   }
 
   _startMicrophoneCapture() {
-    if (!recorder || typeof recorder.record !== 'function') {
-      this.emit('error', 'Local microphone capture dependency is missing. Run npm install to restore speech recording support.');
+    if (!recorder || typeof recorder.record !== "function") {
+      this.emit(
+        "error",
+        "Local microphone capture dependency is missing. Run npm install to restore speech recording support.",
+      );
       return;
     }
 
@@ -1649,9 +1793,13 @@ class SpeechService extends EventEmitter {
     // the recorder module to the binary we must verify is on PATH.
     //   - macOS: sox (via Homebrew)
     //   - Linux: arecord (ALSA, usually preinstalled) then sox
-    const candidates = process.platform === 'darwin'
-      ? [{ recorder: 'sox', bin: 'sox' }]
-      : [{ recorder: 'arecord', bin: 'arecord' }, { recorder: 'sox', bin: 'sox' }];
+    const candidates =
+      process.platform === "darwin"
+        ? [{ recorder: "sox", bin: "sox" }]
+        : [
+            { recorder: "arecord", bin: "arecord" },
+            { recorder: "sox", bin: "sox" },
+          ];
     this._startMicrophoneCaptureWithFallback(candidates);
   }
 
@@ -1664,11 +1812,10 @@ class SpeechService extends EventEmitter {
    */
   _audioProgramExists(bin) {
     try {
-      const r = spawnSync(
-        process.platform === 'win32' ? 'where' : 'which',
-        [bin],
-        { windowsHide: true, timeout: 4000 }
-      );
+      const r = spawnSync(process.platform === "win32" ? "where" : "which", [bin], {
+        windowsHide: true,
+        timeout: 4000,
+      });
       return r.status === 0;
     } catch (error) {
       return false;
@@ -1679,13 +1826,14 @@ class SpeechService extends EventEmitter {
     const available = candidates.filter((c) => this._audioProgramExists(c.bin));
 
     if (available.length === 0) {
-      const hint = process.platform === 'darwin'
-        ? 'Install one with `brew install sox`.'
-        : process.platform === 'linux'
-          ? 'Install one with `sudo apt install alsa-utils` (arecord) or `sudo apt install sox`.'
-          : 'No supported microphone capture tool was found.';
+      const hint =
+        process.platform === "darwin"
+          ? "Install one with `brew install sox`."
+          : process.platform === "linux"
+            ? "Install one with `sudo apt install alsa-utils` (arecord) or `sudo apt install sox`."
+            : "No supported microphone capture tool was found.";
       this.isRecording = false;
-      this.emit('error', `Microphone capture needs sox or arecord, but none was found. ${hint}`);
+      this.emit("error", `Microphone capture needs sox or arecord, but none was found. ${hint}`);
       return;
     }
 
@@ -1695,7 +1843,7 @@ class SpeechService extends EventEmitter {
       const candidate = queue.shift();
       if (!candidate) {
         this.isRecording = false;
-        this.emit('error', 'Could not start microphone capture with any available audio program');
+        this.emit("error", "Could not start microphone capture with any available audio program");
         return;
       }
 
@@ -1708,7 +1856,7 @@ class SpeechService extends EventEmitter {
           threshold: 0,
           verbose: false,
           recorder: candidate.recorder,
-          silence: '10.0s'
+          silence: "10.0s",
         });
 
         const stream = this.recording.stream();
@@ -1719,11 +1867,14 @@ class SpeechService extends EventEmitter {
         // error) emits `error` on the child, which node-record-lpcm16 leaves
         // unhandled — fatal without this listener.
         const child = this.recording.process;
-        if (child && typeof child.on === 'function') {
+        if (child && typeof child.on === "function") {
           child.on("error", (_error) => {
-            
             if (this.recording) {
-              try { this.recording.stop(); } catch { console.error("Error:"); /* logged */ }
+              try {
+                this.recording.stop();
+              } catch {
+                console.error("Error:"); /* logged */
+              }
               this.recording = null;
             }
             if (this.isRecording) tryNextProgram();
@@ -1731,11 +1882,12 @@ class SpeechService extends EventEmitter {
         }
 
         stream.on("error", (_error) => {
-          
           if (this.recording) {
             try {
               this.recording.stop();
-            } catch { console.error("Error:"); }
+            } catch {
+              console.error("Error:");
+            }
             this.recording = null;
           }
 
@@ -1744,11 +1896,10 @@ class SpeechService extends EventEmitter {
           }
         });
 
-        stream.on('data', (chunk) => {
+        stream.on("data", (chunk) => {
           this._handleAudioChunk(chunk);
         });
       } catch (error) {
-        
         tryNextProgram();
       }
     };
@@ -1764,7 +1915,9 @@ class SpeechService extends EventEmitter {
     if (this.provider === PROVIDER_AZURE && this.pushStream) {
       try {
         this.pushStream.write(chunk);
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
       return;
     }
 
@@ -1799,11 +1952,10 @@ class SpeechService extends EventEmitter {
 
     try {
       const transcript = await this._transcribeWhisperBuffer(audioBuffer);
-      const clean = transcript ? transcript.trim() : '';
+      const clean = transcript ? transcript.trim() : "";
       if (clean && !this._isHallucinatedTranscript(clean)) {
-        this.emit('transcription', clean);
+        this.emit("transcription", clean);
       } else if (clean) {
-        
       }
     } finally {
       this.transcriptionInFlight = false;
@@ -1824,32 +1976,35 @@ class SpeechService extends EventEmitter {
    * phantom phrases never reach the chat or the LLM.
    */
   _isHallucinatedTranscript(text) {
-    const normalized = text.toLowerCase().replace(/[\s.,!?¡¿"'`]+/g, ' ').trim();
+    const normalized = text
+      .toLowerCase()
+      .replace(/[\s.,!?¡¿"'`]+/g, " ")
+      .trim();
     if (!normalized) {
       return true;
     }
     const HALLUCINATIONS = new Set([
-      'thank you',
-      'thank you for watching',
-      'thanks for watching',
-      'thank you so much for watching',
-      'please subscribe',
-      'like and subscribe',
-      'you',
-      'bye',
-      'bye bye',
-      'okay',
-      'ok',
-      'so',
-      'the end',
-      'subtitles by the amara org community'
+      "thank you",
+      "thank you for watching",
+      "thanks for watching",
+      "thank you so much for watching",
+      "please subscribe",
+      "like and subscribe",
+      "you",
+      "bye",
+      "bye bye",
+      "okay",
+      "ok",
+      "so",
+      "the end",
+      "subtitles by the amara org community",
     ]);
     return HALLUCINATIONS.has(normalized);
   }
 
   async _transcribeWhisperBuffer(audioBuffer: Buffer) {
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stealth-screen-whisper-'));
-    const audioFilePath = path.join(tempDir, 'segment.wav');
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "stealth-screen-whisper-"));
+    const audioFilePath = path.join(tempDir, "segment.wav");
 
     try {
       fs.writeFileSync(audioFilePath, this._createWavBuffer(audioBuffer));
@@ -1861,51 +2016,58 @@ class SpeechService extends EventEmitter {
 
   async _transcribeWhisperFile(audioFilePath: string) {
     if (!this.whisperCommand) {
-      throw new Error('Local Whisper CLI not configured');
+      throw new Error("Local Whisper CLI not configured");
     }
 
     if (this.whisperWorker.isConfigured()) {
-      
       try {
         const result = await this.whisperWorker.transcribe(audioFilePath, {
           model: this._getWhisperModel(),
           language: this._getWhisperLanguage(),
           modelDir: this._getWhisperModelDir(),
-          device: this._getWhisperDevice()
+          device: this._getWhisperDevice(),
         });
-        return result.text || '';
-      } catch { console.error("Error:"); }
+        return result.text || "";
+      } catch {
+        console.error("Error:");
+      }
     }
 
-    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stealth-screen-whisper-out-'));
+    const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "stealth-screen-whisper-out-"));
     const args = [
       ...this.whisperCommand.baseArgs,
       audioFilePath,
-      '--model', this._getWhisperModel(),
-      '--task', 'transcribe',
-      '--output_format', 'txt',
-      '--output_dir', outputDir,
-      '--verbose', 'False',
-      '--fp16', 'False'
+      "--model",
+      this._getWhisperModel(),
+      "--task",
+      "transcribe",
+      "--output_format",
+      "txt",
+      "--output_dir",
+      outputDir,
+      "--verbose",
+      "False",
+      "--fp16",
+      "False",
     ];
 
     const language = this._getWhisperLanguage();
-    if (language && language !== 'auto' && language !== 'detect') {
-      args.push('--language', language);
+    if (language && language !== "auto" && language !== "detect") {
+      args.push("--language", language);
     }
 
     if (this._getWhisperModelDir()) {
-      args.push('--model_dir', this._getWhisperModelDir());
+      args.push("--model_dir", this._getWhisperModelDir());
     }
 
     try {
       await new Promise((resolve, reject) => {
         const child = spawn(this.whisperCommand.command, args, {
-          stdio: ['ignore', 'pipe', 'pipe']
+          stdio: ["ignore", "pipe", "pipe"],
         });
 
-        let stderr = '';
-        child.stderr.on('data', (chunk) => {
+        let stderr = "";
+        child.stderr.on("data", (chunk) => {
           stderr += chunk.toString();
         });
 
@@ -1913,9 +2075,9 @@ class SpeechService extends EventEmitter {
           reject(_error);
         });
 
-        child.on('close', (code) => {
+        child.on("close", (code) => {
           if (code === 0) {
-            resolve('');
+            resolve("");
             return;
           }
 
@@ -1925,10 +2087,10 @@ class SpeechService extends EventEmitter {
 
       const transcriptPath = path.join(outputDir, `${path.parse(audioFilePath).name}.txt`);
       if (!fs.existsSync(transcriptPath)) {
-        return '';
+        return "";
       }
 
-      return fs.readFileSync(transcriptPath, 'utf8').trim();
+      return fs.readFileSync(transcriptPath, "utf8").trim();
     } finally {
       this._removeTempDir(outputDir);
     }
@@ -1942,10 +2104,10 @@ class SpeechService extends EventEmitter {
     const byteRate = sampleRate * channels * (bitsPerSample / 8);
     const blockAlign = channels * (bitsPerSample / 8);
 
-    header.write('RIFF', 0);
+    header.write("RIFF", 0);
     header.writeUInt32LE(36 + rawPcmBuffer.length, 4);
-    header.write('WAVE', 8);
-    header.write('fmt ', 12);
+    header.write("WAVE", 8);
+    header.write("fmt ", 12);
     header.writeUInt32LE(16, 16);
     header.writeUInt16LE(1, 20);
     header.writeUInt16LE(channels, 22);
@@ -1953,7 +2115,7 @@ class SpeechService extends EventEmitter {
     header.writeUInt32LE(byteRate, 28);
     header.writeUInt16LE(blockAlign, 32);
     header.writeUInt16LE(bitsPerSample, 34);
-    header.write('data', 36);
+    header.write("data", 36);
     header.writeUInt32LE(rawPcmBuffer.length, 40);
 
     return Buffer.concat([header, rawPcmBuffer]);
@@ -1962,7 +2124,9 @@ class SpeechService extends EventEmitter {
   _removeTempDir(tempDir: string) {
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch { console.error("Error:"); }
+    } catch {
+      console.error("Error:");
+    }
   }
 }
 

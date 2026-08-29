@@ -1,13 +1,12 @@
-
-const SCREEN_SAVER_LEVEL = 'screen-saver';
-const POPUP_MENU_LEVEL = 'pop-up-menu';
-const COLOR_TRANSPARENT = '#00000000';
+const SCREEN_SAVER_LEVEL = "screen-saver";
+const POPUP_MENU_LEVEL = "pop-up-menu";
+const COLOR_TRANSPARENT = "#00000000";
 
 import { BrowserWindow, desktopCapturer, screen, shell } from "electron";
-import * as config from '../core/config';
+import * as config from "../core/config";
 
 class WindowManager {
-  private delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+  private delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   windows: Map<string, any> = new Map();
   activeWindow: string = "main";
   isInteractive: boolean = true;
@@ -19,7 +18,11 @@ class WindowManager {
   screenCaptureAvailabilityWatcher: any = null;
   isScreenBeingShared: boolean = false;
   wasVisibleBeforeSharing: boolean = false;
-  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any; } = { available: null, lastError: null, lastCheckedAt: null };
+  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any } = {
+    available: null,
+    lastError: null,
+    lastCheckedAt: null,
+  };
   isCheckingScreenCaptureStatus: boolean = false;
   isInitialized: boolean = false;
   isInitializing: boolean = false;
@@ -29,14 +32,14 @@ class WindowManager {
   focusLocked: boolean = false;
   bindWindows: boolean = true;
   windowGap: number = 10;
-  boundWindowsPosition: { x: number; y: number; } = { x: 0, y: 0 };
+  boundWindowsPosition: { x: number; y: number } = { x: 0, y: 0 };
   windowConfigs: Record<string, any> = {};
   _cursorCssNone: string = "";
   _cursorCssDefault: string = "";
   _warnedNoContentProtection: boolean = false;
-  constructor () {
+  constructor() {
     this.windows = new Map();
-    this.activeWindow = 'main';
+    this.activeWindow = "main";
     this.isInteractive = true; // main toolbar always interactive; overlays go stealth separately
     this.isVisible = false;
     this.currentDisplay = null;
@@ -49,7 +52,7 @@ class WindowManager {
     this.screenCaptureStatus = {
       available: null,
       lastError: null,
-      lastCheckedAt: null
+      lastCheckedAt: null,
     };
     this.isCheckingScreenCaptureStatus = false;
     this.isInitialized = false;
@@ -71,29 +74,29 @@ class WindowManager {
         width: 380,
         height: 35,
         useContentSize: true,
-        file: 'index.html',
-        title: 'Stealth Screen'
+        file: "index.html",
+        title: "Stealth Screen",
       },
       chat: {
         width: 840,
         height: 700,
-        file: 'chat.html',
-        title: 'Chat'
+        file: "chat.html",
+        title: "Chat",
       },
       llmResponse: {
         width: 840,
         height: 480,
-        file: 'llm-response.html',
-        title: 'AI Response',
-        alwaysOnTop: true
+        file: "llm-response.html",
+        title: "AI Response",
+        alwaysOnTop: true,
       },
       settings: {
         width: 400,
         height: 380,
-        file: 'settings.html',
-        title: 'Settings',
+        file: "settings.html",
+        title: "Settings",
         frame: false,
-        titleBarStyle: 'hidden',
+        titleBarStyle: "hidden",
         transparent: true,
         skipTaskbar: true,
         resizable: false,
@@ -102,15 +105,15 @@ class WindowManager {
         closable: false,
         alwaysOnTop: true,
         visibleOnAllWorkspaces: true,
-        fullscreenable: false
+        fullscreenable: false,
       },
       onboarding: {
         width: 560,
         height: 680,
-        file: 'onboarding.html',
-        title: 'Welcome to Stealth Screen',
+        file: "onboarding.html",
+        title: "Welcome to Stealth Screen",
         frame: false,
-        titleBarStyle: 'hidden',
+        titleBarStyle: "hidden",
         transparent: true,
         skipTaskbar: true,
         resizable: false,
@@ -119,8 +122,8 @@ class WindowManager {
         closable: true,
         alwaysOnTop: true,
         visibleOnAllWorkspaces: true,
-        fullscreenable: false
-      }
+        fullscreenable: false,
+      },
     };
 
     this.init();
@@ -168,15 +171,15 @@ class WindowManager {
   }
 
   async showMainWindow() {
-    const mainWindow = this.windows.get('main');
+    const mainWindow = this.windows.get("main");
     if (!mainWindow) return;
 
     // Immediate always-on-top enforcement for main window
-    if (process.platform === 'darwin') {
+    if (process.platform === "darwin") {
       try {
         mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL as any, 2);
       } catch (error) {
-        mainWindow.setAlwaysOnTop(true, 'floating', 2);
+        mainWindow.setAlwaysOnTop(true, "floating", 2);
       }
     } else {
       mainWindow.setAlwaysOnTop(true);
@@ -189,11 +192,11 @@ class WindowManager {
     // Additional enforcement after showing
     await this.delay(200);
     if (!mainWindow.isDestroyed()) {
-      if (process.platform === 'darwin') {
+      if (process.platform === "darwin") {
         try {
           mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
         } catch (error) {
-          mainWindow.setAlwaysOnTop(true, 'floating', 2);
+          mainWindow.setAlwaysOnTop(true, "floating", 2);
         }
       } else {
         mainWindow.setAlwaysOnTop(true);
@@ -202,24 +205,24 @@ class WindowManager {
 
     this.isVisible = true;
     // Notify renderer to refresh speech availability
-    mainWindow.webContents.send('main-window-shown', {});
+    mainWindow.webContents.send("main-window-shown", {});
   }
 
   async createMainWindow(options: { autoShow?: boolean } = {}) {
     const { autoShow = true } = options;
-    if (this.windows.has('main')) {
-      return this.windows.get('main');
+    if (this.windows.has("main")) {
+      return this.windows.get("main");
     }
-    const window = await this.createWindow('main', false); // Don't show during creation
-    this.windows.set('main', window);
+    const window = await this.createWindow("main", false); // Don't show during creation
+    this.windows.set("main", window);
 
     // Always-on-top must be set even when we're deferring the visual
     // show — it persists into the future showOnCurrentDesktop call.
-    if (process.platform === 'darwin') {
+    if (process.platform === "darwin") {
       try {
         window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
       } catch (error) {
-        window.setAlwaysOnTop(true, 'floating', 2);
+        window.setAlwaysOnTop(true, "floating", 2);
       }
     } else {
       window.setAlwaysOnTop(true);
@@ -235,11 +238,11 @@ class WindowManager {
         // Additional enforcement after showing
         setTimeout(() => {
           if (!window.isDestroyed()) {
-            if (process.platform === 'darwin') {
+            if (process.platform === "darwin") {
               try {
                 window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
               } catch (error) {
-                window.setAlwaysOnTop(true, 'floating', 2);
+                window.setAlwaysOnTop(true, "floating", 2);
               }
             } else {
               window.setAlwaysOnTop(true);
@@ -253,32 +256,32 @@ class WindowManager {
   }
 
   async createChatWindow() {
-    if (this.windows.has('chat')) {
-      return this.windows.get('chat');
+    if (this.windows.has("chat")) {
+      return this.windows.get("chat");
     }
-    const window = await this.createWindow('chat');
-    this.windows.set('chat', window);
+    const window = await this.createWindow("chat");
+    this.windows.set("chat", window);
     window.hide();
     return window;
   }
 
   async createLLMResponseWindow() {
-    if (this.windows.has('llmResponse')) {
-      return this.windows.get('llmResponse');
+    if (this.windows.has("llmResponse")) {
+      return this.windows.get("llmResponse");
     }
-    const window = await this.createWindow('llmResponse');
-    this.windows.set('llmResponse', window);
+    const window = await this.createWindow("llmResponse");
+    this.windows.set("llmResponse", window);
 
     window.hide();
     return window;
   }
 
   async createSettingsWindow() {
-    if (this.windows.has('settings')) {
-      return this.windows.get('settings');
+    if (this.windows.has("settings")) {
+      return this.windows.get("settings");
     }
-    const window = await this.createWindow('settings');
-    this.windows.set('settings', window);
+    const window = await this.createWindow("settings");
+    this.windows.set("settings", window);
     window.hide();
     return window;
   }
@@ -295,7 +298,7 @@ class WindowManager {
       width: windowConfig.width,
       height: windowConfig.height,
       webPreferences: {
-        ...config.get('window.webPreferences'),
+        ...config.get("window.webPreferences"),
         nodeIntegration: false,
         contextIsolation: true,
         backgroundThrottling: false,
@@ -309,20 +312,20 @@ class WindowManager {
       visibleOnAllWorkspaces: true,
       fullscreenable: false,
       // Platform-specific always-on-top settings
-      ...(process.platform === 'darwin' && {
-        level: 'floating' // Start with floating level for macOS
-      })
+      ...(process.platform === "darwin" && {
+        level: "floating", // Start with floating level for macOS
+      }),
     };
 
     // Type-specific window configurations
     let browserWindowOptions;
 
-    if (type === 'settings') {
+    if (type === "settings") {
       // Completely minimal settings window - no decorations at all
       browserWindowOptions = {
         ...baseOptions,
         frame: false,
-        titleBarStyle: 'hidden',
+        titleBarStyle: "hidden",
         transparent: true,
         resizable: false,
         minimizable: false,
@@ -330,21 +333,21 @@ class WindowManager {
         closable: false,
         hasShadow: false,
         backgroundColor: COLOR_TRANSPARENT,
-        level: process.platform === 'darwin' ? 'floating' : undefined,
+        level: process.platform === "darwin" ? "floating" : undefined,
         // Additional macOS flags for better always-on-top behavior
-        ...(process.platform === 'darwin' && {
-          type: 'panel',
+        ...(process.platform === "darwin" && {
+          type: "panel",
           acceptFirstMouse: true,
-          disableAutoHideCursor: true
-        })
+          disableAutoHideCursor: true,
+        }),
       };
-    } else if (type === 'onboarding') {
+    } else if (type === "onboarding") {
       // First-run onboarding wizard — same frameless/panel style as
       // settings, but closable (X button) and slightly larger.
       browserWindowOptions = {
         ...baseOptions,
         frame: false,
-        titleBarStyle: 'hidden',
+        titleBarStyle: "hidden",
         transparent: true,
         resizable: false,
         minimizable: false,
@@ -352,19 +355,19 @@ class WindowManager {
         closable: true,
         hasShadow: true,
         backgroundColor: COLOR_TRANSPARENT,
-        level: process.platform === 'darwin' ? 'floating' : undefined,
-        ...(process.platform === 'darwin' && {
-          type: 'panel',
+        level: process.platform === "darwin" ? "floating" : undefined,
+        ...(process.platform === "darwin" && {
+          type: "panel",
           acceptFirstMouse: true,
-          disableAutoHideCursor: true
-        })
+          disableAutoHideCursor: true,
+        }),
       };
-    } else if (type === 'main') {
+    } else if (type === "main") {
       // Main window configuration - fit to content, completely frameless
       browserWindowOptions = {
         ...baseOptions,
         frame: false,
-        titleBarStyle: 'hidden',
+        titleBarStyle: "hidden",
         titleBarOverlay: false,
         transparent: true,
         backgroundColor: COLOR_TRANSPARENT,
@@ -380,20 +383,20 @@ class WindowManager {
         useContentSize: windowConfig.useContentSize || false,
         thickFrame: false,
         focusable: true,
-        ...(process.platform === 'darwin' && {
-          titleBarStyle: 'hiddenInset',
+        ...(process.platform === "darwin" && {
+          titleBarStyle: "hiddenInset",
           trafficLightPosition: { x: -100, y: -100 },
           acceptFirstMouse: true,
-          disableAutoHideCursor: true
+          disableAutoHideCursor: true,
         }),
-        level: process.platform === 'darwin' ? 'floating' : undefined,
+        level: process.platform === "darwin" ? "floating" : undefined,
       };
-    } else if (type === 'llmResponse') {
+    } else if (type === "llmResponse") {
       // LLM Response window - completely frameless, just content
       browserWindowOptions = {
         ...baseOptions,
         frame: false,
-        titleBarStyle: 'hidden',
+        titleBarStyle: "hidden",
         transparent: true,
         backgroundColor: COLOR_TRANSPARENT,
         resizable: true,
@@ -402,58 +405,58 @@ class WindowManager {
         closable: false,
         hasShadow: false,
         thickFrame: false,
-        ...(process.platform === 'darwin' && {
-          titleBarStyle: 'hiddenInset',
+        ...(process.platform === "darwin" && {
+          titleBarStyle: "hiddenInset",
           trafficLightPosition: { x: -100, y: -100 },
-          acceptFirstMouse: true
+          acceptFirstMouse: true,
         }),
-        level: process.platform === 'darwin' ? 'floating' : undefined,
+        level: process.platform === "darwin" ? "floating" : undefined,
       };
-    } else if (type === 'chat') {
+    } else if (type === "chat") {
       // Chat window - frameless without window controls
       browserWindowOptions = {
         ...baseOptions,
-        minWidth: config.get('window.minWidth'),
-        minHeight: config.get('window.minHeight'),
-        maxWidth: config.get('window.maxWidth'),
-        maxHeight: config.get('window.maxHeight'),
+        minWidth: config.get("window.minWidth"),
+        minHeight: config.get("window.minHeight"),
+        maxWidth: config.get("window.maxWidth"),
+        maxHeight: config.get("window.maxHeight"),
         frame: false,
-        titleBarStyle: 'hidden',
+        titleBarStyle: "hidden",
         transparent: true,
         resizable: true,
         minimizable: false,
         maximizable: false,
         closable: false,
         hasShadow: true,
-        ...(process.platform === 'darwin' && {
-          titleBarStyle: 'hiddenInset',
+        ...(process.platform === "darwin" && {
+          titleBarStyle: "hiddenInset",
           trafficLightPosition: { x: -100, y: -100 },
-          acceptFirstMouse: true
+          acceptFirstMouse: true,
         }),
-        level: process.platform === 'darwin' ? 'floating' : undefined,
+        level: process.platform === "darwin" ? "floating" : undefined,
       };
     } else {
       // Other windows (skills)
       browserWindowOptions = {
         ...baseOptions,
-        minWidth: config.get('window.minWidth'),
-        minHeight: config.get('window.minHeight'),
-        maxWidth: config.get('window.maxWidth'),
-        maxHeight: config.get('window.maxHeight'),
+        minWidth: config.get("window.minWidth"),
+        minHeight: config.get("window.minHeight"),
+        maxWidth: config.get("window.maxWidth"),
+        maxHeight: config.get("window.maxHeight"),
         frame: true,
-        titleBarStyle: 'default',
+        titleBarStyle: "default",
         transparent: false,
         resizable: true,
         minimizable: false,
         maximizable: true,
         closable: true,
         hasShadow: true,
-        level: process.platform === 'darwin' ? 'floating' : undefined,
+        level: process.platform === "darwin" ? "floating" : undefined,
       };
     }
 
     // Windows-specific settings
-    if (process.platform === 'win32') {
+    if (process.platform === "win32") {
       browserWindowOptions = {
         ...browserWindowOptions,
         parent: null,
@@ -465,7 +468,9 @@ class WindowManager {
     (browserWindowOptions as any).kiosk = false;
     (browserWindowOptions as any).simpleFullscreen = false;
 
-    const window = new BrowserWindow(browserWindowOptions as unknown as Electron.BrowserWindowConstructorOptions);
+    const window = new BrowserWindow(
+      browserWindowOptions as unknown as Electron.BrowserWindowConstructorOptions,
+    );
 
     // Mute all audio output from every window
     window.webContents.setAudioMuted(true);
@@ -478,9 +483,9 @@ class WindowManager {
       if (/^https?:\/\//i.test(url)) {
         shell.openExternal(url);
       }
-      return { action: 'deny' };
+      return { action: "deny" };
     });
-    window.webContents.on('will-navigate', (event, url) => {
+    window.webContents.on("will-navigate", (event, url) => {
       if (/^https?:\/\//i.test(url) && url !== window.webContents.getURL()) {
         event.preventDefault();
         shell.openExternal(url);
@@ -498,29 +503,31 @@ class WindowManager {
 
     // Main toolbar always interactive. Overlay windows start stealth
     // (cursor:none + click-through) so cursor stays relative to underlying app.
-    if (type === 'main') {
+    if (type === "main") {
       window.setIgnoreMouseEvents(false);
     } else if (this._isOverlayType(type)) {
       window.setIgnoreMouseEvents(true);
       try {
         window.webContents.insertCSS(this._cursorCssNone);
-      } catch { console.error("Error:"); /* logged */ }
+      } catch {
+        console.error("Error:"); /* logged */
+      }
     } else {
       window.setIgnoreMouseEvents(false);
     }
 
     // Horizontal-only resize behavior for main overlay window
-    if (type === 'main') {
+    if (type === "main") {
       try {
         // Small practical minimum width so it can collapse to roughly one icon width
         // Height is managed dynamically; don't lock here to allow programmatic changes
-        if (typeof window.setMinimumSize === 'function') {
+        if (typeof window.setMinimumSize === "function") {
           // Set a conservative minimum width; height will be adjusted via IPC as needed
           window.setMinimumSize(60, windowConfig.height);
         }
 
         // Intercept user-initiated resizes to lock height and allow width changes only
-        window.on('will-resize', (event, newBounds) => {
+        window.on("will-resize", (event, newBounds) => {
           try {
             // Keep current content height; only apply the new width
             const [, currentContentHeight] = window.getContentSize();
@@ -539,17 +546,21 @@ class WindowManager {
               const maxW = this.windowConfigs.main.width;
               const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
               window.setSize(desiredW, Math.max(1, currentWindowHeight));
-            } catch { /* noop */ }
+            } catch {
+              /* noop */
+            }
           }
         });
 
         // When resized (by user or programmatically), keep bound windows aligned at top
-        (window as any).on('resize', (_event: any) => {
+        (window as any).on("resize", (_event: any) => {
           if (this.bindWindows) {
             this.positionBoundWindows();
           }
         });
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
 
     // Show window on current desktop if requested
@@ -557,22 +568,21 @@ class WindowManager {
       this.showOnCurrentDesktop(window);
     }
 
-
     return window;
   }
 
   applyStealthMeasures(window: Electron.BrowserWindow) {
     // Enhanced always-on-top enforcement for all platforms
-    if (process.platform === 'darwin') {
+    if (process.platform === "darwin") {
       // macOS: Use native window level constants for maximum effectiveness
       try {
         // Try the most aggressive levels first
         const levels = [
-          SCREEN_SAVER_LEVEL,    // Highest level
-          POPUP_MENU_LEVEL,     // Menu level
-          'modal-panel',     // Modal panel level
-          'floating',        // Floating level
-          'normal'           // Fallback to normal with alwaysOnTop
+          SCREEN_SAVER_LEVEL, // Highest level
+          POPUP_MENU_LEVEL, // Menu level
+          "modal-panel", // Modal panel level
+          "floating", // Floating level
+          "normal", // Fallback to normal with alwaysOnTop
         ];
 
         let levelSet = false;
@@ -596,7 +606,7 @@ class WindowManager {
               window.setAlwaysOnTop(false);
               setTimeout(() => {
                 if (!window.isDestroyed()) {
-                  window.setAlwaysOnTop(true, 'floating', 1);
+                  window.setAlwaysOnTop(true, "floating", 1);
                 }
               }, 50);
             } catch (error) {
@@ -604,12 +614,11 @@ class WindowManager {
             }
           }
         }, 200);
-
       } catch (error) {
         console.error("Error setting always-on-top level:", error);
         window.setAlwaysOnTop(true);
       }
-    } else if (process.platform === 'win32') {
+    } else if (process.platform === "win32") {
       window.setAlwaysOnTop(true);
       setTimeout(() => {
         if (!window.isDestroyed()) {
@@ -622,7 +631,6 @@ class WindowManager {
           window.setAlwaysOnTop(true);
         }
       }, 500);
-
     } else {
       window.setAlwaysOnTop(true);
 
@@ -649,21 +657,27 @@ class WindowManager {
     const initialCursorCss = this.isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
     try {
       window.webContents.insertCSS(initialCursorCss);
-    } catch { /* webContents may not be ready yet */ }
+    } catch {
+      /* webContents may not be ready yet */
+    }
 
     // Re-inject after page load to guarantee the override sticks
-    window.webContents.on('dom-ready', () => {
+    window.webContents.on("dom-ready", () => {
       if (!window.isDestroyed()) {
         try {
-          window.webContents.insertCSS(this.isInteractive ? this._cursorCssDefault : this._cursorCssNone);
-        } catch { console.error("Error:"); /* logged */ }
+          window.webContents.insertCSS(
+            this.isInteractive ? this._cursorCssDefault : this._cursorCssNone,
+          );
+        } catch {
+          console.error("Error:"); /* logged */
+        }
       }
     });
 
     // Make window undetectable by screen capture (if supported)
     try {
       window.setContentProtection(true);
-      if (process.platform === 'linux' && !this._warnedNoContentProtection) {
+      if (process.platform === "linux" && !this._warnedNoContentProtection) {
         this._warnedNoContentProtection = true;
       }
     } catch (error) {
@@ -674,9 +688,9 @@ class WindowManager {
     const enforceAlwaysOnTop = () => {
       if (!window.isDestroyed()) {
         try {
-          if (process.platform === 'darwin') {
+          if (process.platform === "darwin") {
             // Try multiple levels on macOS
-            window.setAlwaysOnTop(true, 'floating', 1);
+            window.setAlwaysOnTop(true, "floating", 1);
             setTimeout(() => {
               if (!window.isDestroyed()) {
                 window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
@@ -692,20 +706,28 @@ class WindowManager {
     };
 
     // Event-based enforcement
-    window.on('blur', async () => {
-      for (const ms of [50, 200, 500]) { await this.delay(ms); enforceAlwaysOnTop(); }
+    window.on("blur", async () => {
+      for (const ms of [50, 200, 500]) {
+        await this.delay(ms);
+        enforceAlwaysOnTop();
+      }
     });
 
-    window.on('show', async () => {
-      for (const ms of [50, 200]) { await this.delay(ms); enforceAlwaysOnTop(); }
+    window.on("show", async () => {
+      for (const ms of [50, 200]) {
+        await this.delay(ms);
+        enforceAlwaysOnTop();
+      }
     });
 
-    window.on('focus', async () => {
-      await this.delay(50); enforceAlwaysOnTop();
+    window.on("focus", async () => {
+      await this.delay(50);
+      enforceAlwaysOnTop();
     });
 
-    window.on('restore', async () => {
-      await this.delay(50); enforceAlwaysOnTop();
+    window.on("restore", async () => {
+      await this.delay(50);
+      enforceAlwaysOnTop();
     });
 
     // Periodic enforcement every 3 seconds (more frequent)
@@ -716,14 +738,17 @@ class WindowManager {
       }
       enforceAlwaysOnTop();
     }, 3000);
-
   }
 
   positionWindow(window: any, type: string) {
     const display = this.currentDisplay || screen.getPrimaryDisplay();
-    const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
+    const {
+      x: displayX,
+      y: displayY,
+      width: screenWidth,
+    } = display.workArea || display.workAreaSize;
 
-    if (this.bindWindows && (type === 'main' || type === 'llmResponse')) {
+    if (this.bindWindows && (type === "main" || type === "llmResponse")) {
       // Position bound windows together
       this.positionBoundWindows();
       return;
@@ -737,18 +762,17 @@ class WindowManager {
       main: { x: displayX + 50, y: displayY + topMargin },
       chat: { x: displayX + screenWidth - windowWidth - 50, y: displayY + topMargin },
       llmResponse: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin },
-      settings: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin }
+      settings: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin },
     };
 
     const position = (positions as any)[type] || { x: displayX + 100, y: displayY + topMargin };
     window.setPosition(position.x, position.y);
-
   }
 
   // New method to position bound windows (vertical column layout) - Always at top
   positionBoundWindows() {
-    const mainWindow = this.windows.get('main');
-    const llmWindow = this.windows.get('llmResponse');
+    const mainWindow = this.windows.get("main");
+    const llmWindow = this.windows.get("llmResponse");
 
     if (!mainWindow || !llmWindow) return;
 
@@ -769,7 +793,10 @@ class WindowManager {
     const xPosition = displayX + Math.round((screenWidth - maxWidth) / 2);
 
     // Ensure windows don't go outside screen bounds horizontally
-    const adjustedMainX = Math.max(displayX, Math.min(displayX + screenWidth - mainWidth, xPosition));
+    const adjustedMainX = Math.max(
+      displayX,
+      Math.min(displayX + screenWidth - mainWidth, xPosition),
+    );
     const adjustedLlmX = Math.max(displayX, Math.min(displayX + screenWidth - llmWidth, xPosition));
 
     // Position main window (top)
@@ -784,15 +811,14 @@ class WindowManager {
 
     // Update stored position (use main window position as reference)
     this.boundWindowsPosition = { x: adjustedMainX, y: startY };
-
   }
 
   // New method to move bound windows (column layout) - Maintains top positioning preference
   moveBoundWindows(deltaX: number, deltaY: number) {
     if (!this.bindWindows) return;
 
-    const mainWindow = this.windows.get('main');
-    const llmWindow = this.windows.get('llmResponse');
+    const mainWindow = this.windows.get("main");
+    const llmWindow = this.windows.get("llmResponse");
 
     if (!mainWindow || !llmWindow) return;
 
@@ -810,8 +836,14 @@ class WindowManager {
     const topMargin = 20;
     const minY = displayY + topMargin;
 
-    const newMainX = Math.max(displayX, Math.min(displayX + screenWidth - mainWidth, mainX + deltaX));
-    const newMainY = Math.max(minY, Math.min(displayY + screenHeight - totalHeight, mainY + deltaY));
+    const newMainX = Math.max(
+      displayX,
+      Math.min(displayX + screenWidth - mainWidth, mainX + deltaX),
+    );
+    const newMainY = Math.max(
+      minY,
+      Math.min(displayY + screenHeight - totalHeight, mainY + deltaY),
+    );
 
     const newLlmX = Math.max(displayX, Math.min(displayX + screenWidth - llmWidth, llmX + deltaX));
     const newLlmY = newMainY + mainHeight + this.windowGap;
@@ -823,20 +855,19 @@ class WindowManager {
     // Update stored position (use main window as reference)
     this.boundWindowsPosition.x = newMainX;
     this.boundWindowsPosition.y = newMainY;
-
   }
 
   showOnCurrentDesktop(win: any) {
     console.log("[WM] showOnCurrentDesktop called, destroyed:", win?.isDestroyed?.());
     if (!win || win.isDestroyed()) return;
 
-    const llmWin = this.windows.get('llmResponse');
+    const llmWin = this.windows.get("llmResponse");
     const isLLM = llmWin && !llmWin.isDestroyed() && win.id === llmWin.id;
 
     // Reinforce taskbar hiding — show() can reset skipTaskbar on some platforms
     win.setSkipTaskbar(true);
 
-    if (process.platform === 'darwin') {
+    if (process.platform === "darwin") {
       // macOS: prevent space switching and keep visibility stable
       win.hide();
       win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -846,10 +877,14 @@ class WindowManager {
         try {
           win.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
         } catch {
-          try { win.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 2); }
-          catch {
-            try { win.setAlwaysOnTop(true, 'floating', 2); }
-            catch { win.setAlwaysOnTop(true); }
+          try {
+            win.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 2);
+          } catch {
+            try {
+              win.setAlwaysOnTop(true, "floating", 2);
+            } catch {
+              win.setAlwaysOnTop(true);
+            }
           }
         }
       };
@@ -863,7 +898,9 @@ class WindowManager {
         // Reinforce taskbar/dock hiding after show()
         win.setSkipTaskbar(true);
         setMacOSAlwaysOnTop();
-        setTimeout(() => { if (!win.isDestroyed()) setMacOSAlwaysOnTop(); }, 100);
+        setTimeout(() => {
+          if (!win.isDestroyed()) setMacOSAlwaysOnTop();
+        }, 100);
         // Keep LLM window visible across workspaces; others revert
         setTimeout(() => {
           if (win.isDestroyed()) return;
@@ -889,36 +926,33 @@ class WindowManager {
         win.setAlwaysOnTop(true);
       }, 500);
     }
-
   }
 
   setupWindowEventHandlers() {
     this.windows.forEach((window, type) => {
-      window.on('closed', () => {
+      window.on("closed", () => {
         this.windows.delete(type);
       });
 
-      window.on('focus', () => {
+      window.on("focus", () => {
         this.activeWindow = type;
       });
 
       // SIMPLIFIED blur handler - no aggressive re-focusing
-      window.on('blur', () => {
+      window.on("blur", () => {
         // Only log, don't force focus back
       });
 
-      window.on('show', () => {
-      });
+      window.on("show", () => {});
 
-      window.on('hide', () => {
-      });
+      window.on("hide", () => {});
 
       // Handle window minimize attempts
-      window.on('minimize', (event: any) => {
+      window.on("minimize", (event: any) => {
         event.preventDefault();
       });
 
-      window.on('restore', () => {
+      window.on("restore", () => {
         // Simplified restore handling
       });
     });
@@ -926,7 +960,7 @@ class WindowManager {
 
   setupScreenCaptureAvailabilityWatcher() {
     // Avoid screencast portal errors on Linux/Wayland by disabling periodic detection
-    if (process.platform === 'linux') {
+    if (process.platform === "linux") {
       return;
     }
 
@@ -939,7 +973,6 @@ class WindowManager {
     this.screenCaptureAvailabilityWatcher = setInterval(async () => {
       await this.checkScreenCaptureAvailability();
     }, 5000); // Check every 5 seconds instead of 1
-
   }
 
   async checkScreenCaptureAvailability() {
@@ -952,20 +985,20 @@ class WindowManager {
 
     try {
       await desktopCapturer.getSources({
-        types: ['screen', 'window'],
-        thumbnailSize: { width: 1, height: 1 }
+        types: ["screen", "window"],
+        thumbnailSize: { width: 1, height: 1 },
       });
 
       this.screenCaptureStatus = {
         available: true,
         lastError: null,
-        lastCheckedAt: checkedAt
+        lastCheckedAt: checkedAt,
       };
     } catch (error) {
       this.screenCaptureStatus = {
         available: false,
         lastError: error.message,
-        lastCheckedAt: checkedAt
+        lastCheckedAt: checkedAt,
       };
     } finally {
       this.isCheckingScreenCaptureStatus = false;
@@ -988,7 +1021,6 @@ class WindowManager {
   }
 
   handleScreenSharingStarted() {
-
     this.windows.forEach((window: any, _type: string) => {
       if (!window.isDestroyed()) {
         window.hide();
@@ -998,7 +1030,6 @@ class WindowManager {
   }
 
   handleScreenSharingStopped() {
-
     if (this.wasVisibleBeforeSharing) {
       this.moveWindowsToActiveScreen();
       this.showAllWindows();
@@ -1006,7 +1037,7 @@ class WindowManager {
   }
 
   switchToWindow(windowType: string) {
-    if (this.windows.has('chat') && this.windows.get('chat').isVisible()) {
+    if (this.windows.has("chat") && this.windows.get("chat").isVisible()) {
       this.hideChatWindow();
       return;
     }
@@ -1024,7 +1055,6 @@ class WindowManager {
       this.showOnCurrentDesktop(targetWindow);
 
       this.activeWindow = windowType;
-
     }
   }
 
@@ -1034,7 +1064,8 @@ class WindowManager {
     }
 
     this.windows.forEach((window, type) => {
-      if (type !== 'llmResponse') { // Don't show LLM response unless it has content
+      if (type !== "llmResponse") {
+        // Don't show LLM response unless it has content
         this.showOnCurrentDesktop(window);
       }
     });
@@ -1044,12 +1075,11 @@ class WindowManager {
     if (activeWindow) {
       activeWindow.focus();
     }
-
   }
 
   hideAllWindows() {
     this.windows.forEach((window, type) => {
-      if (type !== 'llmResponse') {
+      if (type !== "llmResponse") {
         window.hide();
       }
     });
@@ -1073,7 +1103,7 @@ class WindowManager {
 
   // Overlay window types that should go stealth (cursor:none, click-through)
   _isOverlayType(type: string) {
-    return type === 'llmResponse' || type === 'chat';
+    return type === "llmResponse" || type === "chat";
   }
 
   // Apply stealth mode to overlay windows only — main toolbar stays interactive
@@ -1083,7 +1113,9 @@ class WindowManager {
         window.setIgnoreMouseEvents(true);
         try {
           window.webContents.insertCSS(this._cursorCssNone);
-        } catch { console.error("Error:"); /* logged */ }
+        } catch {
+          console.error("Error:"); /* logged */
+        }
       }
     });
   }
@@ -1096,18 +1128,22 @@ class WindowManager {
     this.windows.forEach((window, type) => {
       if (window.isDestroyed()) return;
 
-      if (type === 'main') {
+      if (type === "main") {
         window.setIgnoreMouseEvents(false);
         try {
           window.webContents.insertCSS(this._cursorCssDefault);
-        } catch { console.error("Error:"); /* logged */ }
+        } catch {
+          console.error("Error:"); /* logged */
+        }
       } else {
         window.setIgnoreMouseEvents(!interactive);
         try {
           window.webContents.insertCSS(cursorCss);
-        } catch { console.error("Error:"); /* logged */ }
+        } catch {
+          console.error("Error:"); /* logged */
+        }
       }
-      window.webContents.send('interaction-mode-changed', interactive);
+      window.webContents.send("interaction-mode-changed", interactive);
     });
   }
 
@@ -1125,13 +1161,13 @@ class WindowManager {
     this.windows.forEach((window: BrowserWindow) => {
       if (!window.isDestroyed()) {
         try {
-          if (process.platform === 'darwin') {
+          if (process.platform === "darwin") {
             // Try multiple levels for macOS
             window.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 1);
 
             setTimeout(() => {
               if (!window.isDestroyed()) {
-                window.setAlwaysOnTop(true, 'floating', 1);
+                window.setAlwaysOnTop(true, "floating", 1);
               }
             }, 100);
 
@@ -1161,7 +1197,6 @@ class WindowManager {
         }
       }
     });
-
   }
 
   // Public method to manually enforce always-on-top for all windows
@@ -1178,14 +1213,14 @@ class WindowManager {
         try {
           const isAlwaysOnTop = window.isAlwaysOnTop();
 
-          if (process.platform === 'darwin') {
+          if (process.platform === "darwin") {
             window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
             setTimeout(() => {
               if (!window.isDestroyed()) {
                 window.setAlwaysOnTop(true, POPUP_MENU_LEVEL, 2);
                 setTimeout(() => {
                   if (!window.isDestroyed()) {
-                    window.setAlwaysOnTop(true, 'floating', 2);
+                    window.setAlwaysOnTop(true, "floating", 2);
                   }
                 }, 50);
               }
@@ -1204,24 +1239,22 @@ class WindowManager {
             success: true,
             isAlwaysOnTop: isAlwaysOnTop,
             isVisible: window.isVisible(),
-            isDestroyed: window.isDestroyed()
+            isDestroyed: window.isDestroyed(),
           };
-
         } catch (error) {
           (results as any)[type] = {
             success: false,
             error: error.message,
-            isDestroyed: window.isDestroyed()
+            isDestroyed: window.isDestroyed(),
           };
         }
       } else {
         (results as any)[type] = {
           success: false,
-          error: 'Window is destroyed'
+          error: "Window is destroyed",
         };
       }
     });
-
 
     return results;
   }
@@ -1233,7 +1266,7 @@ class WindowManager {
       return;
     }
 
-    const llmWindow = this.windows.get('llmResponse');
+    const llmWindow = this.windows.get("llmResponse");
     if (!llmWindow) {
       return;
     }
@@ -1243,10 +1276,10 @@ class WindowManager {
       return;
     }
 
-    llmWindow.webContents.send('display-llm-response', {
+    llmWindow.webContents.send("display-llm-response", {
       content,
       metadata,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     });
 
     this.showOnCurrentDesktop(llmWindow);
@@ -1255,7 +1288,6 @@ class WindowManager {
     if (this.bindWindows) {
       this.positionBoundWindows();
     }
-
   }
 
   showLLMLoading(): void {
@@ -1263,9 +1295,9 @@ class WindowManager {
       return;
     }
 
-    const llmWindow = this.windows.get('llmResponse');
+    const llmWindow = this.windows.get("llmResponse");
     if (llmWindow) {
-      llmWindow.webContents.send('show-loading');
+      llmWindow.webContents.send("show-loading");
       this.showOnCurrentDesktop(llmWindow);
 
       // Position bound windows when LLM loading is shown
@@ -1276,7 +1308,7 @@ class WindowManager {
   }
 
   hideLLMResponse(): void {
-    const llmWindow = this.windows.get('llmResponse');
+    const llmWindow = this.windows.get("llmResponse");
     if (llmWindow) {
       llmWindow.hide();
     }
@@ -1285,21 +1317,20 @@ class WindowManager {
   showSettings() {
     if (this.isScreenBeingShared) return;
 
-    const settingsWindow = this.windows.get('settings');
+    const settingsWindow = this.windows.get("settings");
     if (settingsWindow) {
       this.showOnCurrentDesktop(settingsWindow);
       this.centerWindow(settingsWindow); // This now positions at top-center
 
       // Notify that settings window is shown
       setTimeout(() => {
-        settingsWindow.webContents.send('settings-window-shown');
+        settingsWindow.webContents.send("settings-window-shown");
       }, 50);
-
     }
   }
 
   hideSettings() {
-    const settingsWindow = this.windows.get('settings');
+    const settingsWindow = this.windows.get("settings");
     if (settingsWindow) {
       settingsWindow.hide();
     }
@@ -1308,15 +1339,14 @@ class WindowManager {
   async showOnboarding() {
     if (this.isScreenBeingShared) return null;
 
-    let onboardingWindow = this.windows.get('onboarding');
+    let onboardingWindow = this.windows.get("onboarding");
     if (!onboardingWindow) {
-      onboardingWindow = await this.createWindow('onboarding');
-      this.windows.set('onboarding', onboardingWindow);
+      onboardingWindow = await this.createWindow("onboarding");
+      this.windows.set("onboarding", onboardingWindow);
 
       // Once the wizard renderer signals it's ready, send it the
       // current first-run status so it can pre-populate correctly.
-      onboardingWindow.webContents.once('did-finish-load', () => {
-      });
+      onboardingWindow.webContents.once("did-finish-load", () => {});
     }
 
     this.showOnCurrentDesktop(onboardingWindow);
@@ -1326,22 +1356,22 @@ class WindowManager {
   }
 
   hideOnboarding() {
-    const onboardingWindow = this.windows.get('onboarding');
+    const onboardingWindow = this.windows.get("onboarding");
     if (onboardingWindow) {
       onboardingWindow.hide();
     }
   }
 
   closeOnboarding() {
-    const onboardingWindow = this.windows.get('onboarding');
+    const onboardingWindow = this.windows.get("onboarding");
     if (onboardingWindow && !onboardingWindow.isDestroyed()) {
       onboardingWindow.close();
     }
-    this.windows.delete('onboarding');
+    this.windows.delete("onboarding");
   }
 
   expandLLMWindow(contentMetrics = null) {
-    const llmWindow = this.windows.get('llmResponse');
+    const llmWindow = this.windows.get("llmResponse");
     if (!llmWindow || this.isScreenBeingShared) return;
 
     const optimalSize = this.calculateOptimalWindowSize(contentMetrics);
@@ -1358,7 +1388,6 @@ class WindowManager {
     } else {
       this.centerWindow(llmWindow);
     }
-
   }
 
   calculateOptimalWindowSize(contentMetrics: any) {
@@ -1369,20 +1398,24 @@ class WindowManager {
     const width = Math.min(840, screenWidth * 0.85);
     let height = 480;
 
-    if (contentMetrics && typeof contentMetrics === 'object') {
+    if (contentMetrics && typeof contentMetrics === "object") {
       const lineCount = Number(contentMetrics.lineCount) || 20;
       height = Math.min(Math.max(lineCount * 22 + 80, 300), screenHeight * 0.8);
     }
 
     return {
       width: Math.round(Number(width)) || 840,
-      height: Math.round(Number(height)) || 480
+      height: Math.round(Number(height)) || 480,
     };
   }
 
   centerWindow(window: any) {
     const display = this.currentDisplay || screen.getPrimaryDisplay();
-    const { x: displayX, y: displayY, width: screenWidth } = display.workArea || display.workAreaSize;
+    const {
+      x: displayX,
+      y: displayY,
+      width: screenWidth,
+    } = display.workArea || display.workAreaSize;
     const [windowWidth] = window.getSize();
 
     // Center horizontally but position at top
@@ -1391,7 +1424,6 @@ class WindowManager {
     const y = displayY + topMargin;
 
     window.setPosition(x, y);
-
   }
 
   broadcastToAllWindows(channel: string, data: unknown) {
@@ -1404,7 +1436,6 @@ class WindowManager {
         // Window frame disposed — skip silently
       }
     });
-
   }
 
   sendToWindow(type: string, channel: string, data: unknown): void {
@@ -1434,7 +1465,7 @@ class WindowManager {
         isVisible: window.isVisible(),
         isFocused: window.isFocused(),
         position: window.getPosition(),
-        size: window.getSize()
+        size: window.getSize(),
       };
     });
 
@@ -1444,7 +1475,7 @@ class WindowManager {
       isInteractive: this.isInteractive,
       isVisible: this.isVisible,
       isScreenBeingShared: this.isScreenBeingShared,
-      screenCaptureStatus: { ...this.screenCaptureStatus }
+      screenCaptureStatus: { ...this.screenCaptureStatus },
     };
   }
 
@@ -1472,7 +1503,6 @@ class WindowManager {
       clearInterval(this.screenCaptureAvailabilityWatcher);
       this.screenCaptureAvailabilityWatcher = null;
     }
-
   }
 
   setupScreenTracking() {
@@ -1480,15 +1510,15 @@ class WindowManager {
     const cursorPoint = screen.getCursorScreenPoint();
     this.currentDisplay = screen.getDisplayNearestPoint(cursorPoint);
 
-    screen.on('display-added', () => {
+    screen.on("display-added", () => {
       this.handleDisplayChange();
     });
 
-    screen.on('display-removed', () => {
+    screen.on("display-removed", () => {
       this.handleDisplayChange();
     });
 
-    screen.on('display-metrics-changed', () => {
+    screen.on("display-metrics-changed", () => {
       this.handleDisplayChange();
     });
 
@@ -1499,7 +1529,6 @@ class WindowManager {
 
     // SIMPLIFIED desktop tracking
     this.setupDesktopTracking();
-
   }
 
   handleDisplayChange() {
@@ -1517,7 +1546,6 @@ class WindowManager {
     if (!this.currentDisplay || activeDisplay.id !== this.currentDisplay.id) {
       this.currentDisplay = activeDisplay;
       this.moveWindowsToActiveScreen();
-
     }
   }
 
@@ -1528,8 +1556,8 @@ class WindowManager {
 
     // Handle bound windows specially
     if (this.bindWindows) {
-      const mainWindow = this.windows.get('main');
-      const llmWindow = this.windows.get('llmResponse');
+      const mainWindow = this.windows.get("main");
+      const llmWindow = this.windows.get("llmResponse");
 
       if (mainWindow && llmWindow && !mainWindow.isDestroyed() && !llmWindow.isDestroyed()) {
         // Position bound windows on the new screen and ensure they appear on current desktop
@@ -1542,7 +1570,7 @@ class WindowManager {
     this.windows.forEach((window, type) => {
       if (window && !window.isDestroyed()) {
         // Skip main and llmResponse if they're bound (already handled above)
-        if (this.bindWindows && (type === 'main' || type === 'llmResponse')) {
+        if (this.bindWindows && (type === "main" || type === "llmResponse")) {
           return;
         }
 
@@ -1554,23 +1582,23 @@ class WindowManager {
         const topMargin = 20;
 
         switch (type) {
-          case 'main':
+          case "main":
             newX = displayX + 50;
             newY = displayY + topMargin;
             break;
-          case 'chat':
+          case "chat":
             newX = displayX + displayWidth - windowWidth - 50;
             newY = displayY + topMargin;
             break;
-          case 'skills':
+          case "skills":
             newX = displayX + 50;
             newY = displayY + topMargin + 100; // Slightly lower to avoid overlap
             break;
-          case 'llmResponse':
+          case "llmResponse":
             newX = displayX + (displayWidth - windowWidth) / 2;
             newY = displayY + topMargin;
             break;
-          case 'settings':
+          case "settings":
             newX = displayX + (displayWidth - windowWidth) / 2;
             newY = displayY + topMargin;
             break;
@@ -1582,7 +1610,7 @@ class WindowManager {
         window.setPosition(Math.round(newX), Math.round(newY));
 
         // Ensure always-on-top is maintained after moving
-        if (process.platform === 'darwin') {
+        if (process.platform === "darwin") {
           window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
         } else {
           window.setAlwaysOnTop(true);
@@ -1592,7 +1620,6 @@ class WindowManager {
         if (window.isVisible()) {
           this.showOnCurrentDesktop(window);
         }
-
       }
     });
   }
@@ -1602,14 +1629,13 @@ class WindowManager {
     this.desktopWatcher = setInterval(() => {
       this.trackDesktopChanges();
     }, 10000); // Changed from 1500ms to 10000ms (10 seconds)
-
   }
 
   trackDesktopChanges() {
     if (this.isScreenBeingShared) return;
 
     // Simplified tracking - just log changes
-    if (process.platform === 'darwin') {
+    if (process.platform === "darwin") {
       const cursorPoint = screen.getCursorScreenPoint();
       const currentSpaceSignature = `${cursorPoint.x}_${cursorPoint.y}`;
       this.lastActiveSpace = currentSpaceSignature;
@@ -1635,8 +1661,8 @@ class WindowManager {
 
     if (enabled) {
       // Position bound windows when binding is enabled
-      const mainWindow = this.windows.get('main');
-      const llmWindow = this.windows.get('llmResponse');
+      const mainWindow = this.windows.get("main");
+      const llmWindow = this.windows.get("llmResponse");
 
       if (mainWindow && llmWindow) {
         this.positionBoundWindows();
@@ -1653,7 +1679,7 @@ class WindowManager {
     return {
       enabled: this.bindWindows,
       gap: this.windowGap,
-      position: this.boundWindowsPosition
+      position: this.boundWindowsPosition,
     };
   }
 
@@ -1669,14 +1695,14 @@ class WindowManager {
   }
 
   showChatWindow() {
-    const chatWindow = this.windows.get('chat');
+    const chatWindow = this.windows.get("chat");
     if (chatWindow && !chatWindow.isDestroyed()) {
       this.showOnCurrentDesktop(chatWindow);
     }
   }
 
   hideChatWindow() {
-    const chatWindow = this.windows.get('chat');
+    const chatWindow = this.windows.get("chat");
     if (chatWindow && !chatWindow.isDestroyed()) {
       chatWindow.hide();
     }
@@ -1686,22 +1712,21 @@ class WindowManager {
     this.isRecording = true;
     this.showChatWindow();
     // Notify all windows about recording state
-    this.broadcastToAllWindows('recording-started', {});
+    this.broadcastToAllWindows("recording-started", {});
   }
 
   handleRecordingStopped() {
     this.isRecording = false;
     // Notify all windows about recording state
-    this.broadcastToAllWindows('recording-stopped', {});
+    this.broadcastToAllWindows("recording-stopped", {});
   }
 
   broadcastSkillChange(skill: string) {
     this.windows.forEach((window) => {
       if (!window.isDestroyed()) {
-        window.webContents.send('skill-changed', { skill });
+        window.webContents.send("skill-changed", { skill });
       }
     });
-
   }
 }
 

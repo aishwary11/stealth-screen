@@ -7,7 +7,11 @@ const CHANNEL_TRANSCRIPTION_LLM_RESPONSE = "transcription-llm-response";
 const IPC_TRANSCRIPTION_RESPONSE_START = "transcription-llm-response-start";
 const IPC_TRANSCRIPTION_RESPONSE_CHUNK = "transcription-llm-response-chunk";
 
-const SKILLS_REQUIRING_PROGRAMMING_LANGUAGE: ReadonlySet<string> = new Set(['dsa', 'programming', 'capture']);
+const SKILLS_REQUIRING_PROGRAMMING_LANGUAGE: ReadonlySet<string> = new Set([
+  "dsa",
+  "programming",
+  "capture",
+]);
 
 export function needsLanguageContext(skill: string): boolean {
   return SKILLS_REQUIRING_PROGRAMMING_LANGUAGE.has(skill);
@@ -17,7 +21,7 @@ export function generateMessageId(prefix: string, seq: number): string {
   return `${prefix}-${Date.now()}-${seq}`;
 }
 
-export function nextResponseSeq(state: { _responseSeq?: number; }): number {
+export function nextResponseSeq(state: { _responseSeq?: number }): number {
   state._responseSeq = (state._responseSeq || 0) + 1;
   return state._responseSeq;
 }
@@ -50,21 +54,21 @@ interface LLMService {
     skill: string,
     sessionMemory: unknown[],
     programmingLanguage: string | null,
-    onDelta: (delta: string) => void
+    onDelta: (delta: string) => void,
   ): Promise<LLMResult>;
   processTextWithSkillStream(
     text: string,
     skill: string,
     sessionMemory: unknown[],
     programmingLanguage: string | null,
-    onDelta: (delta: string) => void
+    onDelta: (delta: string) => void,
   ): Promise<LLMResult>;
   processTranscriptionWithIntelligentResponseStream(
     text: string,
     skill: string,
     sessionMemory: unknown[],
     programmingLanguage: string | null,
-    onDelta: (delta: string) => void
+    onDelta: (delta: string) => void,
   ): Promise<LLMResult>;
   generateIntelligentFallbackResponse(text: string, skill: string): LLMResult;
 }
@@ -105,20 +109,26 @@ interface MutableState {
 
 export async function processScreenshotOCR(
   deps: OrchestratorDeps,
-  state: MutableState
+  state: MutableState,
 ): Promise<void> {
   const { captureService, llmService, sessionManager, windowManager, broadcast } = deps;
   if (!captureService) throw new Error("captureService is required");
 
   windowManager.showLLMLoading();
-  process.stderr.write('[Orchestrator] Screenshot OCR started\n');
+  process.stderr.write("[Orchestrator] Screenshot OCR started\n");
   const capture = await captureService.captureAndProcess();
-  process.stderr.write('[Orchestrator] Capture done: buffer=' + (capture.imageBuffer?.length || 0) + ' mime=' + capture.mimeType + '\n');
+  process.stderr.write(
+    "[Orchestrator] Capture done: buffer=" +
+      (capture.imageBuffer?.length || 0) +
+      " mime=" +
+      capture.mimeType +
+      "\n",
+  );
 
   if (!capture.imageBuffer?.length) {
     windowManager.hideLLMResponse();
-    broadcast('ocr-error', {
-      error: 'Failed to capture screenshot image',
+    broadcast("ocr-error", {
+      error: "Failed to capture screenshot image",
       timestamp: new Date().toISOString(),
     });
     return;
@@ -127,27 +137,45 @@ export async function processScreenshotOCR(
   const sessionHistory = sessionManager.getOptimizedHistory();
   const useLang = needsLanguageContext(state.activeSkill);
   const seq = nextResponseSeq(state);
-  const messageId = generateMessageId('img', seq);
+  const messageId = generateMessageId("img", seq);
 
   windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_START, {
-    messageId, skill: state.activeSkill,
+    messageId,
+    skill: state.activeSkill,
   });
 
-  process.stderr.write('[Orchestrator] Calling LLM, skill=' + state.activeSkill + ' lang=' + state.codingLanguage + '\n');
+  process.stderr.write(
+    "[Orchestrator] Calling LLM, skill=" +
+      state.activeSkill +
+      " lang=" +
+      state.codingLanguage +
+      "\n",
+  );
   const llmResult = await llmService.processImageWithSkillStream(
     capture.imageBuffer,
-    capture.mimeType || 'image/png',
+    capture.mimeType || "image/png",
     state.activeSkill,
     sessionHistory.recent,
     useLang ? state.codingLanguage : null,
     (delta) => {
       windowManager.sendToWindow("llmResponse", IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
-        messageId, delta,
+        messageId,
+        delta,
       });
-    }
+    },
   );
-  process.stderr.write('[Orchestrator] LLM response: ' + (llmResult.response?.length || 0) + ' chars, fallback=' + llmResult.metadata?.usedFallback + ', time=' + (llmResult.metadata?.processingTime || 0) + 'ms\n');
-  process.stderr.write('[Orchestrator] Response preview: ' + (llmResult.response || '').substring(0, 9999) + '\n');
+  process.stderr.write(
+    "[Orchestrator] LLM response: " +
+      (llmResult.response?.length || 0) +
+      " chars, fallback=" +
+      llmResult.metadata?.usedFallback +
+      ", time=" +
+      (llmResult.metadata?.processingTime || 0) +
+      "ms\n",
+  );
+  process.stderr.write(
+    "[Orchestrator] Response preview: " + (llmResult.response || "").substring(0, 9999) + "\n",
+  );
   llmResult.metadata = { ...llmResult.metadata, messageId };
 
   sessionManager.addModelResponse(llmResult.response, {
@@ -177,28 +205,32 @@ export async function processTextWithLLM(
   deps: OrchestratorDeps,
   text: string,
   sessionHistory: SessionHistory,
-  state: MutableState
+  state: MutableState,
 ): Promise<void> {
   const { llmService, sessionManager, windowManager, broadcast } = deps;
 
-  sessionManager.addUserInput(text, 'llm_input');
+  sessionManager.addUserInput(text, "llm_input");
   const useLang = needsLanguageContext(state.activeSkill);
   const seq = nextResponseSeq(state);
-  const messageId = generateMessageId('chat', seq);
+  const messageId = generateMessageId("chat", seq);
 
   windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RESPONSE_START, {
-    messageId, skill: state.activeSkill,
+    messageId,
+    skill: state.activeSkill,
   });
   windowManager.showLLMLoading();
 
   const llmResult = await llmService.processTextWithSkillStream(
-    text, state.activeSkill, sessionHistory.recent,
+    text,
+    state.activeSkill,
+    sessionHistory.recent,
     useLang ? state.codingLanguage : null,
     (delta) => {
       windowManager.sendToWindow("llmResponse", IPC_TRANSCRIPTION_RESPONSE_CHUNK, {
-        messageId, delta,
+        messageId,
+        delta,
       });
-    }
+    },
   );
   llmResult.metadata = { ...llmResult.metadata, messageId };
 
@@ -232,11 +264,11 @@ export async function processTranscriptionWithLLM(
   sessionHistory: SessionHistory,
   state: MutableState,
   sendToVoiceTargets: SendToTargets,
-  shouldShowOverlay: ShouldShowOverlay
+  shouldShowOverlay: ShouldShowOverlay,
 ): Promise<void> {
   const { llmService, sessionManager, windowManager } = deps;
 
-  if (!text || typeof text !== 'string' || text.trim().length === 0) return;
+  if (!text || typeof text !== "string" || text.trim().length === 0) return;
   const cleanText = text.trim();
   if (cleanText.length < 2) return;
 
@@ -245,20 +277,23 @@ export async function processTranscriptionWithLLM(
 
   try {
     const seq = nextResponseSeq(state);
-    messageId = generateMessageId('tr', seq);
+    messageId = generateMessageId("tr", seq);
 
     sendToVoiceTargets(IPC_TRANSCRIPTION_RESPONSE_START, {
-      messageId, skill: state.activeSkill,
+      messageId,
+      skill: state.activeSkill,
     });
 
     if (shouldShowOverlay()) windowManager.showLLMLoading();
 
     const llmResult = await llmService.processTranscriptionWithIntelligentResponseStream(
-      cleanText, state.activeSkill, sessionHistory.recent,
+      cleanText,
+      state.activeSkill,
+      sessionHistory.recent,
       useLang ? state.codingLanguage : null,
       (delta) => {
         sendToVoiceTargets(IPC_TRANSCRIPTION_RESPONSE_CHUNK, { messageId, delta });
-      }
+      },
     );
     llmResult.metadata = { ...llmResult.metadata, messageId };
 
@@ -287,7 +322,7 @@ export async function processTranscriptionWithLLM(
     }
   } catch (error) {
     const errMsg = (error as Error).message || String(error);
-    process.stderr.write('[Orchestrator] Transcription LLM failed: ' + errMsg + '\n');
+    process.stderr.write("[Orchestrator] Transcription LLM failed: " + errMsg + "\n");
 
     const fallbackResult = llmService.generateIntelligentFallbackResponse(text, state.activeSkill);
     if (messageId) {

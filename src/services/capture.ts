@@ -2,7 +2,7 @@
  * Screen Capture Service — captures screenshots for OCR processing.
  */
 
-import { desktopCapturer, screen } from 'electron';
+import { desktopCapturer, screen } from "electron";
 
 interface Display {
   id: number;
@@ -27,13 +27,13 @@ let isProcessing = false;
 
 export function listDisplays(): { success: boolean; displays?: Display[]; error?: string } {
   try {
-    const displays = screen.getAllDisplays().map(d => ({
+    const displays = screen.getAllDisplays().map((d) => ({
       id: d.id,
       bounds: d.bounds,
       size: d.size,
       scaleFactor: d.scaleFactor,
       rotation: d.rotation,
-      touchSupport: d.touchSupport || 'unknown'
+      touchSupport: d.touchSupport || "unknown",
     }));
     return { success: true, displays };
   } catch (error) {
@@ -42,38 +42,44 @@ export function listDisplays(): { success: boolean; displays?: Display[]; error?
 }
 
 export async function captureAndProcess(options: CaptureOptions = {}): Promise<CaptureResult> {
-  if (isProcessing) throw new Error('Capture already in progress');
+  if (isProcessing) throw new Error("Capture already in progress");
   isProcessing = true;
 
   try {
     const sources = await desktopCapturer.getSources({
-      types: ['screen'],
-      thumbnailSize: { width: 640, height: 480 }
+      types: ["screen"],
+      thumbnailSize: { width: 640, height: 480 },
     });
 
-    process.stderr.write('[Capture] Starting capture, sources found: ' + sources.length + '\n');
+    process.stderr.write("[Capture] Starting capture, sources found: " + sources.length + "\n");
     if (sources.length === 0) {
-      throw new Error('No screen sources available');
+      throw new Error("No screen sources available");
     }
 
     const source = options.displayId
-      ? sources.find(s => s.display_id === String(options.displayId))
+      ? sources.find((s) => s.display_id === String(options.displayId))
       : sources[0];
 
     if (!source) {
-      throw new Error('Requested display not found');
+      throw new Error("Requested display not found");
     }
 
     const thumbnail = source.thumbnail;
     if (thumbnail.isEmpty()) {
-      throw new Error('Failed to capture screen');
+      throw new Error("Failed to capture screen");
     }
 
     const imageBuffer = thumbnail.toJPEG(50);
-    process.stderr.write('[Capture] Screenshot captured: ' + imageBuffer.length + ' bytes, display=' + source.display_id + '\n');
+    process.stderr.write(
+      "[Capture] Screenshot captured: " +
+        imageBuffer.length +
+        " bytes, display=" +
+        source.display_id +
+        "\n",
+    );
     return {
       imageBuffer,
-      mimeType: 'image/jpeg'
+      mimeType: "image/jpeg",
     };
   } finally {
     isProcessing = false;

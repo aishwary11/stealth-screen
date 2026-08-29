@@ -32,18 +32,20 @@ interface LLMResult {
 /**
  * Determine the voice response target from environment configuration.
  */
-export function getVoiceResponseTarget(): 'chat' | 'overlay' | 'both' {
-  const configured = String(process.env.WHISPER_RESPONSE_TARGET || 'both').trim().toLowerCase();
-  return (['chat', 'overlay', 'both'] as const).includes(configured as 'chat' | 'overlay' | 'both')
-    ? configured as 'chat' | 'overlay' | 'both'
-    : 'both';
+export function getVoiceResponseTarget(): "chat" | "overlay" | "both" {
+  const configured = String(process.env.WHISPER_RESPONSE_TARGET || "both")
+    .trim()
+    .toLowerCase();
+  return (["chat", "overlay", "both"] as const).includes(configured as "chat" | "overlay" | "both")
+    ? (configured as "chat" | "overlay" | "both")
+    : "both";
 }
 
 /**
  * Check if the voice overlay should be shown.
  */
 export function shouldShowVoiceOverlay(): boolean {
-  return ['overlay', 'both'].includes(getVoiceResponseTarget());
+  return ["overlay", "both"].includes(getVoiceResponseTarget());
 }
 
 /**
@@ -52,7 +54,7 @@ export function shouldShowVoiceOverlay(): boolean {
 export function sendToChatWindow(
   windowManager: VoiceWindowManager,
   channel: string,
-  data: unknown
+  data: unknown,
 ): void {
   const chatWindow = windowManager.getWindow("chat");
   if (!chatWindow || chatWindow.isDestroyed()) return;
@@ -65,15 +67,15 @@ export function sendToChatWindow(
 export function sendToVoiceResponseWindows(
   windowManager: VoiceWindowManager,
   channel: string,
-  data: unknown
+  data: unknown,
 ): void {
   const target = getVoiceResponseTarget();
 
-  if (target === 'chat' || target === 'both') {
+  if (target === "chat" || target === "both") {
     sendToChatWindow(windowManager, channel, data);
   }
 
-  if (target === 'overlay' || target === 'both') {
+  if (target === "overlay" || target === "both") {
     const responseWindow = windowManager.getWindow("llmResponse");
     if (responseWindow && !responseWindow.isDestroyed()) {
       responseWindow.webContents.send(channel, data);
@@ -87,7 +89,7 @@ export function sendToVoiceResponseWindows(
 export function sendTranscriptionLLMResponseToVoiceTargets(
   windowManager: VoiceWindowManager,
   llmResult: LLMResult,
-  activeSkill: string
+  activeSkill: string,
 ): void {
   const data = {
     response: llmResult.response,
@@ -104,7 +106,7 @@ export function sendTranscriptionLLMResponseToVoiceTargets(
  */
 export function broadcastOCRSuccess(
   windowManager: VoiceWindowManager,
-  ocrResult: { text: string; metadata?: unknown }
+  ocrResult: { text: string; metadata?: unknown },
 ): void {
   windowManager.broadcastToAllWindows("ocr-completed", {
     text: ocrResult.text,
@@ -115,10 +117,7 @@ export function broadcastOCRSuccess(
 /**
  * Broadcast OCR error to all windows.
  */
-export function broadcastOCRError(
-  windowManager: VoiceWindowManager,
-  errorMessage: string
-): void {
+export function broadcastOCRError(windowManager: VoiceWindowManager, errorMessage: string): void {
   windowManager.broadcastToAllWindows("ocr-error", {
     error: errorMessage,
     timestamp: new Date().toISOString(),
@@ -131,7 +130,7 @@ export function broadcastOCRError(
 export function broadcastLLMSuccess(
   windowManager: VoiceWindowManager,
   llmResult: LLMResult,
-  activeSkill: string
+  activeSkill: string,
 ): void {
   windowManager.broadcastToAllWindows("llm-response", {
     response: llmResult.response,
@@ -143,10 +142,7 @@ export function broadcastLLMSuccess(
 /**
  * Broadcast LLM error to all windows.
  */
-export function broadcastLLMError(
-  windowManager: VoiceWindowManager,
-  errorMessage: string
-): void {
+export function broadcastLLMError(windowManager: VoiceWindowManager, errorMessage: string): void {
   windowManager.broadcastToAllWindows("llm-error", {
     error: errorMessage,
     timestamp: new Date().toISOString(),
@@ -159,7 +155,7 @@ export function broadcastLLMError(
 export function broadcastTranscriptionLLMResponse(
   windowManager: VoiceWindowManager,
   llmResult: LLMResult,
-  activeSkill: string
+  activeSkill: string,
 ): void {
   windowManager.broadcastToAllWindows("transcription-llm-response", {
     response: llmResult.response,

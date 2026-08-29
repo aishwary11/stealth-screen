@@ -1,281 +1,298 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Welcome to Stealth Screen</title>
+    <link rel="stylesheet" href="src/styles/common.css" />
+    <link rel="stylesheet" href="./assets/vendor/fontawesome/all.min.css" />
+    <link rel="stylesheet" href="src/styles/onboarding.css" />
+  </head>
 
-<head>
-	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Welcome to Stealth Screen</title>
-	<link rel="stylesheet" href="src/styles/common.css">
-	<link rel="stylesheet" href="./assets/vendor/fontawesome/all.min.css">
-	<link rel="stylesheet" href="src/styles/onboarding.css">
-</head>
+  <body>
+    <div class="wizard" id="wizard">
+      <!-- ── Header ── -->
+      <div class="header">
+        <div class="brand">
+          <div class="brand-dot"></div>
+          Stealth Screen
+        </div>
+        <div class="step-badge" id="stepBadge">Step 1 of 4</div>
+      </div>
 
-<body>
-	<div class="wizard" id="wizard">
+      <!-- ── Stepper ── -->
+      <div class="stepper" id="stepper">
+        <div class="step-dot active"></div>
+        <div class="step-dot"></div>
+        <div class="step-dot"></div>
+        <div class="step-dot"></div>
+      </div>
 
-		<!-- ── Header ── -->
-		<div class="header">
-			<div class="brand">
-				<div class="brand-dot"></div>
-				Stealth Screen
-			</div>
-			<div class="step-badge" id="stepBadge">Step 1 of 4</div>
-		</div>
+      <!-- ── Content ── -->
+      <div class="content">
+        <!-- SCREEN 1: Welcome -->
+        <section class="screen active" data-screen="welcome">
+          <div class="hero">
+            <div class="hero-logo"><i class="fas fa-bolt"></i></div>
+            <h1>Welcome to Stealth Screen</h1>
+            <p class="tagline">
+              Your AI-powered interview &amp; problem-solving copilot. Let's get you set up in about
+              a minute.
+            </p>
+            <div class="feature-row">
+              <div class="feature-pill"><i class="fas fa-keyboard"></i> Live answers</div>
+              <div class="feature-pill"><i class="fas fa-microphone"></i> Voice input</div>
+              <div class="feature-pill">
+                <i class="fas fa-shield-halved"></i> Local &amp; private
+              </div>
+            </div>
+            <button class="btn primary hero-cta" id="heroCtaBtn" type="button">
+              Get Started <i class="fas fa-arrow-right"></i>
+            </button>
+          </div>
+        </section>
 
-		<!-- ── Stepper ── -->
-		<div class="stepper" id="stepper">
-			<div class="step-dot active"></div>
-			<div class="step-dot"></div>
-			<div class="step-dot"></div>
-			<div class="step-dot"></div>
-		</div>
+        <!-- SCREEN 2: API Key -->
+        <section class="screen" data-screen="apikey">
+          <h1>Connect Google Gemini</h1>
+          <p class="subtitle">
+            Stealth Screen uses Google's Gemini to generate answers. You'll need a free API key.
+          </p>
 
-		<!-- ── Content ── -->
-		<div class="content">
+          <div class="field">
+            <label for="geminiKey">Gemini API Key</label>
+            <div class="input-wrap">
+              <i class="fas fa-key icon"></i>
+              <input
+                type="password"
+                id="geminiKey"
+                class="input"
+                placeholder="AIza…"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button class="toggle-vis" id="toggleVis" type="button" title="Show / hide">
+                <i class="fas fa-eye"></i>
+              </button>
+            </div>
+            <div class="hint">
+              Don't have one? Get a free key at
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+                aistudio.google.com/apikey </a
+              >. It's stored locally in <code>.env</code> — never sent anywhere except Google.
+            </div>
+            <div id="keyStatus" class="status-pill idle" style="display: none">
+              <i class="fas fa-circle-info"></i>
+              <span class="text">Enter your key above</span>
+            </div>
+          </div>
+        </section>
 
-			<!-- SCREEN 1: Welcome -->
-			<section class="screen active" data-screen="welcome">
-				<div class="hero">
-					<div class="hero-logo"><i class="fas fa-bolt"></i></div>
-					<h1>Welcome to Stealth Screen</h1>
-					<p class="tagline">
-						Your AI-powered interview &amp; problem-solving copilot.
-						Let's get you set up in about a minute.
-					</p>
-					<div class="feature-row">
-						<div class="feature-pill"><i class="fas fa-keyboard"></i> Live answers</div>
-						<div class="feature-pill"><i class="fas fa-microphone"></i> Voice input</div>
-						<div class="feature-pill"><i class="fas fa-shield-halved"></i> Local &amp; private</div>
-					</div>
-					<button class="btn primary hero-cta" id="heroCtaBtn" type="button">
-						Get Started <i class="fas fa-arrow-right"></i>
-					</button>
-				</div>
-			</section>
+        <!-- SCREEN 3: Speech -->
+        <section class="screen" data-screen="speech">
+          <h1>Speech Recognition</h1>
+          <p class="subtitle">
+            How would you like to capture audio? You can change this later in Settings.
+          </p>
 
-			<!-- SCREEN 2: API Key -->
-			<section class="screen" data-screen="apikey">
-				<h1>Connect Google Gemini</h1>
-				<p class="subtitle">
-					Stealth Screen uses Google's Gemini to generate answers. You'll need a free API key.
-				</p>
+          <div class="choice-list" id="speechChoices">
+            <div class="choice-card" data-value="whisper">
+              <div class="choice-icon"><i class="fas fa-microphone"></i></div>
+              <div class="choice-text">
+                <div class="choice-title">Local Whisper</div>
+                <div class="choice-desc">
+                  Run OpenAI Whisper on your own machine. Free, offline, and private — no data
+                  leaves your computer. Requires Python.
+                </div>
+              </div>
+              <div class="choice-radio"></div>
+            </div>
+            <div class="choice-card" data-value="azure">
+              <div class="choice-icon"><i class="fas fa-cloud"></i></div>
+              <div class="choice-text">
+                <div class="choice-title">Azure Speech</div>
+                <div class="choice-desc">
+                  Microsoft Azure cloud STT. Needs an Azure Speech key + region. High accuracy,
+                  requires internet.
+                </div>
+              </div>
+              <div class="choice-radio"></div>
+            </div>
+            <div class="choice-card" data-value="skip">
+              <div class="choice-icon"><i class="fas fa-forward"></i></div>
+              <div class="choice-text">
+                <div class="choice-title">Skip for now</div>
+                <div class="choice-desc">
+                  Set this up later in Settings. You can still type messages into the chat window.
+                </div>
+              </div>
+              <div class="choice-radio"></div>
+            </div>
+          </div>
 
-				<div class="field">
-					<label for="geminiKey">Gemini API Key</label>
-					<div class="input-wrap">
-						<i class="fas fa-key icon"></i>
-						<input type="password" id="geminiKey" class="input" placeholder="AIza…" autocomplete="off"
-							spellcheck="false">
-						<button class="toggle-vis" id="toggleVis" type="button" title="Show / hide">
-							<i class="fas fa-eye"></i>
-						</button>
-					</div>
-					<div class="hint">
-						Don't have one? Get a free key at
-						<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
-							aistudio.google.com/apikey
-						</a>.
-						It's stored locally in <code>.env</code> — never sent anywhere except Google.
-					</div>
-					<div id="keyStatus" class="status-pill idle" style="display:none;">
-						<i class="fas fa-circle-info"></i>
-						<span class="text">Enter your key above</span>
-					</div>
-				</div>
+          <!-- Inline Azure key entry (revealed only if Azure selected) -->
+          <div id="azurePanel" style="display: none; margin-top: 14px">
+            <div class="field">
+              <label for="azureKey">Azure Speech Key</label>
+              <div class="input-wrap">
+                <i class="fas fa-key icon"></i>
+                <input
+                  type="password"
+                  id="azureKey"
+                  class="input"
+                  placeholder="Azure key"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+            <div class="field">
+              <label for="azureRegion">Azure Region</label>
+              <div class="input-wrap">
+                <i class="fas fa-globe icon"></i>
+                <input
+                  type="text"
+                  id="azureRegion"
+                  class="input"
+                  placeholder="eastus"
+                  autocomplete="off"
+                />
+              </div>
+              <div class="hint">
+                e.g. <code>eastus</code>, <code>westus2</code>, <code>westeurope</code>
+              </div>
+            </div>
+          </div>
+        </section>
 
-			</section>
+        <!-- SCREEN 4: Whisper install (only shown when whisper chosen) -->
+        <section class="screen" data-screen="whisper">
+          <h1>Local Whisper Setup</h1>
+          <p class="subtitle" id="whisperSubtitle">Detecting your Whisper installation…</p>
 
-			<!-- SCREEN 3: Speech -->
-			<section class="screen" data-screen="speech">
-				<h1>Speech Recognition</h1>
-				<p class="subtitle">
-					How would you like to capture audio? You can change this later in Settings.
-				</p>
+          <div class="detect-row" id="detectRow">
+            <div>
+              <div style="font-size: 11px; color: var(--text-faint); margin-bottom: 2px">
+                Detected command
+              </div>
+              <code id="detectCmd">scanning…</code>
+            </div>
+            <div id="detectStatus" class="status-pill idle">
+              <i class="fas fa-circle-notch fa-spin"></i>
+              <span class="text">Probing</span>
+            </div>
+          </div>
 
-				<div class="choice-list" id="speechChoices">
-					<div class="choice-card" data-value="whisper">
-						<div class="choice-icon"><i class="fas fa-microphone"></i></div>
-						<div class="choice-text">
-							<div class="choice-title">Local Whisper</div>
-							<div class="choice-desc">
-								Run OpenAI Whisper on your own machine. Free, offline, and private —
-								no data leaves your computer. Requires Python.
-							</div>
-						</div>
-						<div class="choice-radio"></div>
-					</div>
-					<div class="choice-card" data-value="azure">
-						<div class="choice-icon"><i class="fas fa-cloud"></i></div>
-						<div class="choice-text">
-							<div class="choice-title">Azure Speech</div>
-							<div class="choice-desc">
-								Microsoft Azure cloud STT. Needs an Azure Speech key + region.
-								High accuracy, requires internet.
-							</div>
-						</div>
-						<div class="choice-radio"></div>
-					</div>
-					<div class="choice-card" data-value="skip">
-						<div class="choice-icon"><i class="fas fa-forward"></i></div>
-						<div class="choice-text">
-							<div class="choice-title">Skip for now</div>
-							<div class="choice-desc">
-								Set this up later in Settings. You can still type messages into the chat window.
-							</div>
-						</div>
-						<div class="choice-radio"></div>
-					</div>
-				</div>
+          <div class="install-card" id="installCard">
+            <div class="install-title">
+              <i class="fas fa-circle-info"></i>
+              <span id="installCardTitle">What we'll do</span>
+            </div>
+            <ul class="install-list" id="installList"></ul>
+          </div>
 
-				<!-- Inline Azure key entry (revealed only if Azure selected) -->
-				<div id="azurePanel" style="display:none; margin-top: 14px;">
-					<div class="field">
-						<label for="azureKey">Azure Speech Key</label>
-						<div class="input-wrap">
-							<i class="fas fa-key icon"></i>
-							<input type="password" id="azureKey" class="input" placeholder="Azure key" autocomplete="off">
-						</div>
-					</div>
-					<div class="field">
-						<label for="azureRegion">Azure Region</label>
-						<div class="input-wrap">
-							<i class="fas fa-globe icon"></i>
-							<input type="text" id="azureRegion" class="input" placeholder="eastus" autocomplete="off">
-						</div>
-						<div class="hint">e.g. <code>eastus</code>, <code>westus2</code>, <code>westeurope</code></div>
-					</div>
-				</div>
-			</section>
+          <div class="install-log" id="installLog"></div>
+        </section>
 
-			<!-- SCREEN 4: Whisper install (only shown when whisper chosen) -->
-			<section class="screen" data-screen="whisper">
-				<h1>Local Whisper Setup</h1>
-				<p class="subtitle" id="whisperSubtitle">
-					Detecting your Whisper installation…
-				</p>
+        <!-- SCREEN 5: Whisper Model Download -->
+        <section class="screen" data-screen="model-download">
+          <h1>Whisper Model Download</h1>
+          <p class="subtitle" id="modelDownloadSubtitle">
+            The Whisper transcription model needs to be downloaded before first use.
+          </p>
 
-				<div class="detect-row" id="detectRow">
-					<div>
-						<div style="font-size:11px; color: var(--text-faint); margin-bottom:2px;">Detected command</div>
-						<code id="detectCmd">scanning…</code>
-					</div>
-					<div id="detectStatus" class="status-pill idle">
-						<i class="fas fa-circle-notch fa-spin"></i>
-						<span class="text">Probing</span>
-					</div>
-				</div>
+          <div class="install-card" id="modelDownloadCard">
+            <div class="install-title">
+              <i class="fas fa-circle-info"></i>
+              <span id="modelDownloadTitle">Choose when to download the model</span>
+            </div>
+            <div class="choice-list" id="modelDownloadChoices">
+              <div class="choice-card" data-value="now">
+                <div class="choice-icon"><i class="fas fa-download"></i></div>
+                <div class="choice-text">
+                  <div class="choice-title">Download Now</div>
+                  <div class="choice-desc">
+                    Download the <code>turbo</code> model (~150 MB) now so it's ready when you need
+                    it. Recommended.
+                  </div>
+                </div>
+                <div class="choice-radio"></div>
+              </div>
+              <div class="choice-card" data-value="later">
+                <div class="choice-icon"><i class="fas fa-clock"></i></div>
+                <div class="choice-text">
+                  <div class="choice-title">Download on First Use</div>
+                  <div class="choice-desc">
+                    Download the model automatically when you first use voice input. First
+                    transcription will take longer.
+                  </div>
+                </div>
+                <div class="choice-radio"></div>
+              </div>
+            </div>
+          </div>
 
-				<div class="install-card" id="installCard">
-					<div class="install-title">
-						<i class="fas fa-circle-info"></i>
-						<span id="installCardTitle">What we'll do</span>
-					</div>
-					<ul class="install-list" id="installList"></ul>
-				</div>
+          <div class="install-log" id="modelDownloadLog"></div>
+        </section>
 
-				<div class="install-log" id="installLog"></div>
-			</section>
+        <!-- SCREEN 6: Finish (star prompt + summary) -->
+        <section class="screen" data-screen="finish">
+          <div class="finish-card">
+            <div class="check"><i class="fas fa-check"></i></div>
+            <h1>You're all set!</h1>
+            <p class="subtitle" style="margin-bottom: 18px">
+              Here's what we configured. You can change any of this later in Settings.
+            </p>
 
-			<!-- SCREEN 5: Whisper Model Download -->
-			<section class="screen" data-screen="model-download">
-				<h1>Whisper Model Download</h1>
-				<p class="subtitle" id="modelDownloadSubtitle">
-					The Whisper transcription model needs to be downloaded before first use.
-				</p>
+            <div class="summary-list" id="summaryList">
+              <!-- populated dynamically -->
+            </div>
 
-				<div class="install-card" id="modelDownloadCard">
-					<div class="install-title">
-						<i class="fas fa-circle-info"></i>
-						<span id="modelDownloadTitle">Choose when to download the model</span>
-					</div>
-					<div class="choice-list" id="modelDownloadChoices">
-						<div class="choice-card" data-value="now">
-							<div class="choice-icon"><i class="fas fa-download"></i></div>
-							<div class="choice-text">
-								<div class="choice-title">Download Now</div>
-								<div class="choice-desc">
-									Download the <code>turbo</code> model (~150 MB) now so it's ready when you need it. Recommended.
-								</div>
-							</div>
-							<div class="choice-radio"></div>
-						</div>
-						<div class="choice-card" data-value="later">
-							<div class="choice-icon"><i class="fas fa-clock"></i></div>
-							<div class="choice-text">
-								<div class="choice-title">Download on First Use</div>
-								<div class="choice-desc">
-									Download the model automatically when you first use voice input. First transcription will take longer.
-								</div>
-							</div>
-							<div class="choice-radio"></div>
-						</div>
-					</div>
-				</div>
+            <div class="star-card">
+              <div class="star-icon"><i class="fas fa-star"></i></div>
+              <h3>Enjoying Stealth Screen?</h3>
+              <p>
+                If this saved you time in an interview or a coding session, a quick ⭐ on GitHub
+                helps others find it.
+              </p>
+              <div class="actions">
+                <button class="btn primary" id="starBtn" type="button">
+                  <i class="fab fa-github"></i> Star on GitHub
+                </button>
+                <button class="btn ghost" id="skipStarBtn" type="button">Maybe later</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
 
-				<div class="install-log" id="modelDownloadLog"></div>
-			</section>
+      <!-- ── Navigation ── -->
+      <div class="nav">
+        <button class="btn ghost" id="backBtn" type="button" style="visibility: hidden">
+          <i class="fas fa-arrow-left"></i> Back
+        </button>
+        <div class="nav-right">
+          <button class="btn ghost" id="skipBtn" type="button" style="display: none">Skip</button>
+          <button class="btn primary" id="nextBtn" type="button">
+            Get started <i class="fas fa-arrow-right"></i>
+          </button>
+        </div>
+      </div>
 
-			<!-- SCREEN 6: Finish (star prompt + summary) -->
-			<section class="screen" data-screen="finish">
-				<div class="finish-card">
-					<div class="check"><i class="fas fa-check"></i></div>
-					<h1>You're all set!</h1>
-					<p class="subtitle" style="margin-bottom: 18px;">
-						Here's what we configured. You can change any of this later in Settings.
-					</p>
+      <!-- ── Footer ── -->
+      <div class="footer">
+        <div class="dev">
+          Built by
+          <a href="https://aishwary11.github.io" target="_blank" rel="noreferrer"
+            ><strong>@aishwary11</strong></a
+          >
+          <span style="opacity: 0.5; margin: 0 8px">·</span>
+          <a href="https://github.com/aishwary11/stealth-screen" target="_blank" rel="noreferrer">
+            <i class="fab fa-github"></i> GitHub
+          </a>
+        </div>
+      </div>
+    </div>
 
-					<div class="summary-list" id="summaryList">
-						<!-- populated dynamically -->
-					</div>
-
-					<div class="star-card">
-						<div class="star-icon"><i class="fas fa-star"></i></div>
-						<h3>Enjoying Stealth Screen?</h3>
-						<p>
-							If this saved you time in an interview or a coding session,
-							a quick ⭐ on GitHub helps others find it.
-						</p>
-						<div class="actions">
-							<button class="btn primary" id="starBtn" type="button">
-								<i class="fab fa-github"></i> Star on GitHub
-							</button>
-							<button class="btn ghost" id="skipStarBtn" type="button">
-								Maybe later
-							</button>
-						</div>
-					</div>
-				</div>
-			</section>
-		</div>
-
-		<!-- ── Navigation ── -->
-		<div class="nav">
-			<button class="btn ghost" id="backBtn" type="button" style="visibility:hidden;">
-				<i class="fas fa-arrow-left"></i> Back
-			</button>
-			<div class="nav-right">
-				<button class="btn ghost" id="skipBtn" type="button" style="display:none;">
-					Skip
-				</button>
-				<button class="btn primary" id="nextBtn" type="button">
-					Get started <i class="fas fa-arrow-right"></i>
-				</button>
-			</div>
-		</div>
-
-		<!-- ── Footer ── -->
-		<div class="footer">
-			<div class="dev">
-				Built by <a href="https://aishwary11.github.io" target="_blank" rel="noreferrer"><strong>@aishwary11</strong></a>
-				<span style="opacity:0.5; margin: 0 8px;">·</span>
-				<a href="https://github.com/aishwary11/stealth-screen" target="_blank" rel="noreferrer">
-					<i class="fab fa-github"></i> GitHub
-				</a>
-			</div>
-		</div>
-	</div>
-
-	<script src="./src/renderer/onboarding.js"></script>
-</body>
-
+    <script src="./src/renderer/onboarding.js"></script>
+  </body>
 </html>

@@ -1,11 +1,11 @@
 // @ts-nocheck
 import "dotenv/config";
-import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, session, shell } from 'electron';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { CAPTURE_STEALTH, describeCapabilities } from '../core/stealth-capabilities';
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, session, shell } from "electron";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { CAPTURE_STEALTH, describeCapabilities } from "../core/stealth-capabilities";
 
 // IPC channel name constants — eliminates sonarjs/no-duplicate-string
 const IPC_SPEECH_AVAILABILITY = "speech-availability";
@@ -29,11 +29,11 @@ const ENV_PATH = resolveEnvPath();
 if (process.platform === "linux") {
   // On Linux, disable GPU entirely since screen capture stealth isn't needed
   app.disableHardwareAcceleration();
-  app.commandLine.appendSwitch('disable-gpu');
-  app.commandLine.appendSwitch('disable-gpu-compositing');
-  app.commandLine.appendSwitch('disable-software-rasterizer');
-  app.commandLine.appendSwitch('disable-gpu-sandbox');
-  app.commandLine.appendSwitch('in-process-gpu');
+  app.commandLine.appendSwitch("disable-gpu");
+  app.commandLine.appendSwitch("disable-gpu-compositing");
+  app.commandLine.appendSwitch("disable-software-rasterizer");
+  app.commandLine.appendSwitch("disable-gpu-sandbox");
+  app.commandLine.appendSwitch("in-process-gpu");
 }
 
 // Keep Chromium network noise out of the terminal; app-level logs still go through Winston.
@@ -47,7 +47,7 @@ app.commandLine.appendSwitch("disable-speech-synthesis");
 app.commandLine.appendSwitch("mute-audio");
 
 import { decideCertificateVerdict } from "../core/cert-policy";
-import * as config from '../core/config';
+import * as config from "../core/config";
 import { FirstRunManager } from "../core/first-run";
 
 process.on("uncaughtException", (err) => {
@@ -69,26 +69,26 @@ import * as skillNavigator from "./skill-navigator";
 import * as stealthManager from "./stealth-manager";
 import * as voiceRouter from "./voice-router";
 
-
-
 // Managers
 import { WhisperInstaller } from "../core/whisper-installer";
 import { promptLoader } from "./prompt-loader";
-import sessionManager from './session-manager';
+import sessionManager from "./session-manager";
 import windowManager from "./window-manager";
 
 // Portable builds: dotenv/config loads from process.cwd() which may not
 // contain the .env file. Reload env vars from the resolved ENV_PATH so
 // the LLM and speech services find their API keys at module-init time.
 try {
-  const dotenv = require('dotenv');
+  const dotenv = require("dotenv");
   dotenv.config({ path: ENV_PATH });
-} catch { /* ENV_PATH may not exist yet */ }
+} catch {
+  /* ENV_PATH may not exist yet */
+}
 // Reinitialize LLM client now that env vars are loaded from the correct path
 llmService.initializeClient();
 
 class ApplicationController {
-  private delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+  private delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   isReady = false;
   starting = false;
   activeSkill: string = "capture";
@@ -101,9 +101,9 @@ class ApplicationController {
   firstRunManager: any = null as any;
   _whisperInstaller: any = null as any;
   isFirstRun = false;
-  windowConfigs: Record<string, { title: string; }> = {};
+  windowConfigs: Record<string, { title: string }> = {};
 
-  constructor () {
+  constructor() {
     this.isReady = false;
     this.starting = false;
     this.activeSkill = "capture";
@@ -163,7 +163,6 @@ class ApplicationController {
   }
 
   handleSecondInstance() {
-
     const focusExistingWindows = () => {
       try {
         const mainWindow = windowManager.getWindow("main");
@@ -206,17 +205,22 @@ class ApplicationController {
 
     const stealthCaps = describeCapabilities({
       platform: process.platform,
-      release: os.release()
+      release: os.release(),
     });
-    const _slog = (msg: string) => process.stderr.write('[Stealth Screen] ' + msg + String.fromCharCode(10));
+    const _slog = (msg: string) =>
+      process.stderr.write("[Stealth Screen] " + msg + String.fromCharCode(10));
     if (stealthCaps.captureStealth === CAPTURE_STEALTH.NONE) {
-      _slog('[Stealth] WARNING: Screen capture protection is NOT available on this platform.');
-      if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
+      _slog("[Stealth] WARNING: Screen capture protection is NOT available on this platform.");
+      if (stealthCaps.reason) _slog("[Stealth] " + stealthCaps.reason);
     } else if (stealthCaps.captureStealth === CAPTURE_STEALTH.DEGRADED) {
-      _slog('[Stealth] WARNING: Screen capture protection is degraded — windows will appear as black rectangles in captures.');
-      if (stealthCaps.reason) _slog('[Stealth] ' + stealthCaps.reason);
+      _slog(
+        "[Stealth] WARNING: Screen capture protection is degraded — windows will appear as black rectangles in captures.",
+      );
+      if (stealthCaps.reason) _slog("[Stealth] " + stealthCaps.reason);
     } else {
-      _slog('[Stealth] Screen capture protection is FULL — windows are hidden from screen captures.');
+      _slog(
+        "[Stealth] Screen capture protection is FULL — windows are hidden from screen captures.",
+      );
     }
 
     try {
@@ -258,7 +262,11 @@ class ApplicationController {
             windowManager.broadcastToAllWindows("first-run", status);
           } catch {
             // Fallback to legacy settings prompt
-            try { windowManager.showSettings(); } catch { console.error("Error:"); /* logged */ }
+            try {
+              windowManager.showSettings();
+            } catch {
+              console.error("Error:"); /* logged */
+            }
           }
         }, 800);
       } else {
@@ -279,11 +287,12 @@ class ApplicationController {
 
     // Allow HTTPS requests to Google APIs
     ses.webRequest.onBeforeSendHeaders((details, callback) => {
-      if (details.url.includes('generativelanguage.googleapis.com')) {
-        const platformUA = process.platform === 'darwin'
-          ? 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.156 Safari/537.36'
-          : 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.156 Safari/537.36';
-        details.requestHeaders['User-Agent'] = platformUA;
+      if (details.url.includes("generativelanguage.googleapis.com")) {
+        const platformUA =
+          process.platform === "darwin"
+            ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.156 Safari/537.36"
+            : "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.6261.156 Safari/537.36";
+        details.requestHeaders["User-Agent"] = platformUA;
       }
       callback({ requestHeaders: details.requestHeaders });
     });
@@ -304,9 +313,8 @@ class ApplicationController {
         if (!url) return true;
         const pagePath = path.resolve(fileURLToPath(webContents.getURL()));
         const appRoot = path.resolve(__dirname);
-        const normalizeForComparison = (value: string) => process.platform === "win32"
-          ? value.toLowerCase()
-          : value;
+        const normalizeForComparison = (value: string) =>
+          process.platform === "win32" ? value.toLowerCase() : value;
         const page = normalizeForComparison(pagePath);
         const root = normalizeForComparison(appRoot + path.sep);
         return page.startsWith(root);
@@ -324,7 +332,7 @@ class ApplicationController {
           return !details.mediaType || details.mediaType === "audio";
         }
         return permission === "display-capture";
-      }
+      },
     );
 
     appSession.setPermissionRequestHandler(
@@ -340,7 +348,7 @@ class ApplicationController {
         }
 
         callback(granted);
-      }
+      },
     );
   }
 
@@ -460,9 +468,7 @@ class ApplicationController {
     ipcMain.on("main-window-ready", () => {
       // Re-check availability whenever the main overlay finishes loading;
       // this covers first-run where the window was hidden during onboarding.
-      this.speechAvailable = speechService.isAvailable
-        ? speechService.isAvailable()
-        : false;
+      this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
 
       BrowserWindow.getAllWindows().forEach((win) => {
         if (!win.isDestroyed()) {
@@ -565,7 +571,7 @@ class ApplicationController {
 
     ipcMain.handle("send-chat-message", async (_event, text) => {
       // Add chat message to session memory
-      sessionManager.addUserInput(text, 'chat');
+      sessionManager.addUserInput(text, "chat");
 
       // Typed messages need the full skill pipeline (with history context),
       // NOT the voice "intelligent filter" pipeline. Voice keeps its filter
@@ -575,7 +581,9 @@ class ApplicationController {
         try {
           const sessionHistory = sessionManager.getOptimizedHistory();
           await this.processWithLLM(text, sessionHistory);
-        } catch { console.error("Error:"); }
+        } catch {
+          console.error("Error:");
+        }
       })();
 
       return { success: true };
@@ -637,13 +645,13 @@ class ApplicationController {
           success: true,
           connectivity,
           apiTest,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         };
       } catch (error) {
         return {
           success: false,
           error: error.message,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         };
       }
     });
@@ -690,9 +698,7 @@ class ApplicationController {
         // Reinitialize speech service with the latest persisted settings
         // so the mic button reflects the provider/command set during onboarding.
         speechService.initializeClient();
-        this.speechAvailable = speechService.isAvailable
-          ? speechService.isAvailable()
-          : false;
+        this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
         // Show the main overlay window now that onboarding is done
         // and API keys are configured.
         await windowManager.showMainWindow();
@@ -752,7 +758,11 @@ class ApplicationController {
         const sender = event.sender;
         return await installer.install({
           onProgress: (line: string) => {
-            try { sender.send("install-progress", line); } catch { console.error("Error:"); /* logged */ }
+            try {
+              sender.send("install-progress", line);
+            } catch {
+              console.error("Error:"); /* logged */
+            }
           },
         });
       } catch (error) {
@@ -765,9 +775,13 @@ class ApplicationController {
       try {
         const installer = this.getWhisperInstaller();
         const sender = event.sender;
-        return await installer.downloadModel(modelName || 'small', {
+        return await installer.downloadModel(modelName || "small", {
           onProgress: (line: string) => {
-            try { sender.send("install-progress", line); } catch { console.error("Error:"); /* logged */ }
+            try {
+              sender.send("install-progress", line);
+            } catch {
+              console.error("Error:"); /* logged */
+            }
           },
         });
       } catch (error) {
@@ -833,7 +847,6 @@ class ApplicationController {
       try {
         // Force quit the application
 
-
         // Close all windows first
         windowManager.destroyAllWindows();
 
@@ -874,7 +887,6 @@ class ApplicationController {
     // Handle quit app (alternative method)
     ipcMain.on("quit-app", () => {
       try {
-
         windowManager.destroyAllWindows();
         globalShortcut.unregisterAll();
         app.quit();
@@ -886,24 +898,36 @@ class ApplicationController {
   }
 
   toggleSpeechRecognition() {
-    const isAvailable = typeof speechService.isAvailable === 'function' ? speechService.isAvailable() : !!speechService.getStatus?.().isInitialized;
+    const isAvailable =
+      typeof speechService.isAvailable === "function"
+        ? speechService.isAvailable()
+        : !!speechService.getStatus?.().isInitialized;
     if (!isAvailable) {
       try {
-        windowManager.broadcastToAllWindows("speech-status", { status: 'Speech recognition unavailable', available: false });
+        windowManager.broadcastToAllWindows("speech-status", {
+          status: "Speech recognition unavailable",
+          available: false,
+        });
         windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
       return;
     }
     const currentStatus = speechService.getStatus();
     if (currentStatus.isRecording) {
       try {
         speechService.stopRecording();
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
     } else {
       try {
         speechService.startRecording();
         windowManager.showChatWindow();
-      } catch { console.error("Error:"); }
+      } catch {
+        console.error("Error:");
+      }
     }
   }
 
@@ -911,7 +935,9 @@ class ApplicationController {
     try {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
-    } catch { console.error("Error:"); }
+    } catch {
+      console.error("Error:");
+    }
   }
 
   handleUpArrow() {
@@ -965,7 +991,10 @@ class ApplicationController {
   async triggerScreenshotOCR() {
     if (!this.isReady) return;
     const deps = {
-      captureService, llmService, sessionManager, windowManager,
+      captureService,
+      llmService,
+      sessionManager,
+      windowManager,
       broadcast: (ch: string, data: any) => windowManager.broadcastToAllWindows(ch, data),
     };
     try {
@@ -989,7 +1018,10 @@ class ApplicationController {
     const prevSkill = this.activeSkill;
     this.activeSkill = skillOverride;
     const deps = {
-      captureService, llmService, sessionManager, windowManager,
+      captureService,
+      llmService,
+      sessionManager,
+      windowManager,
       broadcast: (ch, data) => windowManager.broadcastToAllWindows(ch, data),
     };
     try {
@@ -1010,10 +1042,11 @@ class ApplicationController {
     }
   }
 
-
   async processWithLLM(text, sessionHistory) {
     const deps = {
-      llmService, sessionManager, windowManager,
+      llmService,
+      sessionManager,
+      windowManager,
       broadcast: (ch, data) => windowManager.broadcastToAllWindows(ch, data),
     };
     try {
@@ -1043,7 +1076,7 @@ class ApplicationController {
     }
 
     // Route speech UI events according to the user's response-target setting.
-    sessionManager.addUserInput(fragment, 'speech');
+    sessionManager.addUserInput(fragment, "speech");
     this.sendToVoiceResponseWindows(IPC_TRANSCRIPTION_RECEIVED, { text: fragment });
 
     this._utteranceBuffer = this._utteranceBuffer
@@ -1087,7 +1120,9 @@ class ApplicationController {
     try {
       const sessionHistory = sessionManager.getOptimizedHistory();
       await this.processTranscriptionWithLLM(combined, sessionHistory);
-    } catch { console.error("Error:"); } finally {
+    } catch {
+      console.error("Error:");
+    } finally {
       this._utteranceDispatchInFlight = false;
       // Anything that arrived while we were busy gets answered now.
       if (this._utteranceBuffer.trim()) {
@@ -1098,15 +1133,20 @@ class ApplicationController {
 
   async processTranscriptionWithLLM(text, sessionHistory) {
     const deps = {
-      llmService, sessionManager, windowManager,
+      llmService,
+      sessionManager,
+      windowManager,
       speechService,
       sendToVoiceTargets: (ch, data) => this.sendToVoiceResponseWindows(ch, data),
       shouldShowOverlay: () => this.shouldShowVoiceOverlay(),
     };
     return llmOrchestrator.processTranscriptionWithLLM(
-      deps, text, sessionHistory, this,
+      deps,
+      text,
+      sessionHistory,
+      this,
       deps.sendToVoiceTargets,
-      deps.shouldShowOverlay
+      deps.shouldShowOverlay,
     );
   }
 
@@ -1147,7 +1187,11 @@ class ApplicationController {
   }
 
   sendTranscriptionLLMResponseToVoiceTargets(llmResult) {
-    voiceRouter.sendTranscriptionLLMResponseToVoiceTargets(windowManager, llmResult, this.activeSkill);
+    voiceRouter.sendTranscriptionLLMResponseToVoiceTargets(
+      windowManager,
+      llmResult,
+      this.activeSkill,
+    );
   }
 
   onWindowAllClosed() {
@@ -1172,7 +1216,6 @@ class ApplicationController {
           windowManager.showOnCurrentDesktop(window);
         }
       });
-
     }
   }
 
@@ -1180,12 +1223,10 @@ class ApplicationController {
     globalShortcut.unregisterAll();
     speechService.shutdown();
     windowManager.destroyAllWindows();
-
   }
 
   getWhisperInstaller() {
     if (!this._whisperInstaller) {
-
       this._whisperInstaller = new WhisperInstaller({
         cwd: process.cwd(),
         dataDir: app.getPath("userData"),
@@ -1270,7 +1311,7 @@ class ApplicationController {
       // mutates process.env in place, so comparing afterwards would always read
       // equal and skip the speech re-init below (the exact stale-mic-after-install
       // bug the re-init guards against).
-      const prevWhisperCommand = process.env.WHISPER_COMMAND || '';
+      const prevWhisperCommand = process.env.WHISPER_COMMAND || "";
 
       const persistedKeys = this.persistEnvUpdates(envUpdates);
 
@@ -1282,7 +1323,9 @@ class ApplicationController {
       if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
         try {
           llmService.initializeClient();
-        } catch { console.error("Error:"); }
+        } catch {
+          console.error("Error:");
+        }
       }
 
       // Reinitialize speech service when provider OR whisper command
@@ -1291,15 +1334,15 @@ class ApplicationController {
       // provider) would leave the speech service pointing at a stale
       // (or non-existent) binary, and the main overlay's mic button
       // would stay hidden / non-functional.
-      const providerChanged = settings.speechProvider && speechService.provider !== settings.speechProvider;
-      const whisperCommandChanged = settings.whisperCommand !== undefined &&
-        prevWhisperCommand !== String(settings.whisperCommand || '');
+      const providerChanged =
+        settings.speechProvider && speechService.provider !== settings.speechProvider;
+      const whisperCommandChanged =
+        settings.whisperCommand !== undefined &&
+        prevWhisperCommand !== String(settings.whisperCommand || "");
       if (providerChanged || whisperCommandChanged) {
         try {
           speechService.initializeClient();
-          this.speechAvailable = speechService.isAvailable
-            ? speechService.isAvailable()
-            : false;
+          this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
           // Broadcast so any open window (settings, overlay, chat)
           // can react immediately — especially the main overlay's
           // mic button, which queries availability on load.
@@ -1309,7 +1352,9 @@ class ApplicationController {
               win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
             }
           });
-        } catch { console.error("Error:"); }
+        } catch {
+          console.error("Error:");
+        }
       }
 
       return { success: true, persistedEnvKeys: persistedKeys };
@@ -1317,7 +1362,6 @@ class ApplicationController {
       return { success: false, error: error.message };
     }
   }
-
 
   /**
    * Write key=value pairs to the project's .env file. Existing keys are

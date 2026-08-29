@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /**
  * Proof that capture stealth holds, rather than an assertion that it does.
@@ -38,18 +38,18 @@ const MASK_MIN_ALPHA = 16;
 
 export const VERDICT = Object.freeze({
   /** Capture cannot see the overlay. */
-  PROTECTED: 'protected',
+  PROTECTED: "protected",
   /** Overlay is in the frame but unreadable -- the black-box fallback. */
-  DEGRADED: 'degraded',
+  DEGRADED: "degraded",
   /** Overlay is visible to anything capturing the screen. */
-  UNPROTECTED: 'unprotected',
+  UNPROTECTED: "unprotected",
   /** Measurement was inconclusive. Not a pass. */
-  UNCERTAIN: 'uncertain',
+  UNCERTAIN: "uncertain",
   /** Measurement could not be taken at all. Not a pass. */
-  UNKNOWN: 'unknown'
+  UNKNOWN: "unknown",
 } as const);
 
-export type CaptureVerdictType = typeof VERDICT[keyof typeof VERDICT];
+export type CaptureVerdictType = (typeof VERDICT)[keyof typeof VERDICT];
 
 type BitmapLike = Buffer | Uint8Array;
 
@@ -85,9 +85,7 @@ function assertBitmap(value: BitmapLike, name: string): void {
     throw new TypeError(`${name} must be a Buffer of BGRA bytes`);
   }
   if (value.length % BYTES_PER_PIXEL !== 0) {
-    throw new RangeError(
-      `${name} length ${value.length} is not a whole number of BGRA pixels`
-    );
+    throw new RangeError(`${name} length ${value.length} is not a whole number of BGRA pixels`);
   }
 }
 
@@ -106,15 +104,15 @@ function isNearBlack(bitmap: BitmapLike, offset: number, threshold: number): boo
 export function compareFrames(
   shown: BitmapLike,
   hidden: BitmapLike,
-  options: CompareOptions = {}
+  options: CompareOptions = {},
 ): CompareStats {
-  assertBitmap(shown, 'shown');
-  assertBitmap(hidden, 'hidden');
+  assertBitmap(shown, "shown");
+  assertBitmap(hidden, "hidden");
 
   if (shown.length !== hidden.length) {
     throw new RangeError(
       `shown (${shown.length}) and hidden (${hidden.length}) crops must be the ` +
-      'same length; they describe the same rect'
+        "same length; they describe the same rect",
     );
   }
 
@@ -132,7 +130,7 @@ export function compareFrames(
 
   let mask: BitmapLike | null = null;
   if (options.mask) {
-    assertBitmap(options.mask, 'mask');
+    assertBitmap(options.mask, "mask");
     if (options.mask.length === shown.length) {
       // A mask that selects nothing is useless -- an overlay that paints no
       // opaque pixel cannot leak one. Fall back to the whole rect rather than
@@ -187,7 +185,7 @@ export function compareFrames(
     differingRatio: ratio(differingPixels),
     shownNearBlackRatio: ratio(shownNearBlack),
     hiddenNearBlackRatio: ratio(hiddenNearBlack),
-    maskApplied: mask !== null
+    maskApplied: mask !== null,
   };
 }
 
@@ -207,13 +205,13 @@ export function classifyCaptureVerdict(stats: CompareStats): CaptureVerdictResul
   if (!Number.isFinite(comparedPixels) || comparedPixels <= 0) {
     return {
       verdict: VERDICT.UNKNOWN,
-      reason: 'No pixels were compared, so nothing was measured.'
+      reason: "No pixels were compared, so nothing was measured.",
     };
   }
   if (!Number.isFinite(differingRatio)) {
     return {
       verdict: VERDICT.UNKNOWN,
-      reason: 'The frame comparison produced no usable measurement.'
+      reason: "The frame comparison produced no usable measurement.",
     };
   }
 
@@ -225,13 +223,13 @@ export function classifyCaptureVerdict(stats: CompareStats): CaptureVerdictResul
       return {
         verdict: VERDICT.UNCERTAIN,
         reason:
-          'Both captures are almost entirely dark, so matching frames prove ' +
-          'nothing. Re-run the check over lighter content behind the overlay.'
+          "Both captures are almost entirely dark, so matching frames prove " +
+          "nothing. Re-run the check over lighter content behind the overlay.",
       };
     }
     return {
       verdict: VERDICT.PROTECTED,
-      reason: null
+      reason: null,
     };
   }
 
@@ -242,8 +240,8 @@ export function classifyCaptureVerdict(stats: CompareStats): CaptureVerdictResul
     return {
       verdict: VERDICT.DEGRADED,
       reason:
-        'The overlay appears in the capture as a solid black rectangle. Its ' +
-        'contents are unreadable, but its presence and position are visible.'
+        "The overlay appears in the capture as a solid black rectangle. Its " +
+        "contents are unreadable, but its presence and position are visible.",
     };
   }
 
@@ -252,7 +250,7 @@ export function classifyCaptureVerdict(stats: CompareStats): CaptureVerdictResul
       verdict: VERDICT.UNPROTECTED,
       reason:
         `${Math.round(differingRatio * 100)}% of the overlay's pixels are ` +
-        'present in the capture. Anyone receiving this screen can see it.'
+        "present in the capture. Anyone receiving this screen can see it.",
     };
   }
 
@@ -260,8 +258,8 @@ export function classifyCaptureVerdict(stats: CompareStats): CaptureVerdictResul
     verdict: VERDICT.UNCERTAIN,
     reason:
       `${Math.round(differingRatio * 100)}% of pixels differ -- too many for a ` +
-      'clean pass, too few for an opaque panel. Moving content behind the ' +
-      'overlay causes this; re-run the check.'
+      "clean pass, too few for an opaque panel. Moving content behind the " +
+      "overlay causes this; re-run the check.",
   };
 }
 
@@ -271,7 +269,7 @@ export function classifyCaptureVerdict(stats: CompareStats): CaptureVerdictResul
 export function verifyFrames(
   shown: BitmapLike,
   hidden: BitmapLike,
-  options: CompareOptions = {}
+  options: CompareOptions = {},
 ): VerifyResult {
   const stats = compareFrames(shown, hidden, options);
   return { ...classifyCaptureVerdict(stats), stats };

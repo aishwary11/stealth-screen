@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /**
  * Certificate verification policy for Electron's session.setCertificateVerifyProc.
@@ -26,7 +26,7 @@ export const CERT_USE_CHROMIUM = -3;
  * matching, so `evil-generativelanguage.googleapis.com.attacker.test` does
  * not qualify.
  */
-export const BYPASS_HOSTS: readonly string[] = Object.freeze(['generativelanguage.googleapis.com']);
+export const BYPASS_HOSTS: readonly string[] = Object.freeze(["generativelanguage.googleapis.com"]);
 
 export interface CertVerifyRequest {
   hostname?: string;
@@ -43,7 +43,7 @@ export interface CertVerdict {
  * Decide the verification code for a single certificate check.
  */
 export function decideCertificateVerdict(request: CertVerifyRequest): CertVerdict {
-  const hostname = String(request?.hostname ?? '').toLowerCase();
+  const hostname = String(request?.hostname ?? "").toLowerCase();
   const chromiumAccepted = request?.errorCode === 0;
 
   // Chromium is happy: never override a good result. Returning -3 here also
