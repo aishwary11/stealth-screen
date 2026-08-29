@@ -961,13 +961,15 @@ class ApplicationController {
     try {
       await llmOrchestrator.processScreenshotOCR(deps, this);
     } catch (error) {
-      windowManager.hideLLMResponse();
-      this.broadcastOCRError(error.message);
+      const errMsg = (error as Error).message || String(error);
+      process.stderr.write("[Screenshot] OCR failed: " + errMsg + String.fromCharCode(10));
+      windowManager.showLLMResponse("Screenshot OCR failed: " + errMsg);
+      this.broadcastOCRError(errMsg);
       sessionManager.addConversationEvent({
         role: "system",
-        content: "Screenshot OCR failed: " + error.message,
+        content: "Screenshot OCR failed: " + errMsg,
         action: "ocr_error",
-        metadata: { error: error.message },
+        metadata: { error: errMsg },
       });
     }
   }
@@ -983,13 +985,15 @@ class ApplicationController {
     try {
       await llmOrchestrator.processScreenshotOCR(deps, this);
     } catch (error) {
-      windowManager.hideLLMResponse();
-      this.broadcastOCRError(error.message);
+      const errMsg = (error as Error).message || String(error);
+      process.stderr.write("[Screenshot] OCR failed: " + errMsg + String.fromCharCode(10));
+      windowManager.showLLMResponse("Screenshot OCR failed: " + errMsg);
+      this.broadcastOCRError(errMsg);
       sessionManager.addConversationEvent({
         role: "system",
-        content: "Screenshot OCR failed: " + error.message,
+        content: "Screenshot OCR failed: " + errMsg,
         action: "ocr_error",
-        metadata: { error: error.message },
+        metadata: { error: errMsg },
       });
     } finally {
       this.activeSkill = prevSkill;

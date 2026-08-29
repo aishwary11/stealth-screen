@@ -827,6 +827,7 @@ class WindowManager {
   }
 
   showOnCurrentDesktop(win: any) {
+    console.log("[WM] showOnCurrentDesktop called, destroyed:", win?.isDestroyed?.());
     if (!win || win.isDestroyed()) return;
 
     const llmWin = this.windows.get('llmResponse');
@@ -1226,6 +1227,7 @@ class WindowManager {
   }
 
   showLLMResponse(content: string, metadata: Record<string, unknown> = {}) {
+    console.log("[WM] showLLMResponse called, content length:", content?.length);
 
     if (this.isScreenBeingShared) {
       return;
