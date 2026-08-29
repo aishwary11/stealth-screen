@@ -550,7 +550,6 @@ class ApplicationController {
     });
 
     ipcMain.handle("test-always-on-top", () => {
-      windowManager.testAlwaysOnTopForAllWindows();
       return windowManager.testAlwaysOnTopForAllWindows();
     });
 
@@ -949,7 +948,7 @@ class ApplicationController {
     // Interactive mode: Right arrow does nothing
   }
 
-  navigateSkill(direction: string) {
+  navigateSkill(direction: number) {
     skillNavigator.navigateSkill(direction, this, sessionManager, windowManager);
   }
 
@@ -1168,7 +1167,6 @@ class ApplicationController {
     speechService.shutdown();
     windowManager.destroyAllWindows();
 
-    sessionManager.getMemoryUsage();
   }
 
   getWhisperInstaller() {

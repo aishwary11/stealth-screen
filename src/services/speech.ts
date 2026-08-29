@@ -1966,23 +1966,4 @@ class SpeechService extends EventEmitter {
   }
 }
 
-
-
-// ── Functional API ──
-export function createSpeechService() {
-  const instance = new SpeechService();
-  return {
-    on: (...args: Parameters<SpeechService['on']>) => instance.on(...args),
-    emit: (...args: Parameters<SpeechService['emit']>) => instance.emit(...args),
-    initializeClient: () => instance.initializeClient(),
-    startRecording: () => instance.startRecording(),
-    stopRecording: () => instance.stopRecording(),
-    getStatus: () => instance.getStatus(),
-    isAvailable: () => instance.isAvailable(),
-    shutdown: () => instance.shutdown(),
-    handleAudioChunkFromRenderer: (...args: Parameters<SpeechService['handleAudioChunkFromRenderer']>) => instance.handleAudioChunkFromRenderer(...args),
-    isManualCaptureMode: () => instance.isManualCaptureMode(),
-  };
-}
-
 export default new SpeechService();
