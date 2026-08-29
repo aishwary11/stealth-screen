@@ -77,6 +77,16 @@ import { promptLoader } from "./prompt-loader";
 import sessionManager from './session-manager';
 import windowManager from "./window-manager";
 
+// Portable builds: dotenv/config loads from process.cwd() which may not
+// contain the .env file. Reload env vars from the resolved ENV_PATH so
+// the LLM and speech services find their API keys at module-init time.
+try {
+  const dotenv = require('dotenv');
+  dotenv.config({ path: ENV_PATH });
+} catch { /* ENV_PATH may not exist yet */ }
+// Reinitialize LLM client now that env vars are loaded from the correct path
+llmService.initializeClient();
+
 class ApplicationController {
   private delay = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
   isReady = false;
