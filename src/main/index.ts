@@ -26,15 +26,15 @@ function resolveEnvPath() {
   }
 }
 const ENV_PATH = resolveEnvPath();
+// Merge GPU process into main process (reduces process count by 1)
+app.commandLine.appendSwitch('in-process-gpu');
+app.commandLine.appendSwitch('disable-gpu');
+app.commandLine.appendSwitch('disable-gpu-compositing');
+app.commandLine.appendSwitch('disable-software-rasterizer');
+app.commandLine.appendSwitch('disable-gpu-sandbox');
+
 if (process.platform === "linux") {
   app.disableHardwareAcceleration();
-  app.commandLine.appendSwitch("disable-gpu");
-  app.commandLine.appendSwitch("disable-gpu-compositing");
-  app.commandLine.appendSwitch("disable-software-rasterizer");
-  app.commandLine.appendSwitch("disable-gpu-sandbox");
-  // On X11 only; harmless on Wayland. Prevents Chromium from spawning a
-  // compositor process that adds another X11 client.
-  app.commandLine.appendSwitch("in-process-gpu");
 }
 
 // Keep Chromium network noise out of the terminal; app-level logs still go through Winston.
