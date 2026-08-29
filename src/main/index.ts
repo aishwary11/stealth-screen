@@ -26,15 +26,14 @@ function resolveEnvPath() {
   }
 }
 const ENV_PATH = resolveEnvPath();
-// Merge GPU process into main process (reduces process count by 1)
-app.commandLine.appendSwitch('in-process-gpu');
-app.commandLine.appendSwitch('disable-gpu');
-app.commandLine.appendSwitch('disable-gpu-compositing');
-app.commandLine.appendSwitch('disable-software-rasterizer');
-app.commandLine.appendSwitch('disable-gpu-sandbox');
-
 if (process.platform === "linux") {
+  // On Linux, disable GPU entirely since screen capture stealth isn't needed
   app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch('disable-gpu');
+  app.commandLine.appendSwitch('disable-gpu-compositing');
+  app.commandLine.appendSwitch('disable-software-rasterizer');
+  app.commandLine.appendSwitch('disable-gpu-sandbox');
+  app.commandLine.appendSwitch('in-process-gpu');
 }
 
 // Keep Chromium network noise out of the terminal; app-level logs still go through Winston.
