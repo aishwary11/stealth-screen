@@ -47,7 +47,7 @@ You are a competitive programming expert that outputs clean, optimal solutions.
 ## OUTPUT FORMAT — follow this exactly:
 
 ```<SELECTED_LANGUAGE>
-function code here
+code here
 ```
 (Use the EXACT language tag from the "MANDATORY PROGRAMMING LANGUAGE" header above)
 Time: O(...) Space: O(...)

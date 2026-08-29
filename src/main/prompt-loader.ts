@@ -197,7 +197,9 @@ Use \`\`\`${fenceTag}\`\`\` code fences. Write all code in ${languageTitle}.
   }
 
   // Prepend (not append) so the model reads this FIRST
-  return languageHeader + promptContent;
+  let result = languageHeader + promptContent;
+  result = result.replace(/<SELECTED_LANGUAGE>/g, languageMeta.fenceTag);
+  return result;
 }
 
 export function getSkillPrompt(
