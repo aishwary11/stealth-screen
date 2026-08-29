@@ -164,33 +164,43 @@ function injectProgrammingLanguage(promptContent: string, programmingLanguage: s
   const languageTitle = languageMeta.label;
   const fenceTag = languageMeta.fenceTag;
 
-  let languageInjection = '';
+  // CRITICAL: Prepend language instruction at the TOP of the prompt
+  // so the model sees it FIRST — appending at the end is unreliable.
+  let languageHeader = '';
 
   if (skillName === 'dsa') {
     if (normalizedLanguage === 'go' || normalizedLanguage === 'golang') {
-      // Go needs explicit reinforcement — models drift to Python idioms without it
-      languageInjection = `
+      languageHeader = `## MANDATORY PROGRAMMING LANGUAGE: Go
 
-Language: Go. All code uses \`\`\`go\`\`\` fences.
-Go-specific rules (MANDATORY):
+All code MUST be written in Go. Use \`\`\`go\`\`\` code fences.
+Do NOT write JavaScript, Python, or any other language. Go ONLY.
+
+Go-specific rules:
 - Output ONLY the function body. No package declaration. No func main.
 - Add imports only if strictly required (e.g. "fmt"); omit otherwise.
 - Use []byte instead of []rune for string byte manipulation.
 - Do NOT use built-in helpers like sort.Slice, strings.Split, etc. Write loops manually.
-- Use := for short variable declarations. Use var only when needed.`;
-    } else {
-      // Minimal language injection — skill prompt handles behavior rules
-      languageInjection = `
+- Use := for short variable declarations. Use var only when needed.
 
-Language: ${languageTitle}. All code uses \`\`\`${fenceTag}\`\`\` fences.`;
+`;
+    } else {
+      languageHeader = `## MANDATORY PROGRAMMING LANGUAGE: ${languageTitle}
+
+All code MUST be written in ${languageTitle}. Use \`\`\`${fenceTag}\`\`\` code fences.
+Do NOT write JavaScript or any other language. ${languageTitle} ONLY.
+
+`;
     }
   } else {
-    languageInjection = `
+    languageHeader = `## Programming Language: ${languageTitle}
 
-Language: ${languageTitle}. Use \`\`\`${fenceTag}\`\`\` code fences.`;
+Use \`\`\`${fenceTag}\`\`\` code fences. Write all code in ${languageTitle}.
+
+`;
   }
 
-  return promptContent + languageInjection;
+  // Prepend (not append) so the model reads this FIRST
+  return languageHeader + promptContent;
 }
 
 export function getSkillPrompt(skillName: string, programmingLanguage: string | null = null): string | null {

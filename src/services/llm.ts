@@ -279,7 +279,7 @@ class LLMService {
   }
 
   formatImageInstruction(activeSkill, programmingLanguage) {
-    const langNote = programmingLanguage ? ` Respond in ${programmingLanguage}.` : '';
+    const langNote = programmingLanguage ? ` Write ALL code exclusively in ${programmingLanguage.toUpperCase()}. Do NOT use any other language.` : '';
     return 'Solve this. Give ONLY the function. No explanation. No approach comments. Just code + Time/Space complexity.' + langNote;
   }
 
@@ -648,7 +648,7 @@ class LLMService {
   getIntelligentTranscriptionPrompt(activeSkill, programmingLanguage) {
     const isCapture = activeSkill === 'capture';
     const langLine = programmingLanguage
-      ? "All code in " + getProgrammingLanguageMeta(programmingLanguage).label + "."
+      ? "CRITICAL: Write ALL code in " + getProgrammingLanguageMeta(programmingLanguage).label + ". Use this language ONLY. Do NOT default to JavaScript."
       : "";
     const builtInRule = isCapture
       ? "USE built-in functions (split, reverse, sort, map, filter)."
