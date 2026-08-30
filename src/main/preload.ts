@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   // Screenshot and OCR
   takeScreenshot: () => ipcRenderer.invoke("take-screenshot"),
   takeScreenshotDSA: () => ipcRenderer.invoke("take-screenshot-dsa"),
+  takeScreenshotWithLang: (lang: string) => ipcRenderer.invoke("take-screenshot-with-lang", lang),
+  takeScreenshotDSAWithLang: (lang: string) => ipcRenderer.invoke("take-screenshot-dsa-with-lang", lang),
 
   // Speech recognition
   startSpeechRecognition: () => ipcRenderer.invoke("start-speech-recognition"),

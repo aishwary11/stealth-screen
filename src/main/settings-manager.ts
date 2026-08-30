@@ -174,6 +174,7 @@ export function persistEnvUpdates(envPath: string, updates: EnvUpdates): string[
     fs.writeFileSync(tmpPath, newContent, "utf8");
     fs.renameSync(tmpPath, envPath);
   } catch (error) {
+    console.error("Error persisting env updates:", error);
     return [];
   }
 

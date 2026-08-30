@@ -227,7 +227,10 @@ class MainWindowUI {
         // Screenshot click handler — always works, even in non-interactive mode
         this.screenshotButton.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (window.electronAPI?.takeScreenshot) {
+            const lang = this.languageSelect?.value || 'javascript';
+            if (window.electronAPI?.takeScreenshotWithLang) {
+                window.electronAPI.takeScreenshotWithLang(lang);
+            } else if (window.electronAPI?.takeScreenshot) {
                 window.electronAPI.takeScreenshot();
             }
         });

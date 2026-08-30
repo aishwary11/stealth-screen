@@ -180,7 +180,7 @@ class ApplicationController {
           windowManager.showAllWindows();
         }
       } catch (error) {
-        console.error("", error);
+        console.error("Failed to show main window:", error);
       }
     };
 
@@ -419,6 +419,14 @@ class ApplicationController {
   setupIPCHandlers() {
     ipcMain.handle("take-screenshot", () => this.triggerScreenshotOCR());
     ipcMain.handle("take-screenshot-dsa", () => this.triggerScreenshotOCRWithSkill("dsa"));
+    ipcMain.handle("take-screenshot-with-lang", (_event, lang) => {
+      if (lang) this.codingLanguage = lang;
+      return this.triggerScreenshotOCR();
+    });
+    ipcMain.handle("take-screenshot-dsa-with-lang", (_event, lang) => {
+      if (lang) this.codingLanguage = lang;
+      return this.triggerScreenshotOCRWithSkill("dsa");
+    });
     ipcMain.handle("list-displays", () => captureService.listDisplays());
     ipcMain.handle("capture-area", (_event, options) => captureService.captureAndProcess(options));
     ipcMain.handle("copy-to-clipboard", (_event, text) => {
@@ -445,15 +453,6 @@ class ApplicationController {
       if (data?.buffer) {
         speechService.handleAudioChunkFromRenderer(Buffer.from(data.buffer));
       }
-    });
-
-    // Also handle direct send events for fallback
-    ipcMain.on("start-speech-recognition", () => {
-      speechService.startRecording();
-    });
-
-    ipcMain.on("stop-speech-recognition", () => {
-      speechService.stopRecording();
     });
 
     ipcMain.on("chat-window-ready", () => {
@@ -874,9 +873,6 @@ class ApplicationController {
     });
 
     // Handle save settings (synchronous)
-    ipcMain.on("save-settings", (_event, settings) => {
-      this.saveSettings(settings);
-    });
 
     // Handle update skill
     ipcMain.on("update-skill", (_event, skill) => {

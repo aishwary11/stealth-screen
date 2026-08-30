@@ -939,6 +939,7 @@ class LLMService {
         [];
       return parts.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("");
     } catch (error) {
+      process.stderr.write("[LLM] Failed to extract text from chunk: " + (error.message || error) + String.fromCharCode(10));
       return "";
     }
   }

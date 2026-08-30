@@ -13,7 +13,7 @@
         class="tb"
         id="screenshotButton"
         title="Capture - built-in functions"
-        onclick="if (window.electronAPI?.takeScreenshot) window.electronAPI.takeScreenshot();"
+        onclick="if(window.electronAPI&&window.electronAPI.takeScreenshotWithLang){window.electronAPI.takeScreenshotWithLang(document.getElementById('codingLanguage').value||'javascript');}"
       >
         <span class="tb-icon">📷</span>
       </div>
@@ -22,7 +22,7 @@
         class="tb"
         id="skillIndicator"
         title="DSA - pure algorithms"
-        onclick="if (window.electronAPI?.takeScreenshotDSA) window.electronAPI.takeScreenshotDSA();"
+        onclick="if(window.electronAPI&&window.electronAPI.takeScreenshotDSAWithLang){window.electronAPI.takeScreenshotDSAWithLang(document.getElementById('codingLanguage').value||'javascript');}"
       >
         <span class="tb-icon">🧠</span><span class="tb-label">DSA</span>
       </div>
