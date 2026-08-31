@@ -145,9 +145,7 @@ class WindowManager {
       // Pass autoShow so the main window doesn't flash visible during
       // first-run onboarding before the user has configured API keys.
       await this.createMainWindow({ autoShow: showMainWindow });
-      await this.createChatWindow();
       await this.createLLMResponseWindow();
-      await this.createSettingsWindow();
 
       this.setupWindowEventHandlers();
       this.setupScreenTracking();
@@ -284,6 +282,25 @@ class WindowManager {
     this.windows.set("settings", window);
     window.hide();
     return window;
+  }
+
+  /**
+   * Lazily create a window on first access. Returns the cached window
+   * if it already exists and hasn't been destroyed.
+   */
+  async getOrCreateWindow(type: string): Promise<any> {
+    const existing = this.windows.get(type);
+    if (existing && !existing.isDestroyed()) {
+      return existing;
+    }
+    const creatorMap: Record<string, () => Promise<any>> = {
+      chat: () => this.createChatWindow(),
+      llmResponse: () => this.createLLMResponseWindow(),
+      settings: () => this.createSettingsWindow(),
+    };
+    const creator = creatorMap[type];
+    if (!creator) return null;
+    return creator();
   }
 
   // eslint-disable-next-line sonarjs/cognitive-complexity
@@ -1695,10 +1712,17 @@ class WindowManager {
   }
 
   showChatWindow() {
-    const chatWindow = this.windows.get("chat");
-    if (chatWindow && !chatWindow.isDestroyed()) {
-      this.showOnCurrentDesktop(chatWindow);
+    const existing = this.windows.get("chat");
+    if (existing && !existing.isDestroyed()) {
+      this.showOnCurrentDesktop(existing);
+      return;
     }
+    // Lazy-create on first use
+    this.getOrCreateWindow("chat").then((win) => {
+      if (win && !win.isDestroyed()) {
+        this.showOnCurrentDesktop(win);
+      }
+    }).catch(() => {});
   }
 
   hideChatWindow() {
