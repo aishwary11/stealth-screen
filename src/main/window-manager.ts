@@ -155,7 +155,6 @@ class WindowManager {
       // Apply stealth (cursor:none + click-through) only to overlay windows.
       this.applyStealthToOverlays();
 
-      // Optionally show the main window (deferred during onboarding)
       if (showMainWindow) {
         await this.showMainWindow();
       }
@@ -177,6 +176,7 @@ class WindowManager {
       try {
         mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL as any, 2);
       } catch (error) {
+        console.error("Error setting always-on-top for main window:", error);
         mainWindow.setAlwaysOnTop(true, "floating", 2);
       }
     } else {
@@ -194,6 +194,7 @@ class WindowManager {
         try {
           mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
         } catch (error) {
+          console.error("Error setting always-on-top for main window:", error);
           mainWindow.setAlwaysOnTop(true, "floating", 2);
         }
       } else {
@@ -213,13 +214,11 @@ class WindowManager {
     }
     const window = await this.createWindow("main", false); // Don't show during creation
     this.windows.set("main", window);
-
-    // Always-on-top must be set even when we're deferring the visual
-    // show — it persists into the future showOnCurrentDesktop call.
     if (process.platform === "darwin") {
       try {
         window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
       } catch (error) {
+        console.error("Error setting always-on-top for main window:", error);
         window.setAlwaysOnTop(true, "floating", 2);
       }
     } else {
@@ -240,6 +239,7 @@ class WindowManager {
               try {
                 window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
               } catch (error) {
+                console.error("Error setting always-on-top for main window:", error);
                 window.setAlwaysOnTop(true, "floating", 2);
               }
             } else {
@@ -543,19 +543,16 @@ class WindowManager {
           window.setMinimumSize(60, windowConfig.height);
         }
 
-        // Intercept user-initiated resizes to lock height and allow width changes only
         window.on("will-resize", (event, newBounds) => {
           try {
-            // Keep current content height; only apply the new width
             const [, currentContentHeight] = window.getContentSize();
             event.preventDefault();
-            // Enforce width within min/max bounds
             const minW = 60;
             const maxW = this.windowConfigs.main.width;
             const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
             window.setContentSize(desiredW, Math.max(1, currentContentHeight));
           } catch (error) {
-            // Fallback: lock window height using window size
+            console.debug("Falling back to window-size resizing.", error);
             try {
               const [, currentWindowHeight] = window.getSize();
               event.preventDefault();
@@ -563,8 +560,8 @@ class WindowManager {
               const maxW = this.windowConfigs.main.width;
               const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
               window.setSize(desiredW, Math.max(1, currentWindowHeight));
-            } catch {
-              /* noop */
+            } catch (fallbackError) {
+              console.debug("Unable to resize the window during fallback.", fallbackError);
             }
           }
         });
