@@ -6,7 +6,7 @@ import { BrowserWindow, desktopCapturer, screen, shell } from "electron";
 import * as config from "../core/config";
 
 class WindowManager {
-  private delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  private readonly delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   windows: Map<string, any> = new Map();
   activeWindow: string = "main";
   isInteractive: boolean = true;
@@ -18,7 +18,7 @@ class WindowManager {
   screenCaptureAvailabilityWatcher: any = null;
   isScreenBeingShared: boolean = false;
   wasVisibleBeforeSharing: boolean = false;
-  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any } = {
+  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any; } = {
     available: null,
     lastError: null,
     lastCheckedAt: null,
@@ -32,12 +32,12 @@ class WindowManager {
   focusLocked: boolean = false;
   bindWindows: boolean = true;
   windowGap: number = 10;
-  boundWindowsPosition: { x: number; y: number } = { x: 0, y: 0 };
+  boundWindowsPosition: { x: number; y: number; } = { x: 0, y: 0 };
   windowConfigs: Record<string, any> = {};
   _cursorCssNone: string = "";
   _cursorCssDefault: string = "";
   _warnedNoContentProtection: boolean = false;
-  constructor() {
+  constructor () {
     this.windows = new Map();
     this.activeWindow = "main";
     this.isInteractive = true; // main toolbar always interactive; overlays go stealth separately
@@ -133,7 +133,7 @@ class WindowManager {
     // ... existing initialization code ...
   }
 
-  async initializeWindows(options: { showMainWindow?: boolean } = {}) {
+  async initializeWindows(options: { showMainWindow?: boolean; } = {}) {
     const { showMainWindow = true } = options;
     if (this.isInitialized || this.isInitializing) {
       return;
@@ -206,7 +206,7 @@ class WindowManager {
     mainWindow.webContents.send("main-window-shown", {});
   }
 
-  async createMainWindow(options: { autoShow?: boolean } = {}) {
+  async createMainWindow(options: { autoShow?: boolean; } = {}) {
     const { autoShow = true } = options;
     if (this.windows.has("main")) {
       return this.windows.get("main");
@@ -525,7 +525,7 @@ class WindowManager {
     } else if (this._isOverlayType(type)) {
       window.setIgnoreMouseEvents(true);
       try {
-        window.webContents.insertCSS(this._cursorCssNone);
+        await window.webContents.insertCSS(this._cursorCssNone);
       } catch {
         console.error("Error:"); /* logged */
       }
@@ -588,7 +588,7 @@ class WindowManager {
     return window;
   }
 
-  applyStealthMeasures(window: Electron.BrowserWindow) {
+  async applyStealthMeasures(window: Electron.BrowserWindow) {
     // Enhanced always-on-top enforcement for all platforms
     if (process.platform === "darwin") {
       // macOS: Use native window level constants for maximum effectiveness
@@ -673,16 +673,16 @@ class WindowManager {
     this._cursorCssDefault = CURSOR_CSS_DEFAULT;
     const initialCursorCss = this.isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
     try {
-      window.webContents.insertCSS(initialCursorCss);
+      await window.webContents.insertCSS(initialCursorCss);
     } catch {
       /* webContents may not be ready yet */
     }
 
     // Re-inject after page load to guarantee the override sticks
-    window.webContents.on("dom-ready", () => {
+    window.webContents.on("dom-ready", async () => {
       if (!window.isDestroyed()) {
         try {
-          window.webContents.insertCSS(
+          await window.webContents.insertCSS(
             this.isInteractive ? this._cursorCssDefault : this._cursorCssNone,
           );
         } catch {
@@ -960,9 +960,9 @@ class WindowManager {
         // Only log, don't force focus back
       });
 
-      window.on("show", () => {});
+      window.on("show", () => { });
 
-      window.on("hide", () => {});
+      window.on("hide", () => { });
 
       // Handle window minimize attempts
       window.on("minimize", (event: any) => {
@@ -1054,7 +1054,7 @@ class WindowManager {
   }
 
   switchToWindow(windowType: string) {
-    if (this.windows.has("chat") && this.windows.get("chat").isVisible()) {
+    if (this.windows.has("chat") && this.windows.get("chat")?.isVisible()) {
       this.hideChatWindow();
       return;
     }
@@ -1068,10 +1068,17 @@ class WindowManager {
     }
 
     const targetWindow = this.windows.get(windowType);
-    if (targetWindow) {
+    if (targetWindow && !targetWindow.isDestroyed()) {
       this.showOnCurrentDesktop(targetWindow);
-
       this.activeWindow = windowType;
+    } else {
+      // Lazy-create on first use (chat, settings)
+      this.getOrCreateWindow(windowType).then((win) => {
+        if (win && !win.isDestroyed()) {
+          this.showOnCurrentDesktop(win);
+          this.activeWindow = windowType;
+        }
+      }).catch((error) => { console.error("Error creating window:", error); });
     }
   }
 
@@ -1081,8 +1088,7 @@ class WindowManager {
     }
 
     this.windows.forEach((window, type) => {
-      if (type !== "llmResponse") {
-        // Don't show LLM response unless it has content
+      if (type !== "llmResponse" && !window.isDestroyed()) {
         this.showOnCurrentDesktop(window);
       }
     });
@@ -1096,7 +1102,7 @@ class WindowManager {
 
   hideAllWindows() {
     this.windows.forEach((window, type) => {
-      if (type !== "llmResponse") {
+      if (type !== "llmResponse" && !window.isDestroyed()) {
         window.hide();
       }
     });
@@ -1334,16 +1340,23 @@ class WindowManager {
   showSettings() {
     if (this.isScreenBeingShared) return;
 
-    const settingsWindow = this.windows.get("settings");
-    if (settingsWindow) {
-      this.showOnCurrentDesktop(settingsWindow);
-      this.centerWindow(settingsWindow); // This now positions at top-center
-
-      // Notify that settings window is shown
-      setTimeout(() => {
-        settingsWindow.webContents.send("settings-window-shown");
-      }, 50);
+    const existing = this.windows.get("settings");
+    if (existing && !existing.isDestroyed()) {
+      this.showOnCurrentDesktop(existing);
+      this.centerWindow(existing);
+      existing.webContents.send("settings-window-shown");
+      return;
     }
+    // Lazy-create on first use
+    this.getOrCreateWindow("settings").then((win) => {
+      if (win && !win.isDestroyed()) {
+        this.showOnCurrentDesktop(win);
+        this.centerWindow(win);
+        setTimeout(() => {
+          if (!win.isDestroyed()) win.webContents.send("settings-window-shown");
+        }, 100);
+      }
+    }).catch((error) => { console.error("Error creating settings window:", error); });
   }
 
   hideSettings() {
@@ -1363,7 +1376,7 @@ class WindowManager {
 
       // Once the wizard renderer signals it's ready, send it the
       // current first-run status so it can pre-populate correctly.
-      onboardingWindow.webContents.once("did-finish-load", () => {});
+      onboardingWindow.webContents.once("did-finish-load", () => { });
     }
 
     this.showOnCurrentDesktop(onboardingWindow);
@@ -1399,7 +1412,6 @@ class WindowManager {
 
     llmWindow.setSize(width, height);
 
-    // If windows are bound, position them together; otherwise center the LLM window
     if (this.bindWindows) {
       this.positionBoundWindows();
     } else {
@@ -1450,6 +1462,7 @@ class WindowManager {
           window.webContents.send(channel, data);
         }
       } catch (error) {
+        console.error("Error broadcasting message to window:", error);
         // Window frame disposed — skip silently
       }
     });
@@ -1560,7 +1573,7 @@ class WindowManager {
     const cursorPoint = screen.getCursorScreenPoint();
     const activeDisplay = screen.getDisplayNearestPoint(cursorPoint);
 
-    if (!this.currentDisplay || activeDisplay.id !== this.currentDisplay.id) {
+    if (activeDisplay.id !== this.currentDisplay?.id) {
       this.currentDisplay = activeDisplay;
       this.moveWindowsToActiveScreen();
     }
@@ -1612,9 +1625,6 @@ class WindowManager {
             newY = displayY + topMargin + 100; // Slightly lower to avoid overlap
             break;
           case "llmResponse":
-            newX = displayX + (displayWidth - windowWidth) / 2;
-            newY = displayY + topMargin;
-            break;
           case "settings":
             newX = displayX + (displayWidth - windowWidth) / 2;
             newY = displayY + topMargin;
@@ -1722,7 +1732,7 @@ class WindowManager {
       if (win && !win.isDestroyed()) {
         this.showOnCurrentDesktop(win);
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }
 
   hideChatWindow() {
