@@ -841,7 +841,7 @@ class LLMService {
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
           const delay = baseDelay * attempt + Math.random() * 1000;
 
-          await this.delay(delay);
+          await delay(delay);
         }
       }
     }
@@ -998,7 +998,7 @@ class LLMService {
 
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
           const delay = baseDelay * attempt + Math.random() * 1000;
-          await this.delay(delay);
+          await delay(delay);
         }
       }
     }
@@ -1442,9 +1442,6 @@ class LLMService {
     };
   }
 
-  delay(ms: number) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
 
   async executeAlternativeRequest(geminiRequest) {
     const apiKey = config.getApiKey("GEMINI");

@@ -147,13 +147,10 @@ export async function updateAppName(
       app.setName?.(appName);
       if (app.dock) {
         app.dock.setBadge("");
-        setTimeout(() => {
-          try {
-            app.dock?.setIcon(path.resolve(__dirname, "../../", `assets/icons/${iconKey}.png`));
-          } catch {
-            /* Error: */
-          }
-        }, 50);
+        await delay(50);
+        try {
+          app.dock?.setIcon(path.resolve(__dirname, "../../", `assets/icons/${iconKey}.png`));
+        } catch (error) { console.error("Error setting dock icon:", error); }
       }
     }
 
