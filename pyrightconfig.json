@@ -1,0 +1,8 @@
+{
+  "include": ["src", "scripts"],
+  "extraPaths": [".venv-whisper/Lib/site-packages"],
+  "pythonVersion": "3.12",
+  "reportMissingImports": true,
+  "reportUnknownMemberType": "warning",
+  "reportFunctionMemberAccess": "warning"
+}
