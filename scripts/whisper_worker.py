@@ -40,8 +40,8 @@ import wave
 from typing import Any
 
 import numpy as np
-import torch
-import whisper
+import torch  # type: ignore[import-untyped]
+import whisper  # type: ignore[import-untyped]
 
 # ---------------------------------------------------------------------------
 # Global model state
@@ -50,6 +50,7 @@ import whisper
 model: Any | None = None
 model_name: str | None = None
 model_dir: str | None = None
+_progress_supported: bool | None = None
 model_device: str | None = None
 
 
@@ -216,22 +217,23 @@ def action_transcribe(request: dict) -> dict:
             ratio = round(min(current / total, 1.0), 3)
             send({'event': 'progress', 'id': request_id, 'ratio': ratio})
 
-    transcribe_kwargs: dict[str, Any] = dict(
-        language=language,
-        task='transcribe',
-        fp16=device == 'cuda',
-        verbose=None,
-        temperature=0,
-        condition_on_previous_text=False,
-    )
+    transcribe_kwargs: dict[str, Any] = {
+        'language': language,
+        'task': 'transcribe',
+        'fp16': device == 'cuda',
+        'verbose': None,
+        'temperature': 0,
+        'condition_on_previous_text': False,
+    }
 
     # Add progress_callback only if supported by this whisper build
-    if not hasattr(action_transcribe, '_progress_supported'):
+    global _progress_supported
+    if _progress_supported is None:
         import inspect as _inspect
-        action_transcribe._progress_supported = (
+        _progress_supported = (
             'progress_callback' in _inspect.signature(loaded_model.transcribe).parameters
         )
-    if action_transcribe._progress_supported:
+    if _progress_supported:
         transcribe_kwargs['progress_callback'] = _progress_callback
 
     result = loaded_model.transcribe(
