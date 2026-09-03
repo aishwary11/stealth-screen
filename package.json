@@ -79,7 +79,6 @@
       "artifactName": "StealthScreen-${version}-${arch}.${ext}",
       "category": "public.app-category.utilities",
       "darkModeSupport": true,
-      "icon": "assets/icons/app-icon.png",
       "extendInfo": {
         "NSCameraUsageDescription": "Stealth Screen does not record video; this entitlement is only present for media-capture compatibility.",
         "NSMicrophoneUsageDescription": "Stealth Screen uses the microphone to transcribe your speech locally with Whisper.",
@@ -87,6 +86,7 @@
       },
       "gatekeeperAssess": false,
       "hardenedRuntime": false,
+      "icon": "assets/icons/app-icon.png",
       "target": [
         {
           "arch": [
@@ -111,11 +111,14 @@
       "createStartMenuShortcut": true,
       "deleteAppDataOnUninstall": false,
       "include": "scripts/post-install-nsis.nsh",
-      "installerIcon": "assets/icons/app-icon.ico",
-      "uninstallerIcon": "assets/icons/app-icon.ico",
       "installerHeaderIcon": "assets/icons/app-icon.ico",
+      "installerIcon": "assets/icons/app-icon.ico",
       "oneClick": false,
-      "perMachine": false
+      "perMachine": false,
+      "uninstallerIcon": "assets/icons/app-icon.ico"
+    },
+    "portable": {
+      "artifactName": "Stealth-Screen.exe"
     },
     "productName": "Stealth-Screen",
     "win": {
@@ -134,23 +137,20 @@
           "target": "portable"
         }
       ]
-    },
-    "portable": {
-      "artifactName": "Stealth-Screen.exe"
     }
   },
   "dependencies": {
-    "@google/genai": "^2.19.0",
+    "@google/genai": "^2.21.0",
     "dotenv": "^17.4.2",
     "microsoft-cognitiveservices-speech-sdk": "^1.51.0",
     "node-record-lpcm16": "^1.0.1"
   },
   "description": "AI Problem Solving Assistant",
   "devDependencies": {
-    "@types/node": "^26.4.0",
-    "@typescript-eslint/eslint-plugin": "^8.68.0",
-    "@typescript-eslint/parser": "^8.68.0",
-    "electron": "^44.0.0",
+    "@types/node": "^26.4.1",
+    "@typescript-eslint/eslint-plugin": "^8.69.0",
+    "@typescript-eslint/parser": "^8.69.0",
+    "electron": "^44.1.1",
     "electron-builder": "^26.15.3",
     "eslint": "^10.9.1",
     "eslint-plugin-sonarjs": "^4.2.0",
@@ -177,6 +177,8 @@
     "compile": "tsc",
     "dev": "npm run build:app && electron . --no-sandbox --disable-gpu",
     "dist": "npm run build:win",
+    "format": "prettier --write \"src/**/*.ts\" \"prompts/**/*.md\" \"*.html\" \"*.json\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"prompts/**/*.md\" \"*.html\" \"*.json\"",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "pack": "npm run clean && npm run build:app && electron-builder --dir",
@@ -186,9 +188,7 @@
     "start": "npm run build:app && electron .",
     "test": "npm run compile && node --test \"out/test/**/*.test.js\"",
     "typecheck": "tsc --noEmit",
-    "watch": "tsc --watch",
-    "format": "prettier --write \"src/**/*.ts\" \"prompts/**/*.md\" \"*.html\" \"*.json\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"prompts/**/*.md\" \"*.html\" \"*.json\""
+    "watch": "tsc --watch"
   },
   "version": "1.0.0"
 }
