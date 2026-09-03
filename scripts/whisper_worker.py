@@ -123,7 +123,7 @@ def ensure_model(request: dict[str, Any]) -> tuple[Any, str]:
         model = whisper.load_model(
             requested_name,
             device=requested_device,
-            download_root=requested_dir,
+            download_root=requested_dir or '',
         )
         model_name = requested_name
         model_dir = requested_dir
@@ -242,14 +242,14 @@ def action_transcribe(request: dict) -> dict:
     )
 
     return {
-        'text': (result.get('text') or '').strip(),
-        'language': result.get('language'),
+        'text': str((result.get('text') or '')).strip(),
+        'language': str(result.get('language') or ''),
         'segments': [
             {
                 'id': seg.get('id'),
                 'start': seg.get('start'),
                 'end': seg.get('end'),
-                'text': (seg.get('text') or '').strip(),
+                'text': str((seg.get('text') or '')).strip(),
             }
             for seg in (result.get('segments') or [])
         ],
@@ -269,9 +269,10 @@ def action_detect_language(request: dict) -> dict:
     """
     loaded_model, device = ensure_model(request)
 
-    audio_path = request.get('audio_path')
-    if not audio_path or not isinstance(audio_path, str):
+    audio_path_raw = request.get('audio_path')
+    if not audio_path_raw or not isinstance(audio_path_raw, str):
         raise ValueError('Missing or invalid audio_path in detect request')
+    audio_path: str = audio_path_raw
 
     audio = load_audio_input(audio_path)
 

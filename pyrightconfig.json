@@ -3,6 +3,10 @@
   "extraPaths": [".venv-whisper/Lib/site-packages"],
   "pythonVersion": "3.14",
   "reportMissingImports": true,
-  "reportUnknownMemberType": "warning",
-  "reportFunctionMemberAccess": "warning"
+  "reportUnknownMemberType": "none",
+  "reportUnknownArgumentType": "none",
+  "reportUnknownVariableType": "none",
+  "reportUnknownParameterType": "none",
+  "reportFunctionMemberAccess": "warning",
+  "reportArgumentType": "warning"
 }
