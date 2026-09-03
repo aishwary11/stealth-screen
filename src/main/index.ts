@@ -74,6 +74,7 @@ import { WhisperInstaller } from "../core/whisper-installer";
 import { promptLoader } from "./prompt-loader";
 import sessionManager from "./session-manager";
 import windowManager from "./window-manager";
+import { delay } from "../utils";
 
 // Portable builds: dotenv/config loads from process.cwd() which may not
 // contain the .env file. Reload env vars from the resolved ENV_PATH so
@@ -88,7 +89,7 @@ try {
 llmService.initializeClient();
 
 class ApplicationController {
-  private delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  private delay = delay;
   isReady = false;
   starting = false;
   activeSkill: string = "capture";
@@ -256,19 +257,17 @@ class ApplicationController {
       if (this.isFirstRun) {
         // Defer slightly so all windows finish loading before we pop
         // the wizard on top of them.
-        setTimeout(() => {
+        await this.delay(800);
+        try {
+          windowManager.showOnboarding();
+          windowManager.broadcastToAllWindows("first-run", status);
+        } catch {
           try {
-            windowManager.showOnboarding();
-            windowManager.broadcastToAllWindows("first-run", status);
-          } catch {
-            // Fallback to legacy settings prompt
-            try {
-              windowManager.showSettings();
-            } catch {
-              console.error("Error:"); /* logged */
-            }
+            windowManager.showSettings();
+          } catch (error) {
+            console.error("Error showing onboarding/settings:", error);
           }
-        }, 800);
+        }
       } else {
         // Already configured — mark completed so we never nag again.
         this.firstRunManager.markCompleted();
@@ -455,13 +454,11 @@ class ApplicationController {
       }
     });
 
-    ipcMain.on("chat-window-ready", () => {
-      // Send a test message to confirm communication
-      setTimeout(() => {
-        windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RECEIVED, {
-          text: "Test message from main process - chat window communication is working!",
-        });
-      }, 1000);
+    ipcMain.on("chat-window-ready", async () => {
+      await this.delay(1000);
+      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RECEIVED, {
+        text: "Test message from main process - chat window communication is working!",
+      });
     });
 
     ipcMain.on("main-window-ready", () => {
@@ -656,16 +653,15 @@ class ApplicationController {
     });
 
     // Settings handlers
-    ipcMain.handle("show-settings", () => {
+    ipcMain.handle("show-settings", async () => {
       windowManager.showSettings();
 
       // Send current settings to the settings window
       const settingsWindow = windowManager.getWindow("settings");
       if (settingsWindow) {
         const currentSettings = this.getSettings();
-        setTimeout(() => {
-          settingsWindow.webContents.send("load-settings", currentSettings);
-        }, 100);
+        await this.delay(100);
+        settingsWindow.webContents.send("load-settings", currentSettings);
       }
 
       return { success: true };

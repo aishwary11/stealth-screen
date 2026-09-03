@@ -5,6 +5,8 @@
 
 import path from "node:path";
 import fs from "node:fs";
+import { delay } from "../utils";
+
 
 interface StealthConfig {
   get(key: string): unknown;
@@ -69,12 +71,12 @@ export function setupStealth(config: StealthConfig, app: StealthApp): void {
 /**
  * Update the app icon and name for stealth mode.
  */
-export function updateAppIcon(
+export async function updateAppIcon(
   iconKey: string,
   app: StealthApp,
   windowManager: StealthWindowManager,
   state: StealthState,
-): { success: boolean; error?: string } {
+): Promise<{ success: boolean; error?: string }> {
   try {
     const iconPaths: Record<string, string> = {
       terminal: "assets/icons/terminal.png",
@@ -111,7 +113,7 @@ export function updateAppIcon(
             /* dock may not be available */
           }
         };
-        for (const ms of [100, 500]) setTimeout(retryDockIcon, ms);
+        retryDockIcon(); await delay(100); retryDockIcon(); await delay(400); retryDockIcon();
       }
     } else {
       windowManager.windows.forEach((window) => {
@@ -132,12 +134,12 @@ export function updateAppIcon(
 /**
  * Update the app name for stealth mode.
  */
-export function updateAppName(
+export async function updateAppName(
   appName: string,
   iconKey: string,
   app: StealthApp,
   windowManager: StealthWindowManager,
-): void {
+): Promise<void> {
   try {
     process.title = appName;
 
@@ -165,18 +167,13 @@ export function updateAppName(
       }
     });
 
-    const refreshTimes = [50, 100, 200, 500];
-    refreshTimes.forEach((delay) => {
-      setTimeout(() => {
-        process.title = appName;
-        if (process.platform === "darwin") {
-          app.setName?.(appName);
-          if (app.getName?.() !== appName) {
-            app.setName?.(appName);
-          }
-        }
-      }, delay);
-    });
+    for (const ms of [50, 100, 200, 500]) {
+      await delay(ms);
+      process.title = appName;
+      if (process.platform === "darwin") {
+        app.setName?.(appName);
+      }
+    }
   } catch {
     /* Error: */
   }
