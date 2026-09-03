@@ -839,9 +839,9 @@ class LLMService {
 
           // Use exponential backoff with jitter for network errors
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
-          const delay = baseDelay * attempt + Math.random() * 1000;
+          const retryMs = baseDelay * attempt + Math.random() * 1000;
 
-          await delay(delay);
+          await delay(retryMs);
         }
       }
     }
@@ -997,8 +997,8 @@ class LLMService {
           }
 
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
-          const delay = baseDelay * attempt + Math.random() * 1000;
-          await delay(delay);
+          const retryMs = baseDelay * attempt + Math.random() * 1000;
+          await delay(retryMs);
         }
       }
     }
