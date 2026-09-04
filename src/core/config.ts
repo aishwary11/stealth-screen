@@ -96,7 +96,12 @@ export function set(keyPath: string, value: unknown): void {
 /** Parse a pipe-separated *_API_KEY env var into trimmed, non-empty keys. */
 function getApiKeys(service: string): string[] {
   const raw = process.env[service.toUpperCase() + "_API_KEY"];
-  return raw ? raw.split("|").map((k) => k.trim()).filter(Boolean) : [];
+  return raw
+    ? raw
+        .split("|")
+        .map((k) => k.trim())
+        .filter(Boolean)
+    : [];
 }
 
 export function getApiKey(service: string): string | undefined {
@@ -115,7 +120,13 @@ export function rotateApiKey(service: string): string | undefined {
   const keys = getApiKeys(service);
   if (keys.length <= 1) return keys[0];
   _currentKeyIndex = (_currentKeyIndex + 1) % keys.length;
-  process.stderr.write("[Config] Rotated to API key #" + (_currentKeyIndex + 1) + " of " + keys.length + String.fromCodePoint(10));
+  process.stderr.write(
+    "[Config] Rotated to API key #" +
+      (_currentKeyIndex + 1) +
+      " of " +
+      keys.length +
+      String.fromCodePoint(10),
+  );
   return keys[_currentKeyIndex];
 }
 
@@ -130,4 +141,3 @@ export function isFeatureEnabled(feature: string): boolean {
 // The class this replaced populated `config` in its constructor, so the tree
 // existed as soon as the module was first required. Keep that timing.
 loadConfiguration();
-

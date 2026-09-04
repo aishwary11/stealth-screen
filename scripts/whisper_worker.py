@@ -32,6 +32,7 @@ sent even if no progress events were emitted.
 
 
 import gc
+import inspect
 import json
 import os
 import sys
@@ -213,7 +214,7 @@ def action_transcribe(request: dict) -> dict:
     # ``progress_callback`` kwarg introduced in openai-whisper ≥ 20231117.
     # Older builds don't support it; we detect this gracefully.
     def _progress_callback(current: int, total: int) -> None:
-        if total and total > 0:
+        if total > 0:
             ratio = round(min(current / total, 1.0), 3)
             send({'event': 'progress', 'id': request_id, 'ratio': ratio})
 
@@ -229,10 +230,7 @@ def action_transcribe(request: dict) -> dict:
     # Add progress_callback only if supported by this whisper build
     global _progress_supported
     if _progress_supported is None:
-        import inspect as _inspect
-        _progress_supported = (
-            'progress_callback' in _inspect.signature(loaded_model.transcribe).parameters
-        )
+        _progress_supported = 'progress_callback' in inspect.signature(loaded_model.transcribe).parameters
     if _progress_supported:
         transcribe_kwargs['progress_callback'] = _progress_callback
 
@@ -356,25 +354,21 @@ for raw_line in sys.stdin:
         request_id = request.get('id')
         action = request.get('action')
 
-        if action == 'transcribe':
-            send({'id': request_id, 'ok': True, **action_transcribe(request)})
-
-        elif action == 'detect':
-            send({'id': request_id, 'ok': True, **action_detect_language(request)})
-
-        elif action == 'warmup':
-            send({'id': request_id, 'ok': True, **action_warmup(request)})
-
-        elif action == 'unload':
-            send({'id': request_id, 'ok': True, **action_unload()})
-
-        elif action == 'shutdown':
-            unload_model()
-            send({'id': request_id, 'ok': True, 'shutdown': True})
-            break
-
-        else:
-            raise ValueError(f'Unsupported worker action: {action!r}')
+        match action:
+            case 'transcribe':
+                send({'id': request_id, 'ok': True, **action_transcribe(request)})
+            case 'detect':
+                send({'id': request_id, 'ok': True, **action_detect_language(request)})
+            case 'warmup':
+                send({'id': request_id, 'ok': True, **action_warmup(request)})
+            case 'unload':
+                send({'id': request_id, 'ok': True, **action_unload()})
+            case 'shutdown':
+                unload_model()
+                send({'id': request_id, 'ok': True, 'shutdown': True})
+                break
+            case _:
+                raise ValueError(f'Unsupported worker action: {action!r}')
 
     except Exception as error:  # noqa: BLE001
         send({

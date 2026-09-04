@@ -4,31 +4,48 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chat</title>
+    <link rel="stylesheet" href="src/styles/tailwind.out.css" />
     <link href="./src/styles/common.css" rel="stylesheet" />
     <link rel="stylesheet" href="src/styles/chat.css" />
   </head>
 
   <body>
-    <div class="chat-container" id="chatContainer">
-      <header class="chat-header" role="banner">
-        <div class="header-title">
-          <i class="fas fa-microphone"></i>
+    <div
+      class="grid h-dvh w-full grid-rows-[auto_1fr_auto] overflow-hidden rounded-[12px] border border-white/10 bg-surface-deep/95 text-text-soft backdrop-blur-xl"
+      id="chatContainer"
+    >
+      <header
+        class="flex min-h-9 shrink-0 select-none items-center justify-between gap-3 border-b border-white/5 bg-white/[0.02] px-3 py-1.5 [-webkit-app-region:drag]"
+      >
+        <div class="flex items-center gap-1.5 text-[13px] font-semibold">
+          <span aria-hidden="true">🎙️</span>
           Live Transcription & Chat
           <div class="recording-indicator" id="recordingIndicator"></div>
         </div>
-        <div class="header-actions">
-          <button class="icon-button btn-exit" id="exitButton" title="Exit app">
-            <i class="fas fa-power-off"></i>
-          </button>
+        <div class="flex items-center gap-1 [-webkit-app-region:no-drag]">
           <button
-            class="icon-button copy-button"
+            class="inline-flex cursor-pointer items-center rounded-md px-2 py-1 text-xs transition-colors duration-150 hover:bg-hover"
             id="copyLastResponseBtn"
             title="Copy last AI response"
+            aria-label="Copy last AI response"
           >
-            <i class="fas fa-copy"></i>
+            <span aria-hidden="true">📋</span>
           </button>
-          <button class="icon-button" id="clearHistoryBtn" title="Clear chat history">
-            <i class="fas fa-trash"></i>
+          <button
+            class="inline-flex cursor-pointer items-center rounded-md px-2 py-1 text-xs transition-colors duration-150 hover:bg-hover"
+            id="clearHistoryBtn"
+            title="Clear chat history"
+            aria-label="Clear chat history"
+          >
+            <span aria-hidden="true">🗑️</span>
+          </button>
+          <button
+            class="inline-flex cursor-pointer items-center rounded-md px-2 py-1 text-xs text-red-300/90 transition-colors duration-150 hover:bg-danger/15"
+            id="exitButton"
+            title="Exit app"
+            aria-label="Exit app"
+          >
+            <span aria-hidden="true">⏻</span>
           </button>
         </div>
       </header>
@@ -38,8 +55,12 @@
 
       <main class="chat-messages" id="chatMessages" role="log" aria-live="polite"></main>
 
-      <footer class="chat-input" role="contentinfo">
-        <div class="input-container">
+      <footer
+        class="shrink-0 border-t border-white/5 bg-white/[0.02] px-1.5 py-1 [-webkit-app-region:no-drag]"
+      >
+        <div
+          class="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-1.5 py-0.5"
+        >
           <label for="messageInput" class="sr-only">Message input</label>
           <textarea
             class="input-field"
@@ -48,15 +69,26 @@
             rows="1"
             aria-label="Message input"
           ></textarea>
-          <button class="mic-button" id="micButton">
-            <i class="fas fa-microphone"></i>
+          <button
+            class="mic-button"
+            id="micButton"
+            title="Start recording"
+            aria-label="Start recording"
+          >
+            <span aria-hidden="true">🎤</span>
           </button>
-          <button class="send-button" id="sendButton">
-            <i class="fas fa-paper-plane"></i>
+          <button
+            class="send-button"
+            id="sendButton"
+            title="Send message"
+            aria-label="Send message"
+          >
+            <span aria-hidden="true">➤</span>
           </button>
         </div>
       </footer>
     </div>
+
     <script src="src/renderer/shared/markdown.js"></script>
     <script src="src/renderer/shared/mathrender.js"></script>
     <script>

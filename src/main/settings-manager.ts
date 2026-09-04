@@ -140,7 +140,7 @@ export function persistEnvUpdates(envPath: string, updates: EnvUpdates): string[
   let existing = "";
   try {
     existing = fs.readFileSync(envPath, "utf8");
-  } catch {
+  } catch (_error) {
     existing = "";
   }
 

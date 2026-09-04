@@ -2,7 +2,6 @@ node_modules/
 dist/
 build/
 .venv-whisper/
-src/**/*.js
 src/**/*.d.ts
 src/**/*.js.map
 *.tsbuildinfo

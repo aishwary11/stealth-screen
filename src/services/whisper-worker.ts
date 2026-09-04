@@ -213,7 +213,7 @@ export default class WhisperWorkerService {
     let message: WorkerResponse;
     try {
       message = JSON.parse(line) as WorkerResponse;
-    } catch {
+    } catch (_error) {
       return;
     }
 
@@ -231,7 +231,7 @@ export default class WhisperWorkerService {
       if (listener) {
         try {
           listener(message.ratio || 0);
-        } catch {
+        } catch (_error) {
           /* ignore */
         }
       }
@@ -336,7 +336,7 @@ export default class WhisperWorkerService {
       if (this.process && !this.process.killed) {
         try {
           this.process.kill();
-        } catch {
+        } catch (_error) {
           /* process may already be dead */
         }
       }
@@ -352,7 +352,7 @@ export default class WhisperWorkerService {
 
     try {
       this.process.stdin!.write(`${JSON.stringify(request)}\n`, () => {});
-    } catch (error) {
+    } catch (_error) {
       // stdin may already be closed
     }
 

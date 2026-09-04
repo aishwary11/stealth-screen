@@ -4,32 +4,43 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Welcome to Stealth Screen</title>
+    <link rel="stylesheet" href="src/styles/tailwind.out.css" />
     <link rel="stylesheet" href="src/styles/common.css" />
     <link rel="stylesheet" href="./assets/vendor/fontawesome/all.min.css" />
     <link rel="stylesheet" href="src/styles/onboarding.css" />
   </head>
 
   <body>
-    <div class="wizard" id="wizard">
+    <div
+      class="wizard flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-white/10 bg-surface-deep text-text-soft"
+      id="wizard"
+    >
       <!-- ── Header ── -->
-      <div class="header">
-        <div class="brand">
-          <div class="brand-dot"></div>
+      <header
+        class="flex shrink-0 select-none items-center justify-between px-6 pb-3 pt-5 [-webkit-app-region:drag]"
+      >
+        <div class="brand flex items-center gap-2.5 text-sm font-semibold">
+          <div class="brand-dot h-2 w-2 rounded-full bg-accent"></div>
           Stealth Screen
         </div>
-        <div class="step-badge" id="stepBadge">Step 1 of 4</div>
-      </div>
+        <div
+          class="step-badge rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] text-muted"
+          id="stepBadge"
+        >
+          Step 1 of 4
+        </div>
+      </header>
 
       <!-- ── Stepper ── -->
-      <div class="stepper" id="stepper">
-        <div class="step-dot active"></div>
-        <div class="step-dot"></div>
-        <div class="step-dot"></div>
-        <div class="step-dot"></div>
+      <div class="stepper flex shrink-0 items-center justify-center gap-2 px-6 pb-4" id="stepper">
+        <div class="step-dot h-2 w-2 rounded-full bg-white/10 transition-all duration-300"></div>
+        <div class="step-dot h-2 w-2 rounded-full bg-white/10 transition-all duration-300"></div>
+        <div class="step-dot h-2 w-2 rounded-full bg-white/10 transition-all duration-300"></div>
+        <div class="step-dot h-2 w-2 rounded-full bg-white/10 transition-all duration-300"></div>
       </div>
 
       <!-- ── Content ── -->
-      <div class="content">
+      <div class="content relative z-10 flex-1 overflow-y-auto px-7 pb-5">
         <!-- SCREEN 1: Welcome -->
         <section class="screen active" data-screen="welcome">
           <div class="hero">
@@ -266,21 +277,23 @@
       </div>
 
       <!-- ── Navigation ── -->
-      <div class="nav">
+      <nav class="nav flex shrink-0 justify-center gap-2.5 px-6 py-4 relative z-10">
         <button class="btn ghost" id="backBtn" type="button" style="visibility: hidden">
           <i class="fas fa-arrow-left"></i> Back
         </button>
-        <div class="nav-right">
+        <div class="nav-right flex items-center gap-2.5">
           <button class="btn ghost" id="skipBtn" type="button" style="display: none">Skip</button>
           <button class="btn primary" id="nextBtn" type="button">
             Get started <i class="fas fa-arrow-right"></i>
           </button>
         </div>
-      </div>
+      </nav>
 
       <!-- ── Footer ── -->
-      <div class="footer">
-        <div class="dev">
+      <footer
+        class="footer flex shrink-0 items-center justify-center gap-1.5 border-t border-white/5 bg-white/[0.02] px-6 py-3.5 text-[11.5px] text-muted"
+      >
+        <div class="dev flex items-center gap-1.5">
           Built by
           <a href="https://aishwary11.github.io" target="_blank" rel="noreferrer"
             ><strong>@aishwary11</strong></a
@@ -290,7 +303,7 @@
             <i class="fab fa-github"></i> GitHub
           </a>
         </div>
-      </div>
+      </footer>
     </div>
 
     <script src="./src/renderer/onboarding.js"></script>

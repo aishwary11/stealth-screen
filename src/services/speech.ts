@@ -445,15 +445,15 @@ const PROVIDER_AZURE = "azure";
 let sdk = null;
 try {
   sdk = require("microsoft-cognitiveservices-speech-sdk");
-} catch {
-  console.error("Error:");
+} catch (error) {
+  console.error("Error:", error);
 }
 
 let recorder = null;
 try {
   recorder = require("node-record-lpcm16");
-} catch {
-  console.error("Error:");
+} catch (error) {
+  console.error("Error:", error);
 }
 
 class SpeechService extends EventEmitter {
@@ -557,7 +557,7 @@ class SpeechService extends EventEmitter {
       this.available = true;
 
       this.emit("status", "Azure Speech Services ready");
-    } catch (error) {
+    } catch (_error) {
       this.available = false;
       this.emit("status", "Azure speech unavailable");
     }
@@ -576,7 +576,7 @@ class SpeechService extends EventEmitter {
       this.available = true;
       this._configureWhisperWorker();
       this.emit("status", "Local Whisper ready");
-    } catch (error) {
+    } catch (_error) {
       this.available = false;
       this.emit("status", "Local Whisper unavailable");
     }
@@ -646,8 +646,8 @@ class SpeechService extends EventEmitter {
         if (e.result.reason === sdk.ResultReason.RecognizingSpeech) {
           this.emit("interim-transcription", e.result.text);
         }
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
     };
 
@@ -660,8 +660,8 @@ class SpeechService extends EventEmitter {
         ) {
           this.emit("transcription", e.result.text);
         }
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
     };
 
@@ -738,7 +738,9 @@ class SpeechService extends EventEmitter {
           device: this._getWhisperDevice(),
         })
         .then((_result) => {})
-        .catch((error) => {});
+        .catch((error) => {
+          console.error("Error flushing whisper audio:", error);
+        });
     }
 
     // Capture microphone audio in the renderer via the Web Audio API on Windows
@@ -969,7 +971,9 @@ class SpeechService extends EventEmitter {
     this.vadSilenceMs = 0;
     this.vadPreRoll = [];
     this.vadPreRollMs = 0;
-    this._flushWhisperSegment({ final: false }).catch((error) => {});
+    this._flushWhisperSegment({ final: false }).catch((error) => {
+      console.error("Error flushing whisper audio:", error);
+    });
   }
 
   _chunkDurationMs(buffer) {
@@ -993,7 +997,7 @@ class SpeechService extends EventEmitter {
             this._finalizeStop(MSG_RECORDING_STOPPED);
           },
         );
-      } catch (error) {
+      } catch (_error) {
         this._finalizeStop(MSG_RECORDING_STOPPED);
       }
       return;
@@ -1019,8 +1023,8 @@ class SpeechService extends EventEmitter {
     if (this.recording) {
       try {
         this.recording.stop();
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
       this.recording = null;
     }
@@ -1055,8 +1059,8 @@ class SpeechService extends EventEmitter {
     if (this.recognizer) {
       try {
         this.recognizer.close();
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
       this.recognizer = null;
     }
@@ -1066,8 +1070,8 @@ class SpeechService extends EventEmitter {
         if (typeof this.audioConfig.close === "function") {
           this.audioConfig.close();
         }
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
       this.audioConfig = null;
     }
@@ -1075,8 +1079,8 @@ class SpeechService extends EventEmitter {
     if (this.recording) {
       try {
         this.recording.stop();
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
       this.recording = null;
     }
@@ -1086,8 +1090,8 @@ class SpeechService extends EventEmitter {
         if (typeof this.pushStream.close === "function") {
           this.pushStream.close();
         }
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
       this.pushStream = null;
     }
@@ -1172,8 +1176,8 @@ class SpeechService extends EventEmitter {
             message: `Persistent Whisper worker ready${gpu}`,
             workerInfo: info,
           };
-        } catch {
-          console.error("Error:");
+        } catch (error) {
+          console.error("Error:", error);
         }
       }
 
@@ -1342,7 +1346,7 @@ class SpeechService extends EventEmitter {
   _getUserDataModelDir() {
     try {
       return path.join(app.getPath("userData"), ".whisper-models");
-    } catch (error) {
+    } catch (_error) {
       return "";
     }
   }
@@ -1533,7 +1537,7 @@ class SpeechService extends EventEmitter {
       if (fs.existsSync(python)) {
         return { command: python, baseArgs: ["-m", "whisper"] };
       }
-    } catch (error) {
+    } catch (_error) {
       // electron may not be available in unit tests
     }
     return null;
@@ -1610,7 +1614,7 @@ class SpeechService extends EventEmitter {
       if (!probe.error && probe.status === 0) {
         return candidate;
       }
-    } catch (error) {
+    } catch (_error) {
       return null;
     }
     return null;
@@ -1631,7 +1635,7 @@ class SpeechService extends EventEmitter {
         if (!fs.existsSync(normalized)) {
           return null;
         }
-      } catch (error) {
+      } catch (_error) {
         // fs.existsSync can throw on invalid paths; treat as missing
         return null;
       }
@@ -1653,7 +1657,7 @@ class SpeechService extends EventEmitter {
         // No shell — see _probeWhisperModuleFast: shell:true on Windows splits
         // spaced paths (e.g. "C:\Users\CANDAN SINGH\...") and breaks the probe.
       });
-    } catch (error) {
+    } catch (_error) {
       return null;
     }
 
@@ -1817,7 +1821,7 @@ class SpeechService extends EventEmitter {
         timeout: 4000,
       });
       return r.status === 0;
-    } catch (error) {
+    } catch (_error) {
       return false;
     }
   }
@@ -1872,8 +1876,8 @@ class SpeechService extends EventEmitter {
             if (this.recording) {
               try {
                 this.recording.stop();
-              } catch {
-                console.error("Error:"); /* logged */
+              } catch (error) {
+                console.error("Error:", error); /* logged */
               }
               this.recording = null;
             }
@@ -1885,8 +1889,8 @@ class SpeechService extends EventEmitter {
           if (this.recording) {
             try {
               this.recording.stop();
-            } catch {
-              console.error("Error:");
+            } catch (error) {
+              console.error("Error:", error);
             }
             this.recording = null;
           }
@@ -1899,7 +1903,7 @@ class SpeechService extends EventEmitter {
         stream.on("data", (chunk) => {
           this._handleAudioChunk(chunk);
         });
-      } catch (error) {
+      } catch (_error) {
         tryNextProgram();
       }
     };
@@ -1915,8 +1919,8 @@ class SpeechService extends EventEmitter {
     if (this.provider === PROVIDER_AZURE && this.pushStream) {
       try {
         this.pushStream.write(chunk);
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
       return;
     }
@@ -2028,8 +2032,8 @@ class SpeechService extends EventEmitter {
           device: this._getWhisperDevice(),
         });
         return result.text || "";
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
     }
 
@@ -2124,8 +2128,8 @@ class SpeechService extends EventEmitter {
   _removeTempDir(tempDir: string) {
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch {
-      console.error("Error:");
+    } catch (error) {
+      console.error("Error:", error);
     }
   }
 }

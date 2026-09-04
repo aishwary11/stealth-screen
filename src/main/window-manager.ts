@@ -1,5 +1,12 @@
 import { BrowserWindow, desktopCapturer, screen, shell } from "electron";
-import { delay, setAlwaysOnTopSafe, enforceAlwaysOnTop as enforceAOT, SCREEN_SAVER_LEVEL, POPUP_MENU_LEVEL, COLOR_TRANSPARENT } from "../utils";
+import {
+  delay,
+  setAlwaysOnTopSafe,
+  enforceAlwaysOnTop as enforceAOT,
+  SCREEN_SAVER_LEVEL,
+  POPUP_MENU_LEVEL,
+  COLOR_TRANSPARENT,
+} from "../utils";
 import * as config from "../core/config";
 
 class WindowManager {
@@ -15,7 +22,7 @@ class WindowManager {
   screenCaptureAvailabilityWatcher: any = null;
   isScreenBeingShared: boolean = false;
   wasVisibleBeforeSharing: boolean = false;
-  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any; } = {
+  screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any } = {
     available: null,
     lastError: null,
     lastCheckedAt: null,
@@ -29,12 +36,12 @@ class WindowManager {
   focusLocked: boolean = false;
   bindWindows: boolean = true;
   windowGap: number = 10;
-  boundWindowsPosition: { x: number; y: number; } = { x: 0, y: 0 };
+  boundWindowsPosition: { x: number; y: number } = { x: 0, y: 0 };
   windowConfigs: Record<string, any> = {};
   _cursorCssNone: string = "";
   _cursorCssDefault: string = "";
   _warnedNoContentProtection: boolean = false;
-  constructor () {
+  constructor() {
     this.windows = new Map();
     this.activeWindow = "main";
     this.isInteractive = true; // main toolbar always interactive; overlays go stealth separately
@@ -130,7 +137,7 @@ class WindowManager {
     // ... existing initialization code ...
   }
 
-  async initializeWindows(options: { showMainWindow?: boolean; } = {}) {
+  async initializeWindows(options: { showMainWindow?: boolean } = {}) {
     const { showMainWindow = true } = options;
     if (this.isInitialized || this.isInitializing) {
       return;
@@ -204,7 +211,7 @@ class WindowManager {
     mainWindow.webContents.send("main-window-shown", {});
   }
 
-  async createMainWindow(options: { autoShow?: boolean; } = {}) {
+  async createMainWindow(options: { autoShow?: boolean } = {}) {
     const { autoShow = true } = options;
     if (this.windows.has("main")) {
       return this.windows.get("main");
@@ -520,8 +527,8 @@ class WindowManager {
       window.setIgnoreMouseEvents(true);
       try {
         await window.webContents.insertCSS(this._cursorCssNone);
-      } catch {
-        console.error("Error:"); /* logged */
+      } catch (error) {
+        console.error("Error:", error); /* logged */
       }
     } else {
       window.setIgnoreMouseEvents(false);
@@ -566,7 +573,7 @@ class WindowManager {
             this.positionBoundWindows();
           }
         });
-      } catch {
+      } catch (_error) {
         /* ignore */
       }
     }
@@ -609,29 +616,21 @@ class WindowManager {
         }
 
         await this.delay(200);
-          if (!window.isDestroyed()) {
-            try {
-              window.setAlwaysOnTop(false);
-              await this.delay(50);
-              if (!window.isDestroyed()) window.setAlwaysOnTop(true, "floating", 1);
-            } catch (error) {
-              console.error("Error", error);
-            }
+        if (!window.isDestroyed()) {
+          try {
+            window.setAlwaysOnTop(false);
+            await this.delay(50);
+            if (!window.isDestroyed()) window.setAlwaysOnTop(true, "floating", 1);
+          } catch (error) {
+            console.error("Error", error);
           }
+        }
       } catch (error) {
         console.error("Error setting always-on-top level:", error);
         window.setAlwaysOnTop(true);
       }
-    } else if (process.platform === "win32") {
-      window.setAlwaysOnTop(true);
-      await this.delay(100);
-      if (!window.isDestroyed()) window.setAlwaysOnTop(true);
-      await this.delay(400);
-      if (!window.isDestroyed()) window.setAlwaysOnTop(true);
     } else {
       window.setAlwaysOnTop(true);
-      await this.delay(100);
-      if (!window.isDestroyed()) window.setAlwaysOnTop(true);
     }
 
     // Ensure window appears on all workspaces/desktops initially
@@ -650,7 +649,7 @@ class WindowManager {
     const initialCursorCss = this.isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
     try {
       await window.webContents.insertCSS(initialCursorCss);
-    } catch {
+    } catch (_error) {
       /* webContents may not be ready yet */
     }
 
@@ -661,8 +660,8 @@ class WindowManager {
           await window.webContents.insertCSS(
             this.isInteractive ? this._cursorCssDefault : this._cursorCssNone,
           );
-        } catch {
-          console.error("Error:"); /* logged */
+        } catch (error) {
+          console.error("Error:", error); /* logged */
         }
       }
     });
@@ -695,29 +694,34 @@ class WindowManager {
       }
     };
 
-    // Event-based enforcement
-    window.on("blur", async () => {
-      for (const ms of [50, 200, 500]) {
+    // Event-based enforcement. macOS can drop an always-on-top level shortly
+    // after a window event, so re-assert a few times as the OS settles. Other
+    // platforms keep the flag once set — one immediate re-assert per event.
+    const reassertAlwaysOnTop = async (intervals: number[]) => {
+      for (const ms of intervals) {
         await this.delay(ms);
         enforceAlwaysOnTop();
       }
+    };
+
+    window.on("blur", () => {
+      if (process.platform === "darwin") reassertAlwaysOnTop([50, 200, 500]);
+      else enforceAlwaysOnTop();
     });
 
-    window.on("show", async () => {
-      for (const ms of [50, 200]) {
-        await this.delay(ms);
-        enforceAlwaysOnTop();
-      }
+    window.on("show", () => {
+      if (process.platform === "darwin") reassertAlwaysOnTop([50, 200]);
+      else enforceAlwaysOnTop();
     });
 
-    window.on("focus", async () => {
-      await this.delay(50);
-      enforceAlwaysOnTop();
+    window.on("focus", () => {
+      if (process.platform === "darwin") reassertAlwaysOnTop([50]);
+      else enforceAlwaysOnTop();
     });
 
-    window.on("restore", async () => {
-      await this.delay(50);
-      enforceAlwaysOnTop();
+    window.on("restore", () => {
+      if (process.platform === "darwin") reassertAlwaysOnTop([50]);
+      else enforceAlwaysOnTop();
     });
 
     // Periodic enforcement every 3 seconds (more frequent)
@@ -906,9 +910,9 @@ class WindowManager {
         // Only log, don't force focus back
       });
 
-      window.on("show", () => { });
+      window.on("show", () => {});
 
-      window.on("hide", () => { });
+      window.on("hide", () => {});
 
       // Handle window minimize attempts
       window.on("minimize", (event: any) => {
@@ -1019,12 +1023,16 @@ class WindowManager {
       this.activeWindow = windowType;
     } else {
       // Lazy-create on first use (chat, settings)
-      this.getOrCreateWindow(windowType).then((win) => {
-        if (win && !win.isDestroyed()) {
-          this.showOnCurrentDesktop(win);
-          this.activeWindow = windowType;
-        }
-      }).catch((error) => { console.error("Error creating window:", error); });
+      this.getOrCreateWindow(windowType)
+        .then((win) => {
+          if (win && !win.isDestroyed()) {
+            this.showOnCurrentDesktop(win);
+            this.activeWindow = windowType;
+          }
+        })
+        .catch((error) => {
+          console.error("Error creating window:", error);
+        });
     }
   }
 
@@ -1082,8 +1090,8 @@ class WindowManager {
         window.setIgnoreMouseEvents(true);
         try {
           window.webContents.insertCSS(this._cursorCssNone);
-        } catch {
-          console.error("Error:"); /* logged */
+        } catch (error) {
+          console.error("Error:", error); /* logged */
         }
       }
     });
@@ -1101,15 +1109,15 @@ class WindowManager {
         window.setIgnoreMouseEvents(false);
         try {
           window.webContents.insertCSS(this._cursorCssDefault);
-        } catch {
-          console.error("Error:"); /* logged */
+        } catch (error) {
+          console.error("Error:", error); /* logged */
         }
       } else {
         window.setIgnoreMouseEvents(!interactive);
         try {
           window.webContents.insertCSS(cursorCss);
-        } catch {
-          console.error("Error:"); /* logged */
+        } catch (error) {
+          console.error("Error:", error); /* logged */
         }
       }
       window.webContents.send("interaction-mode-changed", interactive);
@@ -1156,23 +1164,21 @@ class WindowManager {
           }
         } else {
           window.setAlwaysOnTop(true);
-          await this.delay(50);
-          if (!window.isDestroyed()) window.setAlwaysOnTop(true);
         }
 
         (results as any)[type] = {
           success: true,
           isAlwaysOnTop: isAlwaysOnTop,
-            isVisible: window.isVisible(),
-            isDestroyed: window.isDestroyed(),
-          };
-        } catch (error) {
-          (results as any)[type] = {
-            success: false,
-            error: error.message,
-            isDestroyed: window.isDestroyed(),
-          };
-        }
+          isVisible: window.isVisible(),
+          isDestroyed: window.isDestroyed(),
+        };
+      } catch (error) {
+        (results as any)[type] = {
+          success: false,
+          error: error.message,
+          isDestroyed: window.isDestroyed(),
+        };
+      }
     }
 
     return results;
@@ -1249,10 +1255,11 @@ class WindowManager {
       if (win && !win.isDestroyed()) {
         this.showOnCurrentDesktop(win);
         this.centerWindow(win);
-        await this.delay(100);
         if (!win.isDestroyed()) win.webContents.send("settings-window-shown");
       }
-    } catch (error) { console.error("Error creating settings window:", error); }
+    } catch (error) {
+      console.error("Error creating settings window:", error);
+    }
   }
 
   hideSettings() {
@@ -1272,7 +1279,7 @@ class WindowManager {
 
       // Once the wizard renderer signals it's ready, send it the
       // current first-run status so it can pre-populate correctly.
-      onboardingWindow.webContents.once("did-finish-load", () => { });
+      onboardingWindow.webContents.once("did-finish-load", () => {});
     }
 
     this.showOnCurrentDesktop(onboardingWindow);
@@ -1623,11 +1630,15 @@ class WindowManager {
       return;
     }
     // Lazy-create on first use
-    this.getOrCreateWindow("chat").then((win) => {
-      if (win && !win.isDestroyed()) {
-        this.showOnCurrentDesktop(win);
-      }
-    }).catch((error) => { console.error("Error creating chat window:", error); });
+    this.getOrCreateWindow("chat")
+      .then((win) => {
+        if (win && !win.isDestroyed()) {
+          this.showOnCurrentDesktop(win);
+        }
+      })
+      .catch((error) => {
+        console.error("Error creating chat window:", error);
+      });
   }
 
   hideChatWindow() {

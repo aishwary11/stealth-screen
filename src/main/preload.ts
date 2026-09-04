@@ -8,7 +8,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   takeScreenshot: () => ipcRenderer.invoke("take-screenshot"),
   takeScreenshotDSA: () => ipcRenderer.invoke("take-screenshot-dsa"),
   takeScreenshotWithLang: (lang: string) => ipcRenderer.invoke("take-screenshot-with-lang", lang),
-  takeScreenshotDSAWithLang: (lang: string) => ipcRenderer.invoke("take-screenshot-dsa-with-lang", lang),
+  takeScreenshotDSAWithLang: (lang: string) =>
+    ipcRenderer.invoke("take-screenshot-dsa-with-lang", lang),
 
   // Speech recognition
   startSpeechRecognition: () => ipcRenderer.invoke("start-speech-recognition"),
@@ -62,7 +63,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     const wrapped = (_event: Electron.IpcRendererEvent, line: string) => {
       try {
         callback(line);
-      } catch {
+      } catch (_error) {
         /* ignore */
       }
     };
@@ -76,14 +77,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
   notifyMainWindowReady: () => {
     try {
       ipcRenderer.send("main-window-ready");
-    } catch {
+    } catch (_error) {
       /* notify failed */
     }
   },
   quit: () => {
     try {
       ipcRenderer.send("quit-app");
-    } catch {
+    } catch (_error) {
       /* quit failed */
     }
   },
@@ -98,7 +99,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   copyToClipboard: async (text: unknown) => {
     try {
       return ipcRenderer.invoke("copy-to-clipboard", String(text ?? ""));
-    } catch {
+    } catch (_error) {
       return false;
     }
   },

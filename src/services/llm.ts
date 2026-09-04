@@ -183,7 +183,7 @@ class LLMService {
         } else {
           responseText = await this.executeRequest(request);
         }
-      } catch (error) {
+      } catch (_error) {
         const secondaryFn = preferAlternative
           ? this.executeRequest.bind(this)
           : this.executeAlternativeRequest.bind(this);
@@ -348,7 +348,7 @@ class LLMService {
         } else {
           response = await this.executeRequest(geminiRequest);
         }
-      } catch (error) {
+      } catch (_error) {
         const secondaryFn = preferAlternative
           ? this.executeRequest.bind(this)
           : this.executeAlternativeRequest.bind(this);
@@ -428,7 +428,7 @@ class LLMService {
           streamed: true,
         },
       };
-    } catch (error) {
+    } catch (_error) {
       return this.processTextWithSkill(text, activeSkill, sessionMemory, programmingLanguage);
     }
   }
@@ -462,7 +462,7 @@ class LLMService {
         } else {
           response = await this.executeRequest(geminiRequest);
         }
-      } catch (error) {
+      } catch (_error) {
         const secondaryFn = preferAlternative
           ? this.executeRequest.bind(this)
           : this.executeAlternativeRequest.bind(this);
@@ -520,7 +520,7 @@ class LLMService {
 
       // Optionally normalize tildes fences to backticks with correct tag
       return replacedBackticks.replace(/~~~([^\n]*)\n/g, () => "```" + fenceTag + "\n");
-    } catch (error) {
+    } catch (_error) {
       return text;
     }
   }
@@ -908,7 +908,7 @@ class LLMService {
           isTranscriptionResponse: true,
         },
       };
-    } catch (error) {
+    } catch (_error) {
       // Non-streaming path returns the same shape; the caller renders it as a
       // single final response.
       return this.processTranscriptionWithIntelligentResponse(
@@ -927,7 +927,7 @@ class LLMService {
       if (typeof t === "string") {
         return t;
       }
-    } catch (error) {
+    } catch (_error) {
       // `.text` getter can throw on non-text parts; fall through to manual read.
     }
     try {
@@ -940,7 +940,11 @@ class LLMService {
         [];
       return parts.map((p) => (p && typeof p.text === "string" ? p.text : "")).join("");
     } catch (error) {
-      process.stderr.write("[LLM] Failed to extract text from chunk: " + (error.message || error) + String.fromCharCode(10));
+      process.stderr.write(
+        "[LLM] Failed to extract text from chunk: " +
+          (error.message || error) +
+          String.fromCharCode(10),
+      );
       return "";
     }
   }
@@ -1063,7 +1067,7 @@ class LLMService {
                   onDelta(piece);
                 }
               }
-            } catch (error) {
+            } catch (_error) {
               // Partial JSON across chunk boundaries is rare with line framing;
               // skip anything that doesn't parse cleanly.
             }
@@ -1093,7 +1097,7 @@ class LLMService {
         port: 443,
         name: "Gemini API Endpoint",
       });
-    } catch (error) {
+    } catch (_error) {
       // Don't throw here - let the actual API call fail with more detail
     }
   }
@@ -1105,7 +1109,7 @@ class LLMService {
         return navigator.userAgent;
       }
       return `Node.js/${process.version} (${process.platform}; ${process.arch})`;
-    } catch {
+    } catch (_error) {
       return "Unknown";
     }
   }
@@ -1442,7 +1446,6 @@ class LLMService {
       config: config.get("llm.gemini"),
     };
   }
-
 
   async executeAlternativeRequest(geminiRequest) {
     const apiKey = config.getApiKey("GEMINI");

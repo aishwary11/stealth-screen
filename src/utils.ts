@@ -54,8 +54,6 @@ export async function enforceAlwaysOnTop(
     if (!win.isDestroyed()) setAlwaysOnTopSafe(win, SCREEN_SAVER_LEVEL, 1);
   } else {
     win.setAlwaysOnTop(true);
-    await useDelay(100);
-    if (!win.isDestroyed()) win.setAlwaysOnTop(true);
   }
 }
 
@@ -63,6 +61,8 @@ export async function enforceAlwaysOnTop(
  * Check if a BrowserWindow exists and is not destroyed.
  * Useful as a guard before any window operation.
  */
-export function isWindowValid(win: Electron.BrowserWindow | undefined | null): win is Electron.BrowserWindow {
-  return win != null && !win.isDestroyed();
+export function isWindowValid(
+  win: Electron.BrowserWindow | undefined | null,
+): win is Electron.BrowserWindow {
+  return win !== null && win !== undefined && !win.isDestroyed();
 }

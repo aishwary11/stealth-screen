@@ -122,7 +122,7 @@ class SessionManager {
       }
 
       this.isInitialized = true;
-    } catch {
+    } catch (_error) {
       // ignore initialization errors
     }
   }

@@ -20,7 +20,7 @@ function resolveEnvPath() {
       return projectEnv;
     }
     return userDataEnv;
-  } catch {
+  } catch (_error) {
     // On packaged macOS builds, app.getPath() may throw
     return path.join(process.cwd(), ".env");
   }
@@ -74,7 +74,6 @@ import { WhisperInstaller } from "../core/whisper-installer";
 import { promptLoader } from "./prompt-loader";
 import sessionManager from "./session-manager";
 import windowManager from "./window-manager";
-import { delay } from "../utils";
 
 // Portable builds: dotenv/config loads from process.cwd() which may not
 // contain the .env file. Reload env vars from the resolved ENV_PATH so
@@ -82,14 +81,13 @@ import { delay } from "../utils";
 try {
   const dotenv = require("dotenv");
   dotenv.config({ path: ENV_PATH });
-} catch {
+} catch (_error) {
   /* ENV_PATH may not exist yet */
 }
 // Reinitialize LLM client now that env vars are loaded from the correct path
 llmService.initializeClient();
 
 class ApplicationController {
-  private delay = delay;
   isReady = false;
   starting = false;
   activeSkill: string = "capture";
@@ -219,9 +217,6 @@ class ApplicationController {
       this.setupPermissions();
       this.setupNetworkConfiguration();
 
-      // Small delay to ensure desktop/space detection is accurate
-      await this.delay(200);
-
       // First-run onboarding: ensure .env exists and read status once
       // so we can decide whether to defer showing the main overlay.
       let status;
@@ -229,7 +224,7 @@ class ApplicationController {
         this.firstRunManager.ensureEnv();
         status = this.firstRunManager.getStatus();
         this.isFirstRun = status.needsOnboarding;
-      } catch {
+      } catch (_error) {
         status = { needsOnboarding: false };
         this.isFirstRun = false;
       }
@@ -246,17 +241,15 @@ class ApplicationController {
 
       // Launch the onboarding wizard if this is the first run.
       if (this.isFirstRun) {
-        // Defer slightly so all windows finish loading before we pop
-        // the wizard on top of them.
-        await this.delay(800);
         try {
-          windowManager.showOnboarding();
+          await windowManager.showOnboarding();
           windowManager.broadcastToAllWindows("first-run", status);
-        } catch {
+        } catch (error) {
+          console.error("Error showing onboarding:", error);
           try {
             windowManager.showSettings();
-          } catch (error) {
-            console.error("Error showing onboarding/settings:", error);
+          } catch (settingsError) {
+            console.error("Error showing settings:", settingsError);
           }
         }
       } else {
@@ -445,13 +438,6 @@ class ApplicationController {
       }
     });
 
-    ipcMain.on("chat-window-ready", async () => {
-      await this.delay(1000);
-      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RECEIVED, {
-        text: "Test message from main process - chat window communication is working!",
-      });
-    });
-
     ipcMain.on("main-window-ready", () => {
       // Re-check availability whenever the main overlay finishes loading;
       // this covers first-run where the window was hidden during onboarding.
@@ -510,7 +496,7 @@ class ApplicationController {
         try {
           // Match content size to the DOM so no extra transparent area remains
           mainWindow.setContentSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
-        } catch (error) {
+        } catch (_error) {
           // Fallback in case setContentSize isn’t available on some platform
           mainWindow.setSize(Math.max(1, clampedWidth), Math.max(1, Math.round(height)));
         }
@@ -568,8 +554,8 @@ class ApplicationController {
         try {
           const sessionHistory = sessionManager.getOptimizedHistory();
           await this.processWithLLM(text, sessionHistory);
-        } catch {
-          console.error("Error:");
+        } catch (error) {
+          console.error("Error:", error);
         }
       })();
 
@@ -579,7 +565,7 @@ class ApplicationController {
     ipcMain.handle("get-skill-prompt", (_event, skillName) => {
       try {
         return promptLoader.getSkillPrompt(skillName);
-      } catch (error) {
+      } catch (_error) {
         return null;
       }
     });
@@ -645,14 +631,12 @@ class ApplicationController {
 
     // Settings handlers
     ipcMain.handle("show-settings", async () => {
-      windowManager.showSettings();
+      await windowManager.showSettings();
 
-      // Send current settings to the settings window
+      // Send current settings once the window has finished loading
       const settingsWindow = windowManager.getWindow("settings");
       if (settingsWindow) {
-        const currentSettings = this.getSettings();
-        await this.delay(100);
-        settingsWindow.webContents.send("load-settings", currentSettings);
+        settingsWindow.webContents.send("load-settings", this.getSettings());
       }
 
       return { success: true };
@@ -746,8 +730,8 @@ class ApplicationController {
           onProgress: (line: string) => {
             try {
               sender.send("install-progress", line);
-            } catch {
-              console.error("Error:"); /* logged */
+            } catch (error) {
+              console.error("Error:", error); /* logged */
             }
           },
         });
@@ -765,8 +749,8 @@ class ApplicationController {
           onProgress: (line: string) => {
             try {
               sender.send("install-progress", line);
-            } catch {
-              console.error("Error:"); /* logged */
+            } catch (error) {
+              console.error("Error:", error); /* logged */
             }
           },
         });
@@ -846,7 +830,7 @@ class ApplicationController {
         setTimeout(() => {
           process.exit(0);
         }, 2000);
-      } catch (error) {
+      } catch (_error) {
         process.exit(1);
       }
     });
@@ -874,7 +858,7 @@ class ApplicationController {
         globalShortcut.unregisterAll();
         app.quit();
         setTimeout(() => process.exit(0), 1000);
-      } catch (error) {
+      } catch (_error) {
         process.exit(1);
       }
     });
@@ -892,8 +876,8 @@ class ApplicationController {
           available: false,
         });
         windowManager.broadcastToAllWindows(IPC_SPEECH_AVAILABILITY, { available: false });
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
       return;
     }
@@ -901,15 +885,15 @@ class ApplicationController {
     if (currentStatus.isRecording) {
       try {
         speechService.stopRecording();
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
     } else {
       try {
         speechService.startRecording();
         windowManager.showChatWindow();
-      } catch {
-        console.error("Error:");
+      } catch (error) {
+        console.error("Error:", error);
       }
     }
   }
@@ -918,8 +902,8 @@ class ApplicationController {
     try {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
-    } catch {
-      console.error("Error:");
+    } catch (error) {
+      console.error("Error:", error);
     }
   }
 
@@ -1103,8 +1087,8 @@ class ApplicationController {
     try {
       const sessionHistory = sessionManager.getOptimizedHistory();
       await this.processTranscriptionWithLLM(combined, sessionHistory);
-    } catch {
-      console.error("Error:");
+    } catch (error) {
+      console.error("Error:", error);
     } finally {
       this._utteranceDispatchInFlight = false;
       // Anything that arrived while we were busy gets answered now.
@@ -1306,8 +1290,8 @@ class ApplicationController {
       if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
         try {
           llmService.initializeClient();
-        } catch {
-          console.error("Error:");
+        } catch (error) {
+          console.error("Error:", error);
         }
       }
 
@@ -1335,8 +1319,8 @@ class ApplicationController {
               win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
             }
           });
-        } catch {
-          console.error("Error:");
+        } catch (error) {
+          console.error("Error:", error);
         }
       }
 

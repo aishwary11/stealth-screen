@@ -7,7 +7,6 @@ import path from "node:path";
 import fs from "node:fs";
 import { delay } from "../utils";
 
-
 interface StealthConfig {
   get(key: string): unknown;
 }
@@ -57,7 +56,7 @@ export function setupStealth(config: StealthConfig, app: StealthApp): void {
   if (process.platform === "darwin" && app.dock) {
     try {
       app.dock.hide();
-    } catch {
+    } catch (_error) {
       /* Error: */
     }
   }
@@ -109,11 +108,15 @@ export async function updateAppIcon(
         const retryDockIcon = (): void => {
           try {
             app.dock?.setIcon(fullIconPath);
-          } catch {
+          } catch (_error) {
             /* dock may not be available */
           }
         };
-        retryDockIcon(); await delay(100); retryDockIcon(); await delay(400); retryDockIcon();
+        retryDockIcon();
+        await delay(100);
+        retryDockIcon();
+        await delay(400);
+        retryDockIcon();
       }
     } else {
       windowManager.windows.forEach((window) => {
@@ -150,7 +153,9 @@ export async function updateAppName(
         await delay(50);
         try {
           app.dock?.setIcon(path.resolve(__dirname, "../../", `assets/icons/${iconKey}.png`));
-        } catch (error) { console.error("Error setting dock icon:", error); }
+        } catch (error) {
+          console.error("Error setting dock icon:", error);
+        }
       }
     }
 
@@ -164,14 +169,16 @@ export async function updateAppName(
       }
     });
 
-    for (const ms of [50, 100, 200, 500]) {
-      await delay(ms);
-      process.title = appName;
-      if (process.platform === "darwin") {
+    // macOS can revert the process/dock name asynchronously — keep re-asserting
+    // briefly. Other platforms keep the title once set.
+    if (process.platform === "darwin") {
+      for (const ms of [50, 100, 200, 500]) {
+        await delay(ms);
+        process.title = appName;
         app.setName?.(appName);
       }
     }
-  } catch {
+  } catch (_error) {
     /* Error: */
   }
 }

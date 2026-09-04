@@ -4,44 +4,63 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Settings</title>
+    <link rel="stylesheet" href="src/styles/tailwind.out.css" />
     <link href="./src/styles/common.css" rel="stylesheet" />
     <link rel="stylesheet" href="src/styles/settings.css" />
   </head>
 
   <body>
-    <div class="settings-container">
-      <div class="settings-header">
-        <div class="header-title">
-          <i class="fas fa-cog"></i>
+    <div
+      class="flex h-full w-full flex-col overflow-hidden rounded-[10px] border border-white/10 bg-surface-deep/95 text-text-soft backdrop-blur-xl"
+    >
+      <div
+        class="flex shrink-0 select-none items-center justify-between gap-3 border-b border-white/5 bg-white/[0.02] px-4 py-2.5 [-webkit-app-region:drag]"
+      >
+        <div class="flex items-center gap-1.5 text-xs font-semibold tracking-wide">
+          <span aria-hidden="true">⚙️</span>
           Settings
         </div>
-        <div class="header-actions">
-          <button class="btn btn-exit" id="quitButton">
-            <i class="fas fa-power-off"></i>
+        <div class="flex items-center gap-1.5 [-webkit-app-region:no-drag]">
+          <button
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium text-red-300/90 transition-colors duration-100 hover:bg-danger/15"
+            id="quitButton"
+          >
+            <span aria-hidden="true">⏻</span>
             Exit
           </button>
-          <button class="btn" id="closeButton">
-            <i class="fas fa-times"></i>
+          <button
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium text-text-soft transition-colors duration-100 hover:bg-hover"
+            id="closeButton"
+          >
+            <span aria-hidden="true">✕</span>
             Close
           </button>
         </div>
       </div>
 
-      <div class="settings-content">
-        <div class="settings-section">
-          <div class="settings-section-title">
-            <i class="fas fa-code"></i>
-            Language & Skills
-          </div>
-          <div class="settings-section-content">
-            <div class="settings-item">
+      <div class="flex-1 space-y-4 overflow-y-auto px-4 py-3">
+        <section>
+          <h2
+            class="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"
+          >
+            <span aria-hidden="true">💻</span>
+            Language &amp; Skills
+          </h2>
+          <div class="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+            <div
+              class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+            >
               <div>
-                <div class="settings-item-label">Coding Language</div>
-                <div class="settings-item-description">
+                <div class="text-xs font-medium">Coding Language</div>
+                <div class="mt-0.5 text-[10px] leading-snug text-muted">
                   Select your preferred programming language
                 </div>
               </div>
-              <select class="input-field" id="codingLanguage" aria-label="Coding language">
+              <select
+                class="settings-select w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none transition-colors duration-100 focus:border-accent/40"
+                id="codingLanguage"
+                aria-label="Coding language"
+              >
                 <option value="python">Python</option>
                 <option value="javascript" selected>JavaScript</option>
                 <option value="typescript">TypeScript</option>
@@ -64,25 +83,34 @@
                 <option value="lua">Lua</option>
               </select>
             </div>
-            <div class="settings-item">
+            <div
+              class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+            >
               <div>
-                <div class="settings-item-label">Active Skill</div>
-                <div class="settings-item-description">Choose your current focus area</div>
+                <div class="text-xs font-medium">Active Skill</div>
+                <div class="mt-0.5 text-[10px] leading-snug text-muted">
+                  Choose your current focus area
+                </div>
               </div>
-              <select class="input-field" id="activeSkill" aria-label="Active skill">
-                <option value="dsa">Data Structures & Algorithms</option>
+              <select
+                class="settings-select w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none transition-colors duration-100 focus:border-accent/40"
+                id="activeSkill"
+                aria-label="Active skill"
+              >
+                <option value="dsa">Data Structures &amp; Algorithms</option>
               </select>
             </div>
           </div>
-        </div>
-
-        <div class="settings-section">
-          <div class="settings-section-title">
-            <i class="fas fa-icons"></i>
+        </section>
+        <section>
+          <h2
+            class="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"
+          >
+            <span aria-hidden="true">🖼️</span>
             App Icon
-          </div>
-          <div class="settings-section-content">
-            <div class="icon-grid" id="iconGrid">
+          </h2>
+          <div class="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+            <div class="grid grid-cols-3 gap-2" id="iconGrid">
               <div class="icon-option" data-icon="terminal">
                 <img src="./assets/icons/terminal.png" alt="Terminal" />
                 <div>Terminal</div>
@@ -97,22 +125,30 @@
               </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="settings-section">
-          <div class="settings-section-title">
-            <i class="fas fa-microphone"></i>
+        <section>
+          <h2
+            class="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"
+          >
+            <span aria-hidden="true">🎙️</span>
             Speech Recognition
-          </div>
-          <div class="settings-section-content">
-            <div class="settings-item">
+          </h2>
+          <div class="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+            <div
+              class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+            >
               <div>
-                <div class="settings-item-label">Speech Provider</div>
-                <div class="settings-item-description">
+                <div class="text-xs font-medium">Speech Provider</div>
+                <div class="mt-0.5 text-[10px] leading-snug text-muted">
                   Choose Azure Speech or a local OpenAI Whisper CLI
                 </div>
               </div>
-              <select class="input-field" id="speechProvider" aria-label="Speech provider">
+              <select
+                class="settings-select w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none transition-colors duration-100 focus:border-accent/40"
+                id="speechProvider"
+                aria-label="Speech provider"
+              >
                 <option value="azure">Azure Speech</option>
                 <option value="whisper">Local Whisper</option>
               </select>
@@ -120,107 +156,127 @@
 
             <!-- Azure fields (shown only when Azure is selected) -->
             <div id="azureFields" class="settings-group">
-              <div class="settings-item">
+              <div
+                class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
                 <div>
-                  <div class="settings-item-label">Azure Speech Key</div>
-                  <div class="settings-item-description">Your Azure Cognitive Services API key</div>
+                  <div class="text-xs font-medium">Azure Speech Key</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
+                    Your Azure Cognitive Services API key
+                  </div>
                 </div>
                 <input
                   type="password"
-                  class="input-field"
+                  class="w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-text-soft outline-none transition-colors duration-100 placeholder:text-white/30 focus:border-accent/40"
                   id="azureKey"
                   placeholder="Enter your Azure key"
                   aria-label="Azure speech key"
                 />
               </div>
-              <div class="settings-item">
+              <div
+                class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
                 <div>
-                  <div class="settings-item-label">Azure Region</div>
-                  <div class="settings-item-description">Your Azure service region</div>
+                  <div class="text-xs font-medium">Azure Region</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
+                    Your Azure service region
+                  </div>
                 </div>
                 <input
                   type="text"
-                  class="input-field"
+                  class="w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-text-soft outline-none transition-colors duration-100 placeholder:text-white/30 focus:border-accent/40"
                   id="azureRegion"
                   placeholder="e.g. eastus"
                   aria-label="Azure region"
                 />
               </div>
             </div>
-
             <!-- Whisper fields (shown only when Whisper is selected) -->
             <div id="whisperFields" class="settings-group">
-              <div class="settings-item">
-                <div class="settings-stack">
-                  <div>
-                    <div class="settings-item-label">Whisper Command</div>
-                    <div class="settings-item-description">
-                      CLI command for local Whisper, such as <code>whisper</code> or
-                      <code>python3 -m whisper</code>
-                    </div>
-                  </div>
-                  <input
-                    type="text"
-                    class="input-field"
-                    id="whisperCommand"
-                    placeholder="whisper"
-                    style="max-width: 100%"
-                    aria-label="Whisper command"
-                  />
-                </div>
-              </div>
-              <div class="settings-item">
+              <div
+                class="flex flex-col gap-2 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
                 <div>
-                  <div class="settings-item-label">Whisper Model</div>
-                  <div class="settings-item-description">
+                  <div class="text-xs font-medium">Whisper Command</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
+                    CLI command for local Whisper, such as
+                    <code class="text-text-soft">whisper</code> or
+                    <code class="text-text-soft">python3 -m whisper</code>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  class="w-full rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-text-soft outline-none transition-colors duration-100 placeholder:text-white/30 focus:border-accent/40"
+                  id="whisperCommand"
+                  placeholder="whisper"
+                  style="max-width: 100%"
+                  aria-label="Whisper command"
+                />
+              </div>
+              <div
+                class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
+                <div>
+                  <div class="text-xs font-medium">Whisper Model</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
                     Local model name used by the Whisper CLI
                   </div>
                 </div>
                 <input
                   type="text"
-                  class="input-field"
+                  class="w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-text-soft outline-none transition-colors duration-100 placeholder:text-white/30 focus:border-accent/40"
                   id="whisperModel"
                   placeholder="small"
                   aria-label="Whisper model"
                 />
               </div>
-              <div class="settings-item">
+              <div
+                class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
                 <div>
-                  <div class="settings-item-label">Whisper Language</div>
-                  <div class="settings-item-description">
+                  <div class="text-xs font-medium">Whisper Language</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
                     Language code or auto-detection for local transcription
                   </div>
                 </div>
                 <input
                   type="text"
-                  class="input-field"
+                  class="w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-text-soft outline-none transition-colors duration-100 placeholder:text-white/30 focus:border-accent/40"
                   id="whisperLanguage"
                   placeholder="auto"
                   aria-label="Whisper language"
                 />
               </div>
-              <div class="settings-item">
+              <div
+                class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
                 <div>
-                  <div class="settings-item-label">Compute Device</div>
-                  <div class="settings-item-description">
+                  <div class="text-xs font-medium">Compute Device</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
                     Automatically use CUDA when available, or force CPU/GPU
                   </div>
                 </div>
-                <select class="input-field" id="whisperDevice" aria-label="Whisper device">
+                <select
+                  class="settings-select w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none transition-colors duration-100 focus:border-accent/40"
+                  id="whisperDevice"
+                  aria-label="Whisper device"
+                >
                   <option value="auto">Auto</option>
                   <option value="cpu">CPU</option>
                   <option value="cuda">CUDA</option>
                 </select>
               </div>
-              <div class="settings-item">
+              <div
+                class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
                 <div>
-                  <div class="settings-item-label">Capture Mode</div>
-                  <div class="settings-item-description">
+                  <div class="text-xs font-medium">Capture Mode</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
                     Manual records until you press stop; VAD detects natural pauses
                   </div>
                 </div>
                 <select
-                  class="input-field"
+                  class="settings-select w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none transition-colors duration-100 focus:border-accent/40"
                   id="whisperCaptureMode"
                   aria-label="Whisper capture mode"
                 >
@@ -228,15 +284,17 @@
                   <option value="manual">Manual start/stop</option>
                 </select>
               </div>
-              <div class="settings-item">
+              <div
+                class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
                 <div>
-                  <div class="settings-item-label">Voice Response Target</div>
-                  <div class="settings-item-description">
+                  <div class="text-xs font-medium">Voice Response Target</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
                     Choose where answers generated from speech are displayed
                   </div>
                 </div>
                 <select
-                  class="input-field"
+                  class="settings-select w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs outline-none transition-colors duration-100 focus:border-accent/40"
                   id="whisperResponseTarget"
                   aria-label="Whisper response target"
                 >
@@ -245,16 +303,18 @@
                   <option value="overlay">Overlay only</option>
                 </select>
               </div>
-              <div class="settings-item">
+              <div
+                class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+              >
                 <div>
-                  <div class="settings-item-label">Whisper Segment Length</div>
-                  <div class="settings-item-description">
+                  <div class="text-xs font-medium">Whisper Segment Length</div>
+                  <div class="mt-0.5 text-[10px] leading-snug text-muted">
                     Chunk size in milliseconds for local transcription
                   </div>
                 </div>
                 <input
                   type="number"
-                  class="input-field"
+                  class="w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-text-soft outline-none transition-colors duration-100 placeholder:text-white/30 focus:border-accent/40"
                   id="whisperSegmentMs"
                   placeholder="4000"
                   min="2000"
@@ -262,56 +322,67 @@
                   aria-label="Whisper segment length"
                 />
               </div>
-              <div class="settings-note">
+              <p class="px-1.5 py-1 text-[10px] leading-relaxed text-muted">
                 Local Whisper runs on this machine and needs a Whisper CLI installed. These settings
                 apply immediately for the current app session and are also written back to
-                <code>.env</code> so they persist across restarts.
-              </div>
+                <code class="text-text-soft">.env</code> so they persist across restarts.
+              </p>
             </div>
-
-            <div id="azureFieldsNote" class="settings-note">
-              Azure credentials apply immediately and are also written back to <code>.env</code> so
-              they persist across restarts.
-            </div>
+            <p id="azureFieldsNote" class="px-1.5 py-1 text-[10px] leading-relaxed text-muted">
+              Azure credentials apply immediately and are also written back to
+              <code class="text-text-soft">.env</code> so they persist across restarts.
+            </p>
           </div>
-        </div>
+        </section>
 
-        <div class="settings-section">
-          <div class="settings-section-title">
-            <i class="fas fa-robot"></i>
+        <section>
+          <h2
+            class="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"
+          >
+            <span aria-hidden="true">🤖</span>
             Gemini Settings
-          </div>
-          <div class="settings-section-content">
-            <div class="settings-item">
+          </h2>
+          <div class="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+            <div
+              class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+            >
               <div>
-                <div class="settings-item-label">Google API Key</div>
-                <div class="settings-item-description">Your Google API key for Gemini models</div>
+                <div class="text-xs font-medium">Google API Key</div>
+                <div class="mt-0.5 text-[10px] leading-snug text-muted">
+                  Your Google API key for Gemini models
+                </div>
               </div>
               <input
                 type="password"
-                class="input-field"
+                class="w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-text-soft outline-none transition-colors duration-100 placeholder:text-white/30 focus:border-accent/40"
                 id="geminiKey"
                 placeholder="Enter your Google API key"
                 aria-label="Google API key"
               />
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="settings-section">
-          <div class="settings-section-title">
-            <i class="fas fa-window-maximize"></i>
+        <section>
+          <h2
+            class="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"
+          >
+            <span aria-hidden="true">🪟</span>
             Window Settings
-          </div>
-          <div class="settings-section-content">
-            <div class="settings-item">
+          </h2>
+          <div class="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+            <div
+              class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px] transition-colors duration-100 hover:bg-white/[0.03]"
+            >
               <div>
-                <div class="settings-item-label">Window Gap</div>
-                <div class="settings-item-description">Gap between bound windows (in pixels)</div>
+                <div class="text-xs font-medium">Window Gap</div>
+                <div class="mt-0.5 text-[10px] leading-snug text-muted">
+                  Gap between bound windows (in pixels)
+                </div>
               </div>
               <input
                 type="number"
-                class="input-field"
+                class="w-40 shrink-0 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs text-text-soft outline-none transition-colors duration-100 placeholder:text-white/30 focus:border-accent/40"
                 id="windowGap"
                 placeholder="20"
                 min="0"
@@ -320,7 +391,7 @@
               />
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </div>
 

@@ -1,5 +1,3 @@
-/* eslint-disable no-console */
-
 import fs from "node:fs";
 import path from "node:path";
 
@@ -123,9 +121,9 @@ const getProgrammingLanguageMeta = (programmingLanguage = ""): LanguageMetaResul
 };
 
 // Module-level state
-let prompts: Map<string, string> = new Map();
+const prompts: Map<string, string> = new Map();
 let promptsLoaded = false;
-let skillPromptSent: Set<string> = new Set();
+const skillPromptSent: Set<string> = new Set();
 const skillsRequiringProgrammingLanguage: string[] = ["dsa", "programming", "capture"];
 
 // ── Functions ──

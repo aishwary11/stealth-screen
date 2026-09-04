@@ -44,8 +44,8 @@ class FirstRunManager {
       fs.writeFileSync(this.envPath, template, "utf8");
       try {
         fs.chmodSync(this.envPath, 0o600);
-      } catch {
-        console.error("Error:"); /* best effort */
+      } catch (error) {
+        console.error("Error:", error); /* best effort */
       }
       return { created: true, path: this.envPath };
     } catch (error) {
@@ -56,8 +56,8 @@ class FirstRunManager {
   markCompleted(): void {
     try {
       fs.writeFileSync(this.sentinelPath, new Date().toISOString(), "utf8");
-    } catch {
-      console.error("Error:"); /* sentinel */
+    } catch (error) {
+      console.error("Error:", error); /* sentinel */
     }
   }
 
@@ -104,7 +104,7 @@ class FirstRunManager {
         result[key] = value;
       }
       return result;
-    } catch {
+    } catch (_error) {
       return {};
     }
   }
@@ -117,8 +117,8 @@ class FirstRunManager {
     for (const candidate of candidates) {
       try {
         return fs.readFileSync(candidate, "utf8");
-      } catch {
-        console.error("Error:"); /* try next */
+      } catch (error) {
+        console.error("Error:", error); /* try next */
       }
     }
     return [

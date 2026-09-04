@@ -95,8 +95,8 @@ function runExec(
     if (typeof onProgress === "function" && line) {
       try {
         onProgress(line);
-      } catch {
-        console.error("Error:"); /* logged */
+      } catch (error) {
+        console.error("Error:", error); /* logged */
       }
     }
   };
@@ -156,8 +156,8 @@ function runExec(
       log(`! Command timed out after ${timeout}ms — killing`);
       try {
         child.kill("SIGKILL");
-      } catch {
-        console.error("Error:"); /* logged */
+      } catch (error) {
+        console.error("Error:", error); /* logged */
       }
       finish({
         ok: false,
@@ -427,8 +427,8 @@ class WhisperInstaller {
         const ffmpegPath = (r.stdout || "").toString().split(/\r?\n/)[0].trim();
         return { found: true, path: ffmpegPath };
       }
-    } catch {
-      console.error("Error:"); /* logged */
+    } catch (error) {
+      console.error("Error:", error); /* logged */
     }
     return { found: false, path: null };
   }
@@ -535,8 +535,8 @@ class WhisperInstaller {
           }
           if (c === "py") return c;
         }
-      } catch {
-        console.error("Error:"); /* logged */
+      } catch (error) {
+        console.error("Error:", error); /* logged */
       }
     }
     return null;
@@ -573,8 +573,8 @@ class WhisperInstaller {
       if (typeof onProgress === "function" && line) {
         try {
           onProgress(line);
-        } catch {
-          console.error("Error:"); /* logged */
+        } catch (error) {
+          console.error("Error:", error); /* logged */
         }
       }
     };
@@ -591,8 +591,8 @@ class WhisperInstaller {
     const downloadRoot = this.modelDir;
     try {
       fs.mkdirSync(downloadRoot, { recursive: true });
-    } catch {
-      console.error("Error:"); /* best effort */
+    } catch (error) {
+      console.error("Error:", error); /* best effort */
     }
     log(`→ Downloading ${modelName} weights to ${downloadRoot} (this may take a minute)…`);
     const loadResult = await this.runExecFn(

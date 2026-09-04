@@ -6,12 +6,28 @@ body {
 }
 
 /* Recording pulse + danger hover accent states toggled by renderer JS */
-.tb.recording { color: var(--danger); animation: blink 1.2s ease infinite; }
-@keyframes blink { 0%, 100% { opacity: 1 } 50% { opacity: 0.4 } }
+.tb.recording {
+  color: var(--danger);
+  animation: blink 1.2s ease infinite;
+}
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
 
 /* Status dot color states (JS toggles interactive/non-interactive) */
-.dot.interactive, .dot.green { background: var(--accent); }
-.dot.non-interactive { background: rgba(239, 68, 68, 0.5); }
+.dot.interactive,
+.dot.green {
+  background: var(--accent);
+}
+.dot.non-interactive {
+  background: rgba(239, 68, 68, 0.5);
+}
 
 /* Select dropdown arrow (painted chevron, no image asset needed) */
 select.lang {
@@ -20,16 +36,31 @@ select.lang {
   background-position: right 3px center;
   background-size: 5px 5px;
 }
-select.lang option { background: #1a1e2e; color: #e2e8f0; }
+select.lang option {
+  background: #1a1e2e;
+  color: #e2e8f0;
+}
 
 /* Popover open state + visibility transition (JS toggles .is-open) */
 .shortcuts-popover {
   visibility: hidden;
-  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease,
+    visibility 0.15s;
   transform: translateY(-4px);
 }
-.shortcuts-popover.is-open { visibility: visible; opacity: 1; transform: translateY(0); }
+.shortcuts-popover.is-open {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+}
 
 /* Hidden-overlay toast state (JS toggles .show) */
-.hidden-indicator { transition: opacity 0.25s ease; pointer-events: none; }
-.hidden-indicator.show { opacity: 1; }
+.hidden-indicator {
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+.hidden-indicator.show {
+  opacity: 1;
+}

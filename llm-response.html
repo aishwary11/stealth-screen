@@ -4,49 +4,38 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Stealth Screen</title>
+    <link rel="stylesheet" href="src/styles/tailwind.out.css" />
     <link rel="stylesheet" href="src/styles/common.css" />
+    <link rel="stylesheet" href="src/styles/llm-response.css" />
     <script src="src/renderer/shared/markdown.js"></script>
     <script src="src/renderer/shared/mathrender.js"></script>
-    <link rel="stylesheet" href="src/styles/llm-response.css" />
   </head>
 
-  <body class="text-white">
-    <main class="main-container">
+  <body class="h-dvh w-full overflow-hidden bg-surface-deep/40 text-white">
+    <main class="relative h-dvh w-full overflow-hidden">
       <!-- Loading State -->
-      <div id="loading" class="loading">
+      <div
+        id="loading"
+        class="loading absolute inset-0 z-20 grid place-items-center bg-surface-deep/60"
+      >
         <div class="loading-compact">
           <svg
             width="18"
             height="18"
             viewBox="0 0 24 24"
             fill="none"
-            stroke="#4CAF50"
+            stroke="currentColor"
             stroke-width="2"
-            style="animation: spin 1.5s linear infinite; margin-right: 10px"
+            class="mr-2.5 text-accent"
+            style="animation: spin 1.5s linear infinite"
           >
             <path d="M12 2a4 4 0 0 1 4 4v1a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z" />
             <path d="M16 11v1a4 4 0 0 1-8 0v-1" />
             <line x1="12" y1="19" x2="12" y2="22" />
             <path d="M8 22h8" />
           </svg>
-          <span
-            style="
-              color: rgba(255, 255, 255, 0.85);
-              font-size: 13px;
-              font-weight: 600;
-              letter-spacing: 0.5px;
-            "
-            >Analyzing</span
-          >
-          <span
-            id="elapsed-timer"
-            style="
-              color: rgba(255, 255, 255, 0.5);
-              font-size: 11px;
-              margin-left: 6px;
-              font-weight: 400;
-            "
-          ></span>
+          <span class="text-[13px] font-semibold tracking-wide text-white/85">Analyzing</span>
+          <span id="elapsed-timer" class="ml-1.5 text-[11px] font-normal text-white/50"></span>
           <div class="dots-container">
             <div class="bouncing-dot"></div>
             <div class="bouncing-dot"></div>
@@ -58,31 +47,42 @@
       <!-- Response Content -->
       <div id="response-content" class="content-area hidden">
         <!-- Split Layout -->
-        <div id="split-layout" class="split-layout hidden">
+        <div
+          id="split-layout"
+          class="split-layout hidden grid h-full grid-cols-[1.6fr_1fr] gap-1.5 p-1.5"
+        >
           <!-- Code Panel (left, wider) -->
-          <section class="code-panel" aria-label="Code">
-            <div class="panel-content" tabindex="0">
+          <section
+            class="code-panel relative min-h-0 overflow-hidden rounded-lg border border-white/5 bg-surface/50"
+            aria-label="Code"
+          >
+            <div class="panel-content h-full overflow-y-auto p-3" tabindex="0">
               <div id="code-content"></div>
             </div>
           </section>
 
           <!-- Text Panel (right) -->
-          <section class="text-panel" aria-label="Text response">
-            <div class="panel-content" tabindex="0">
+          <section
+            class="text-panel relative min-h-0 overflow-hidden rounded-lg border border-white/5 bg-surface/50"
+            aria-label="Text response"
+          >
+            <div class="panel-content h-full overflow-y-auto p-3" tabindex="0">
               <div id="text-content" class="markdown-content"></div>
             </div>
           </section>
         </div>
 
         <!-- Full Content (when no code detected) -->
-        <div id="full-content" class="full-content hidden">
-          <div class="full-content-inner" tabindex="0">
+        <div id="full-content" class="full-content hidden h-full p-1.5">
+          <div
+            class="full-content-inner h-full overflow-y-auto rounded-lg border border-white/5 bg-surface/50 p-3"
+            tabindex="0"
+          >
             <div id="full-markdown" class="markdown-content"></div>
           </div>
         </div>
       </div>
     </main>
-
     <script>
       // Global variables
       let _currentLayout = "split";
