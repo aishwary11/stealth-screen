@@ -308,11 +308,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Save the selection - this should trigger the app icon change
                 window.api.send('save-settings', { selectedIcon: icon.key });
 
-                // Show visual feedback
-                iconElement.style.transform = 'scale(0.95)';
-                setTimeout(() => {
-                    iconElement.style.transform = 'scale(1)';
-                }, 100);
+                // Show visual feedback - one-shot pulse, no timers
+                iconElement.animate(
+                    [{ transform: 'scale(1)' }, { transform: 'scale(0.95)', offset: 0.2 }, { transform: 'scale(1)' }],
+                    { duration: 150, easing: 'ease' },
+                );
             });
 
             iconGrid.appendChild(iconElement);
@@ -322,10 +322,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Initialize icon grid
     initializeIconGrid();
 
-    // Request settings on load
-    setTimeout(() => {
-        requestCurrentSettings();
-    }, 200);
+    // Request settings on load (after first paint)
+    requestAnimationFrame(() => requestCurrentSettings());
 
     // ESC key to close
     document.addEventListener('keydown', (e) => {

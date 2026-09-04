@@ -187,8 +187,8 @@ class MainWindowUI {
     }
 
     resizeWindowToContent() {
-        // Wait for DOM to fully render
-        setTimeout(() => {
+        // Wait for layout to settle before measuring (rAF fires after layout)
+        requestAnimationFrame(() => requestAnimationFrame(() => {
             const commandTab = document.querySelector('.toolbar');
             if (commandTab && window.electronAPI?.resizeWindow) {
                 const rect = commandTab.getBoundingClientRect();
@@ -205,7 +205,7 @@ class MainWindowUI {
 
                 window.electronAPI.resizeWindow(width, height);
             }
-        }, 100);
+        }));
     }
 
     setupElements() {
@@ -288,14 +288,14 @@ class MainWindowUI {
                 if (window.electronAPI?.saveSettings) {
                     window.electronAPI.saveSettings({ codingLanguage: lang });
                 }
-                // Resize for any width change
-                setTimeout(() => {
+                // Resize after the layout settles (rAF fires post-layout)
+                requestAnimationFrame(() => {
                     const commandTab = document.querySelector('.toolbar');
                     if (commandTab && window.electronAPI?.resizeWindow) {
                         const rect = commandTab.getBoundingClientRect();
                         window.electronAPI.resizeWindow(Math.ceil(rect.width), Math.ceil(rect.height));
                     }
-                }, 50);
+                });
             });
         }
 
@@ -676,12 +676,11 @@ class MainWindowUI {
 
     animateSkillChange() {
         if (this.skillIndicator) {
-            this.skillIndicator.style.transform = 'scale(1.1)';
-            this.skillIndicator.style.transition = 'transform 0.2s ease';
-
-            setTimeout(() => {
-                this.skillIndicator.style.transform = 'scale(1)';
-            }, 200);
+            // One-shot scale pulse via Web Animations API - no timers
+            this.skillIndicator.animate(
+                [{ transform: 'scale(1)' }, { transform: 'scale(1.1)', offset: 0.2 }, { transform: 'scale(1)' }],
+                { duration: 250, easing: 'ease' },
+            );
         }
     }
 
@@ -760,27 +759,32 @@ class MainWindowUI {
 
         document.body.appendChild(notification);
 
-        // Animate in
-        setTimeout(() => {
-            notification.style.opacity = '1';
-        }, 10);
-
-        // Remove after 1 second
-        setTimeout(() => {
-            notification.style.opacity = '0';
-            setTimeout(() => {
-                notification.remove();
-            }, 200);
-        }, 1000);
+        // Fade in, hold, fade out, then remove - Web Animations API, no timers
+        notification.animate(
+            [
+                { opacity: 0 },
+                { opacity: 1, offset: 0.08 },
+                { opacity: 1, offset: 0.85 },
+                { opacity: 0 },
+            ],
+            { duration: 1200, easing: 'ease', fill: 'forwards' },
+        ).finished.then(() => notification.remove());
     }
 
     showHiddenIndicator() {
         const indicator = document.querySelector('.hidden-indicator');
         if (indicator) {
             indicator.classList.add('show');
-            setTimeout(() => {
-                indicator.classList.remove('show');
-            }, 3000);
+            // Fade in, hold ~2.8s, fade out, then clear the state - no timers
+            indicator.animate(
+                [
+                    { opacity: 0 },
+                    { opacity: 1, offset: 0.06 },
+                    { opacity: 1, offset: 0.92 },
+                    { opacity: 0 },
+                ],
+                { duration: 3000, easing: 'ease', fill: 'forwards' },
+            ).finished.then(() => indicator.classList.remove('show'));
         }
     }
 
@@ -834,9 +838,11 @@ class MainWindowUI {
 
         document.body.appendChild(notification);
 
-        setTimeout(() => {
-            notification.remove();
-        }, 5000);
+        // Fade out at the tail end, then remove - Web Animations API, no timers
+        notification.animate(
+            [{ opacity: 1 }, { opacity: 1, offset: 0.95 }, { opacity: 0 }],
+            { duration: 5000, easing: 'ease', fill: 'forwards' },
+        ).finished.then(() => notification.remove());
 
     }
 
@@ -945,12 +951,11 @@ class MainWindowUI {
             }
 
             if (this.settingsIndicator) {
-                this.settingsIndicator.style.transform = 'scale(1.1)';
-                this.settingsIndicator.style.transition = 'transform 0.2s ease';
-
-                setTimeout(() => {
-                    this.settingsIndicator.style.transform = 'scale(1)';
-                }, 200);
+                // One-shot scale pulse via Web Animations API - no timers
+                this.settingsIndicator.animate(
+                    [{ transform: 'scale(1)' }, { transform: 'scale(1.1)', offset: 0.2 }, { transform: 'scale(1)' }],
+                    { duration: 250, easing: 'ease' },
+                );
             }
 
         } catch (error) {
