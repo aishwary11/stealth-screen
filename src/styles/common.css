@@ -36,15 +36,6 @@ body
     color: var(--text);
 }
 
-/* Cursor is controlled by insertCSS in window-manager.ts:
-   - Non-interactive (stealth): cursor:none — cursor invisible, looks relative
-   - Interactive: cursor:default — standard arrow cursor */
-*,
-*::before,
-*::after
-{
-    /* cursor managed by Electron insertCSS per interaction mode */
-}
 
 /* Common container styles */
 .app-container
