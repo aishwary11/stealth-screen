@@ -208,11 +208,6 @@ def action_transcribe(request: dict) -> dict:
     if language in ('auto', 'detect'):
         language = None
 
-    # --- progress callback ---------------------------------------------------
-    # Whisper processes audio in 30-second chunks.  We hook into the
-    # verbose-mode progress by using a custom callback via the
-    # ``progress_callback`` kwarg introduced in openai-whisper ≥ 20231117.
-    # Older builds don't support it; we detect this gracefully.
     def _progress_callback(current: int, total: int) -> None:
         if total > 0:
             ratio = round(min(current / total, 1.0), 3)

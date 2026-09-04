@@ -11,7 +11,7 @@
     <script src="src/renderer/shared/mathrender.js"></script>
   </head>
 
-  <body class="h-dvh w-full overflow-hidden bg-surface-deep/40 text-white">
+  <body class="h-dvh w-full overflow-hidden rounded-[10px] bg-surface-deep/40 text-white">
     <main class="relative h-dvh w-full overflow-hidden">
       <!-- Loading State -->
       <div
@@ -91,6 +91,8 @@
       let isInteractive = false;
       let scrollableElements = [];
       let initialized = false;
+      // Failsafe timer handle shared by showLoadingState/hideLoadingState
+      let _stuckGuard = null;
 
       // Immediate logging to verify script execution
       console.log("[LLM-RESPONSE] Script tag executed");
@@ -287,10 +289,30 @@
 
         startElapsedTimer();
         console.log("Loading state shown - should see Analyzing...");
+
+        // Failsafe: never stay stuck on loading. If nothing arrives within 20s
+        // (past the 15s API budget), drop to a calm idle note so the app stays usable.
+        if (_stuckGuard) clearTimeout(_stuckGuard);
+        _stuckGuard = setTimeout(function () {
+          _stuckGuard = null;
+          var loadingElement = document.getElementById("loading");
+          if (loadingElement && !loadingElement.classList.contains("hidden")) {
+            console.log("Stuck-guard fired: no response within 20s, showing idle note");
+            hideLoadingState();
+            displayResponse({
+              content:
+                "No response received — the AI service may be rate-limited or offline. Close this window and try again shortly.",
+            });
+          }
+        }, 20000);
       }
 
       function hideLoadingState() {
         stopElapsedTimer();
+        if (_stuckGuard) {
+          clearTimeout(_stuckGuard);
+          _stuckGuard = null;
+        }
         const loadingElement = document.getElementById("loading");
         if (loadingElement) {
           loadingElement.classList.add("hidden");
@@ -335,6 +357,7 @@
           hasCode,
           isLongContent,
           hasMultipleCodeBlocks,
+          contentHeight: measureContentHeight(),
           complexity: isLongContent || hasMultipleCodeBlocks ? "high" : hasCode ? "medium" : "low",
         };
       }
@@ -374,15 +397,8 @@
           displayFullLayout(response);
         }
 
-        // Request dynamic window sizing based on content
-        setTimeout(() => {
-          window.electronAPI
-            .resizeLlmWindowForContent(contentMetrics)
-            .then((result) => {})
-            .catch((error) => {
-              console.error("Failed to resize window:", error);
-            });
-        }, 200);
+        // Auto-fit the window to the rendered content height (grows and shrinks)
+        setTimeout(() => fitWindowToContent(), 200);
       }
 
       function setupScrolling() {
@@ -451,6 +467,34 @@
         // Allow natural scrolling behavior
         // Don't prevent default to maintain smooth native scrolling
         console.log("Wheel scroll detected on element");
+      }
+
+      function measureContentHeight() {
+        const split = document.getElementById("split-layout");
+        const full = document.getElementById("full-content");
+        if (split && !split.classList.contains("hidden")) {
+          const panels = [
+            document.querySelector(".code-panel .panel-content"),
+            document.querySelector(".text-panel .panel-content"),
+          ].filter((el) => el !== null);
+          return panels.reduce((max, el) => Math.max(max, el.scrollHeight), 0);
+        }
+        const inner = document.querySelector(".full-content-inner");
+        return inner ? inner.scrollHeight : 0;
+      }
+
+      function fitWindowToContent() {
+        const loading = document.getElementById("loading");
+        if (loading && !loading.classList.contains("hidden")) return;
+        if (!window.electronAPI?.resizeLlmWindowForContent) return;
+        const metrics = {
+          lineCount: (document.getElementById("text-content")?.innerText || "").split("\n").length,
+          contentHeight: measureContentHeight(),
+        };
+        window.electronAPI
+          .resizeLlmWindowForContent(metrics)
+          .then(() => {})
+          .catch((error) => console.error("Failed to auto-fit window:", error));
       }
 
       function extractCodeBlocks(text) {
@@ -527,6 +571,19 @@
       }
 
       // Handle window focus
+      // Keep the window auto-fitted while content streams or changes
+      const contentRoot = document.getElementById("response-content");
+      if (contentRoot && window.electronAPI?.resizeLlmWindowForContent) {
+        let _fitTimer = null;
+        new MutationObserver(() => {
+          if (_fitTimer) return;
+          _fitTimer = setTimeout(() => {
+            _fitTimer = null;
+            fitWindowToContent();
+          }, 120);
+        }).observe(contentRoot, { childList: true, subtree: true, characterData: true });
+      }
+
       window.addEventListener("focus", () => {
         console.log("LLM Response window focused");
       });

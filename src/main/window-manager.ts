@@ -1311,8 +1311,15 @@ class WindowManager {
     let height = 480;
 
     if (contentMetrics && typeof contentMetrics === "object") {
+      // Prefer the real rendered content height (auto-fit, grows and shrinks);
+      // fall back to the line-count estimate when not provided.
+      const contentHeight = Number(contentMetrics.contentHeight);
       const lineCount = Number(contentMetrics.lineCount) || 20;
-      height = Math.min(Math.max(lineCount * 22 + 80, 300), screenHeight * 0.8);
+      if (contentHeight > 0) {
+        height = Math.min(Math.max(contentHeight + 40, 260), screenHeight * 0.8);
+      } else {
+        height = Math.min(Math.max(lineCount * 22 + 80, 300), screenHeight * 0.8);
+      }
     }
 
     return {

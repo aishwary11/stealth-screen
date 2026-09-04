@@ -63,9 +63,9 @@
 
 /* === Dynamically injected markdown === */
 .markdown-content {
-  line-height: 1.55;
+  line-height: 1.5;
   color: rgba(255, 255, 255, 0.92);
-  font-size: 0.8125rem;
+  font-size: 0.6875rem;
 }
 .markdown-content h1,
 .markdown-content h2,
@@ -77,13 +77,13 @@
   letter-spacing: -0.02em;
 }
 .markdown-content h1 {
-  font-size: 1.1rem;
+  font-size: 0.9rem;
 }
 .markdown-content h2 {
-  font-size: 1rem;
+  font-size: 0.82rem;
 }
 .markdown-content h3 {
-  font-size: 0.9rem;
+  font-size: 0.75rem;
 }
 .markdown-content p {
   margin-block-end: 0.5rem;
@@ -104,7 +104,7 @@
   border-radius: 3px;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   color: #a7f3d0;
-  font-size: 0.8em;
+  font-size: 1.05em;
 }
 .markdown-content pre {
   background: rgba(0, 0, 0, 0.45);
@@ -171,7 +171,7 @@
   border: none;
   margin: 0;
   padding: 0;
-  font-size: 11px;
+  font-size: 12px;
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
