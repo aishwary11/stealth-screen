@@ -844,6 +844,9 @@ class LLMService {
           // Use exponential backoff with jitter for network errors
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
           const retryMs = baseDelay * attempt + Math.random() * 1000;
+          if (Date.now() + retryMs >= deadline) {
+            break; // no budget left for another attempt
+          }
 
           await delay(retryMs);
         }
@@ -971,6 +974,9 @@ class LLMService {
 
     for (const modelName of modelsToTry) {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        if (Date.now() >= deadline) {
+          break; // shared budget exhausted - stop trying further attempts/models
+        }
         try {
           const fullText = await this._streamRequestForModel(
             geminiRequest,
@@ -1009,6 +1015,9 @@ class LLMService {
 
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
           const retryMs = baseDelay * attempt + Math.random() * 1000;
+          if (Date.now() + retryMs >= deadline) {
+            break; // no budget left for another attempt
+          }
           await delay(retryMs);
         }
       }
