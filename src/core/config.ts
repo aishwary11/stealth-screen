@@ -35,7 +35,7 @@ function loadConfiguration(): void {
           temperature: 0.7,
           topK: 16,
           topP: 0.9,
-          maxOutputTokens: 2048,
+          maxOutputTokens: 8192,
           thinkingConfig: { thinkingBudget: 0 },
         },
       },
