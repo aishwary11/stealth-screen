@@ -51,6 +51,7 @@ class LLMService {
       topK: 40,
       topP: 0.95,
       maxOutputTokens: 4096,
+      thinkingConfig: { thinkingBudget: 0 },
     };
 
     const merged = { ...fallback, ...defaults, ...overrides };

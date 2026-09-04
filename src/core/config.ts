@@ -49,6 +49,7 @@ function loadConfiguration(): void {
           topK: 16,
           topP: 0.9,
           maxOutputTokens: 2048,
+          thinkingConfig: { thinkingBudget: 0 },
         },
       },
     },
