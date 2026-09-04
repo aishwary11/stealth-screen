@@ -1627,7 +1627,7 @@ class WindowManager {
       if (win && !win.isDestroyed()) {
         this.showOnCurrentDesktop(win);
       }
-    }).catch(() => { });
+    }).catch((error) => { console.error("Error creating chat window:", error); });
   }
 
   hideChatWindow() {

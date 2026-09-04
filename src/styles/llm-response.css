@@ -1,6 +1,4 @@
 /* === CSS Custom Properties === */
-    @layer base, components, utilities;
-
 :root {
       --bg-body: rgba(10, 14, 20, 0.4);
       --bg-panel: rgba(14, 18, 26, 0.45);
