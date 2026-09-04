@@ -147,6 +147,7 @@
   },
   "description": "AI Problem Solving Assistant",
   "devDependencies": {
+    "@tailwindcss/cli": "^4.3.3",
     "@types/node": "^26.4.1",
     "@typescript-eslint/eslint-plugin": "^8.69.0",
     "@typescript-eslint/parser": "^8.69.0",
@@ -155,6 +156,7 @@
     "eslint": "^10.9.1",
     "eslint-plugin-sonarjs": "^4.2.0",
     "prettier": "^3.9.6",
+    "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3"
   },
   "license": "ISC",
@@ -167,7 +169,7 @@
   "scripts": {
     "build": "npm run clean && npm run build:app && electron-builder",
     "build:all": "npm run clean && npm run build:app && electron-builder --mac --win --linux",
-    "build:app": "npm run compile",
+    "build:app": "npm run build:css && npm run compile",
     "build:installer": "npm run clean && npm run build:app && electron-builder --win nsis",
     "build:linux": "npm run clean && npm run build:app && electron-builder --linux",
     "build:mac": "npm run clean && npm run build:app && electron-builder --mac",
@@ -188,7 +190,8 @@
     "start": "npm run build:app && electron .",
     "test": "npm run compile && node --test \"out/test/**/*.test.js\"",
     "typecheck": "tsc --noEmit",
-    "watch": "tsc --watch"
+    "watch": "tsc --watch",
+    "build:css": "npx @tailwindcss/cli -i src/styles/tailwind.css -o src/styles/tailwind.out.css --minify"
   },
   "version": "1.0.0"
 }
