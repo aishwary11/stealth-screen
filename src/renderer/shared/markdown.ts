@@ -5,7 +5,7 @@
 
 /*jshint browser:true, devel:true */
 
-(function (expose) {
+(function (expose: any) {
   /**
    *  class Markdown
    *
@@ -33,7 +33,7 @@
    *
    *  [JsonML]: http://jsonml.org/ "JSON Markup Language"
    **/
-  var Markdown = (expose.Markdown = function (dialect) {
+  var Markdown: any = (expose.Markdown = function (dialect: any) {
     switch (typeof dialect) {
       case "undefined":
         this.dialect = Markdown.dialects.Gruber;
@@ -61,7 +61,7 @@
    *
    *  Parse `markdown` and return a markdown document as a Markdown.JsonML tree.
    **/
-  expose.parse = function (source, dialect) {
+  expose.parse = function (source: string, dialect?: any) {
     // dialect will default if undefined
     var md = new Markdown(dialect);
     return md.toTree(source);
@@ -76,7 +76,7 @@
    *  Take markdown (either as a string or as a JsonML tree) and run it through
    *  [[toHTMLTree]] then turn it into a well-formated HTML fragment.
    **/
-  expose.toHTML = function toHTML(source, dialect, options) {
+  expose.toHTML = function toHTML(source: string | any[], dialect?: any, options?: any) {
     var input = expose.toHTMLTree(source, dialect, options);
 
     return expose.renderJsonML(input);
@@ -93,7 +93,7 @@
    *  to this function, it is first parsed into a markdown tree by calling
    *  [[parse]].
    **/
-  expose.toHTMLTree = function toHTMLTree(input, dialect, options) {
+  expose.toHTMLTree = function toHTMLTree(input: string | any[], dialect?: any, options?: any) {
     // convert string input to an MD tree
     if (typeof input === "string") input = this.parse(input, dialect);
 
@@ -113,20 +113,20 @@
   };
 
   // For Spidermonkey based engines
-  function mk_block_toSource() {
+  function mk_block_toSource(this: any) {
     return (
       "Markdown.mk_block( " +
-      uneval(this.toString()) +
+      (globalThis as any).uneval(this.toString()) +
       ", " +
-      uneval(this.trailing) +
+      (globalThis as any).uneval(this.trailing) +
       ", " +
-      uneval(this.lineNumber) +
+      (globalThis as any).uneval(this.lineNumber) +
       " )"
     );
   }
 
   // node
-  function mk_block_inspect() {
+  function mk_block_inspect(this: any) {
     var util = require("util");
     return (
       "Markdown.mk_block( " +
@@ -139,11 +139,11 @@
     );
   }
 
-  var mk_block = (Markdown.mk_block = function (block, trail, line) {
+  var mk_block = (Markdown.mk_block = function (block: string, trail?: string, line?: number) {
     // Be helpful for default case in tests.
     if (arguments.length == 1) trail = "\n\n";
 
-    var s = new String(block);
+    var s: any = new String(block);
     s.trailing = trail;
     // To make it clear its not just a string
     s.inspect = mk_block_inspect;
@@ -154,7 +154,7 @@
     return s;
   });
 
-  function count_lines(str) {
+  function count_lines(str: string) {
     var n = 0,
       i = -1;
     while ((i = str.indexOf("\n", i + 1)) !== -1) n++;
@@ -162,7 +162,11 @@
   }
 
   // Internal - split source into rough blocks
-  Markdown.prototype.split_blocks = function splitBlocks(input, startLine) {
+  Markdown.prototype.split_blocks = function splitBlocks(
+    this: any,
+    input: string,
+    startLine?: number,
+  ) {
     input = input.replace(/(\r\n|\n|\r)/g, "\n");
     // [\s\S] matches _anything_ (newline or space)
     // [^] is equivalent but doesn't work in IEs.
@@ -211,7 +215,7 @@
    * define a `__call__` method on the dialect that will get invoked to handle
    * the block processing.
    */
-  Markdown.prototype.processBlock = function processBlock(block, next) {
+  Markdown.prototype.processBlock = function processBlock(this: any, block: any, next: any[]) {
     var cbs = this.dialect.block,
       ord = cbs.__order__;
 
@@ -235,7 +239,7 @@
     return [];
   };
 
-  Markdown.prototype.processInline = function processInline(block) {
+  Markdown.prototype.processInline = function processInline(this: any, block: any) {
     return this.dialect.inline.__call__.call(this, String(block));
   };
 
@@ -246,7 +250,11 @@
    *  Parse `source` into a JsonML tree representing the markdown document.
    **/
   // custom_tree means set this.tree to `custom_tree` and restore old value on return
-  Markdown.prototype.toTree = function toTree(source, custom_root) {
+  Markdown.prototype.toTree = function toTree(
+    this: any,
+    source: string | any[],
+    custom_root?: any,
+  ) {
     var blocks = source instanceof Array ? source : this.split_blocks(source);
 
     // Make tree a member variable so its easier to mess with in extensions
@@ -271,15 +279,20 @@
   };
 
   // Noop by default
-  Markdown.prototype.debug = function () {
+  Markdown.prototype.debug = function (): void {
     var args = Array.prototype.slice.call(arguments);
     args.unshift(this.debug_indent);
-    if (typeof print !== "undefined") print.apply(print, args);
+    if (typeof print !== "undefined") (globalThis as any).print.apply(globalThis, args);
     if (typeof console !== "undefined" && typeof console.log !== "undefined")
       console.log.apply(null, args);
   };
 
-  Markdown.prototype.loop_re_over_block = function (re, block, cb) {
+  Markdown.prototype.loop_re_over_block = function (
+    this: any,
+    re: RegExp,
+    block: any,
+    cb: (this: any, m: RegExpExecArray) => void,
+  ) {
     // Dont use /g regexps with this
     var m,
       b = block.valueOf();
@@ -308,7 +321,7 @@
    **/
   Markdown.dialects.Gruber = {
     block: {
-      atxHeader: function atxHeader(block, next) {
+      atxHeader: function atxHeader(this: any, block: any, next: any[]) {
         var m = block.match(/^(#{1,6})\s*(.*?)\s*#*\s*(?:\n|$)/);
 
         if (!m) return undefined;
@@ -322,7 +335,7 @@
         return [header];
       },
 
-      setextHeader: function setextHeader(block, next) {
+      setextHeader: function setextHeader(this: any, block: any, next: any[]) {
         var m = block.match(/^(.*)\n([-=])\2\2+(?:\n|$)/);
 
         if (!m) return undefined;
@@ -336,23 +349,22 @@
         return [header];
       },
 
-      code: function code(block, next) {
+      code: function code(this: any, block: any, next: any[]) {
         // |    Foo
         // |bar
         // should be a code block followed by a paragraph. Fun
         //
         // There might also be adjacent code block to merge.
 
-        var ret = [],
-          re = /^(?: {0,3}\t| {4})(.*)\n?/,
-          lines;
+        var ret: any[] = [],
+          re = /^(?: {0,3}\t| {4})(.*)\n?/;
 
         // 4 spaces + content
         if (!block.match(re)) return undefined;
 
         block_search: do {
           // Now pull out the rest of the lines
-          var b = this.loop_re_over_block(re, block.valueOf(), function (m) {
+          var b = this.loop_re_over_block(re, block.valueOf(), function (m: RegExpMatchArray) {
             ret.push(m[1]);
           });
 
@@ -376,7 +388,7 @@
         return [["code_block", ret.join("\n")]];
       },
 
-      horizRule: function horizRule(block, next) {
+      horizRule: function horizRule(this: any, block: any, next: any[]) {
         // this needs to find any hr in the block to handle abutting blocks
         var m = block.match(
           /^(?:([\s\S]*?)\n)?[ \t]*([-_*])(?:[ \t]*\2){2,}[ \t]*(?:\n([\s\S]*))?$/,
@@ -422,14 +434,13 @@
         // Use a closure to hide a few variables.
         var any_list = "[*+-]|\\d+\\.",
           bullet_list = /[*+-]/,
-          number_list = /\d+\./,
           // Capture leading indent as it matters for determining nested lists.
           is_list_re = new RegExp("^( {0,3})(" + any_list + ")[ \t]+"),
           indent_re = "(?: {0,3}\\t| {4})";
 
         // TODO: Cache this regexp for certain depths.
         // Create a regexp suitable for matching an li for a given stack depth
-        function regex_for_depth(depth) {
+        function regex_for_depth(depth: number) {
           return new RegExp(
             // m[1] = indent, m[2] = list_type
             "(?:^(" +
@@ -447,13 +458,13 @@
               "}[ ]{0,4})",
           );
         }
-        function expand_tab(input) {
+        function expand_tab(input: string) {
           return input.replace(/ {0,3}\t/g, "    ");
         }
 
         // Add inline content `inline` to `li`. inline comes from processInline
         // so is an array of content
-        function add(li, loose, inline, nl) {
+        function add(li: any[], loose: boolean, inline: any[], nl: string) {
           if (loose) {
             li.push(["para"].concat(inline));
             return;
@@ -480,7 +491,7 @@
 
         // contained means have an indent greater than the current one. On
         // *every* line in the block
-        function get_contained_blocks(depth, blocks) {
+        function get_contained_blocks(depth: number, blocks: any[]) {
           var re = new RegExp("^(" + indent_re + "{" + depth + "}.*?\\n?)*$"),
             replace = new RegExp("^" + indent_re + "{" + depth + "}", "gm"),
             ret = [];
@@ -500,7 +511,7 @@
         }
 
         // passed to stack.forEach to turn list items up the stack into paras
-        function paragraphify(s, i, stack) {
+        function paragraphify(s: any, i: number, stack: any[]) {
           var list = s.list;
           var last_li = list[list.length - 1];
 
@@ -518,23 +529,23 @@
         }
 
         // The matcher function
-        return function (block, next) {
+        return function (this: any, block: any, next: any[]) {
           var m = block.match(is_list_re);
           if (!m) return undefined;
 
-          function make_list(m) {
+          function make_list(m: RegExpMatchArray) {
             var list = bullet_list.exec(m[2]) ? ["bulletlist"] : ["numberlist"];
 
             stack.push({ list: list, indent: m[1] });
             return list;
           }
 
-          var stack = [], // Stack of lists for nesting.
-            list = make_list(m),
-            last_li,
+          var stack: any[] = [], // Stack of lists for nesting.
+            list: any = make_list(m),
+            last_li: any,
             loose = false,
-            ret = [stack[0].list],
-            i;
+            ret: any[] = [stack[0].list],
+            i: number;
 
           // Loop to search over block looking for inner block elements and loose lists
           loose_search: while (true) {
@@ -544,14 +555,15 @@
             // We have to grab all lines for a li and call processInline on them
             // once as there are some inline things that can span lines.
             var li_accumulate = "";
+            var nl = "";
 
             // Loop over the lines in this block looking for tight lists.
             tight_search: for (var line_no = 0; line_no < lines.length; line_no++) {
-              var nl = "",
-                l = lines[line_no].replace(/^\n/, function (n) {
-                  nl = n;
-                  return "";
-                });
+              nl = "";
+              var l = lines[line_no].replace(/^\n/, function (n: string) {
+                nl = n;
+                return "";
+              });
 
               // TODO: really should cache this
               var line_re = regex_for_depth(stack.length);
@@ -665,10 +677,10 @@
         };
       })(),
 
-      blockquote: function blockquote(block, next) {
+      blockquote: function blockquote(this: any, block: any, next: any[]) {
         if (!block.match(/^>/m)) return undefined;
 
-        var jsonml = [];
+        var jsonml: any[] = [];
 
         // separate out the leading abutting block, if any. I.e. in this case:
         //
@@ -700,7 +712,6 @@
 
         // Strip off the leading "> " and re-process as a block.
         var input = block.replace(/^> ?/gm, ""),
-          old_tree = this.tree,
           processedBlock = this.toTree(input, ["blockquote"]),
           attr = extract_attr(processedBlock);
 
@@ -717,7 +728,7 @@
         return jsonml;
       },
 
-      referenceDefn: function referenceDefn(block, next) {
+      referenceDefn: function referenceDefn(this: any, block: any, next: any[]) {
         var re = /^\s*\[(.*?)\]:\s*(\S+)(?:\s+(?:(['"])(.*?)\3|\((.*?)\)))?\n?/;
         // interesting matches are [ , ref_id, url, , title, title ]
 
@@ -735,11 +746,11 @@
           attrs.references = {};
         }
 
-        var b = this.loop_re_over_block(re, block, function (m) {
+        var b = this.loop_re_over_block(re, block, function (m: RegExpMatchArray) {
           if (m[2] && m[2][0] == "<" && m[2][m[2].length - 1] == ">")
             m[2] = m[2].substring(1, m[2].length - 1);
 
-          var ref = (attrs.references[m[1].toLowerCase()] = {
+          var ref: any = (attrs.references[m[1].toLowerCase()] = {
             href: m[2],
           });
 
@@ -752,7 +763,7 @@
         return [];
       },
 
-      para: function para(block, next) {
+      para: function para(this: any, block: any, next: any[]) {
         // everything's a para!
         return [["para"].concat(this.processInline(block))];
       },
@@ -760,10 +771,13 @@
   };
 
   Markdown.dialects.Gruber.inline = {
-    __oneElement__: function oneElement(text, patterns_or_re, previous_nodes) {
-      var m,
-        res,
-        lastIndex = 0;
+    __oneElement__: function oneElement(
+      this: any,
+      text: string,
+      patterns_or_re: any,
+      previous_nodes: any[],
+    ) {
+      var m: any, res: any;
 
       patterns_or_re = patterns_or_re || this.dialect.inline.__patterns__;
       var re = new RegExp("([\\s\\S]*?)(" + (patterns_or_re.source || patterns_or_re) + ")");
@@ -777,7 +791,6 @@
         return [m[1].length, m[1]];
       }
 
-      var res;
       if (m[2] in this.dialect.inline) {
         res = this.dialect.inline[m[2]].call(this, text.substr(m.index), m, previous_nodes || []);
       }
@@ -786,11 +799,11 @@
       return res;
     },
 
-    __call__: function inline(text, patterns) {
-      var out = [],
-        res;
+    __call__: function inline(this: any, text: string, patterns?: string) {
+      var out: any[] = [],
+        res: any;
 
-      function add(x) {
+      function add(x: any) {
         //D:self.debug("  adding output", uneval(x));
         if (typeof x == "string" && typeof out[out.length - 1] == "string")
           out[out.length - 1] += x;
@@ -813,7 +826,7 @@
 
     __escape__: /^\\[\\`\*_{}\[\]()#\+.!\-]/,
 
-    "\\": function escaped(text) {
+    "\\": function escaped(this: any, text: string) {
       // [ length of input processed, node/children to add... ]
       // Only esacape: \ ` * _ { } [ ] ( ) # * + - . !
       if (this.dialect.inline.__escape__.exec(text)) return [2, text.charAt(1)];
@@ -822,7 +835,7 @@
         return [1, "\\"];
     },
 
-    "![": function image(text) {
+    "![": function image(this: any, text: string) {
       // Unlike images, alt text is plain text only. no other elements are
       // allowed in there
 
@@ -836,7 +849,7 @@
 
         m[2] = this.dialect.inline.__call__.call(this, m[2], /\\/)[0];
 
-        var attrs = { alt: m[1], href: m[2] || "" };
+        var attrs: Record<string, any> = { alt: m[1], href: m[2] || "" };
         if (m[4] !== undefined) attrs.title = m[4];
 
         return [m[0].length, ["img", attrs]];
@@ -855,7 +868,7 @@
       return [2, "!["];
     },
 
-    "[": function link(text) {
+    "[": function link(this: any, text: string) {
       var orig = String(text);
       // Inline content is possible inside `link text`
       var res = Markdown.DialectHelpers.inline_until_char.call(this, text.substr(1), "]");
@@ -865,8 +878,8 @@
 
       var consumed = 1 + res[0],
         children = res[1],
-        link,
-        attrs;
+        link: any,
+        attrs: Record<string, any>;
 
       // At this point the first [...] has been parsed. See what follows to find
       // out which kind of link we are (reference or direct url)
@@ -947,7 +960,7 @@
       return [1, "["];
     },
 
-    "<": function autoLink(text) {
+    "<": function autoLink(text: string) {
       var m;
 
       if ((m = text.match(/^<(?:((https?|ftp|mailto):[^>]+)|(.*?@.*?\.[a-zA-Z]+))>/)) != null) {
@@ -961,7 +974,7 @@
       return [1, "<"];
     },
 
-    "`": function inlineCode(text) {
+    "`": function inlineCode(text: string) {
       // Inline code block. as many backticks as you like to start it
       // Always skip over the opening ticks.
       var m = text.match(/(`+)(([\s\S]*?)\1)/);
@@ -973,22 +986,26 @@
       }
     },
 
-    "  \n": function lineBreak(text) {
+    "  \n": function lineBreak(text: string) {
       return [3, ["linebreak"]];
     },
   };
 
   // Meta Helper/generator method for em and strong handling
-  function strong_em(tag, md) {
+  function strong_em(tag: string, md: string) {
     var state_slot = tag + "_state",
       other_slot = tag == "strong" ? "em_state" : "strong_state";
 
-    function CloseTag(len) {
-      this.len_after = len;
-      this.name = "close_" + md;
+    class CloseTag {
+      len_after: number;
+      name: string;
+      constructor(len: number) {
+        this.len_after = len;
+        this.name = "close_" + md;
+      }
     }
 
-    return function (text, orig_match) {
+    return function (this: any, text: string, orig_match: any) {
       if (this[state_slot][0] == md) {
         // Most recent em is of this type
         //D:this.debug("closing", md);
@@ -1013,7 +1030,7 @@
 
         //D:this.debug("processInline from", tag + ": ", uneval( res ) );
 
-        var check = this[state_slot].shift();
+        this[state_slot].shift();
         if (last instanceof CloseTag) {
           res.pop();
           // We matched! Huzzah.
@@ -1037,7 +1054,7 @@
   Markdown.dialects.Gruber.inline["_"] = strong_em("em", "_");
 
   // Build default order from insertion order.
-  Markdown.buildBlockOrder = function (d) {
+  Markdown.buildBlockOrder = function (d: any) {
     var ord = [];
     for (var i in d) {
       if (i == "__order__" || i == "__call__") continue;
@@ -1047,8 +1064,8 @@
   };
 
   // Build patterns for inline matcher
-  Markdown.buildInlinePatterns = function (d) {
-    var patterns = [];
+  Markdown.buildInlinePatterns = function (d: any) {
+    var patterns: string[] = [];
 
     for (var i in d) {
       // __foo__ is reserved and not a pattern
@@ -1057,24 +1074,24 @@
       patterns.push(i.length == 1 ? l : "(?:" + l + ")");
     }
 
-    patterns = patterns.join("|");
-    d.__patterns__ = patterns;
+    var patternSource = patterns.join("|");
+    d.__patterns__ = patternSource;
     //print("patterns:", uneval( patterns ) );
 
     var fn = d.__call__;
-    d.__call__ = function (text, pattern) {
+    d.__call__ = function (text: string, pattern?: string) {
       if (pattern != undefined) {
         return fn.call(this, text, pattern);
       } else {
-        return fn.call(this, text, patterns);
+        return fn.call(this, text, patternSource);
       }
     };
   };
 
   Markdown.DialectHelpers = {};
-  Markdown.DialectHelpers.inline_until_char = function (text, want) {
+  Markdown.DialectHelpers.inline_until_char = function (this: any, text: string, want: string) {
     var consumed = 0,
-      nodes = [];
+      nodes: any[] = [];
 
     while (true) {
       if (text.charAt(consumed) == want) {
@@ -1096,10 +1113,10 @@
   };
 
   // Helper function to make sub-classing a dialect easier
-  Markdown.subclassDialect = function (d) {
-    function Block() {}
+  Markdown.subclassDialect = function (d: any) {
+    var Block: any = function () {};
     Block.prototype = d.block;
-    function Inline() {}
+    var Inline: any = function () {};
     Inline.prototype = d.inline;
 
     return { block: new Block(), inline: new Inline() };
@@ -1110,9 +1127,9 @@
 
   Markdown.dialects.Maruku = Markdown.subclassDialect(Markdown.dialects.Gruber);
 
-  Markdown.dialects.Maruku.processMetaHash = function processMetaHash(meta_string) {
+  Markdown.dialects.Maruku.processMetaHash = function processMetaHash(meta_string: string) {
     var meta = split_meta_hash(meta_string),
-      attr = {};
+      attr: Record<string, any> = {};
 
     for (var i = 0; i < meta.length; ++i) {
       // id: #foo
@@ -1138,7 +1155,7 @@
     return attr;
   };
 
-  function split_meta_hash(meta_string) {
+  function split_meta_hash(meta_string: string) {
     var meta = meta_string.split(""),
       parts = [""],
       in_quotes = false;
@@ -1165,6 +1182,8 @@
           // shift off the next letter to be used straight away.
           // it was escaped so we'll keep it whatever it is
           letter = meta.shift();
+          parts[parts.length - 1] += letter;
+          break;
         default:
           parts[parts.length - 1] += letter;
           break;
@@ -1174,7 +1193,7 @@
     return parts;
   }
 
-  Markdown.dialects.Maruku.block.document_meta = function document_meta(block, next) {
+  Markdown.dialects.Maruku.block.document_meta = function document_meta(block: any, next: any[]) {
     // we're only interested in the first block
     if (block.lineNumber > 1) return undefined;
 
@@ -1187,7 +1206,7 @@
     }
 
     var pairs = block.split(/\n/);
-    for (p in pairs) {
+    for (var p in pairs) {
       var m = pairs[p].match(/(\w+):\s*(.*)$/),
         key = m[1].toLowerCase(),
         value = m[2];
@@ -1199,7 +1218,7 @@
     return [];
   };
 
-  Markdown.dialects.Maruku.block.block_meta = function block_meta(block, next) {
+  Markdown.dialects.Maruku.block.block_meta = function block_meta(block: any, next: any[]) {
     // check if the last line of the block is an meta hash
     var m = block.match(/(^|\n) {0,3}\{:\s*((?:\\\}|[^\}])*)\s*\}$/);
     if (!m) return undefined;
@@ -1224,7 +1243,7 @@
       }
 
       // add the attributes in
-      for (a in attr) {
+      for (var a in attr) {
         hash[a] = attr[a];
       }
 
@@ -1244,19 +1263,22 @@
     }
 
     // attach the attributes to the block
-    for (a in attr) {
+    for (var a in attr) {
       hash[a] = attr[a];
     }
 
     return result;
   };
 
-  Markdown.dialects.Maruku.block.definition_list = function definition_list(block, next) {
+  Markdown.dialects.Maruku.block.definition_list = function definition_list(
+    block: any,
+    next: any[],
+  ) {
     // one or more terms followed by one or more definitions, in a single block
     var tight = /^((?:[^\s:].*\n)+):\s+([\s\S]+)$/,
-      list = ["dl"],
-      i,
-      m;
+      list: any[] = ["dl"],
+      i: number,
+      m: any;
 
     // see if we're dealing with a tight or loose block
     if ((m = block.match(tight))) {
@@ -1292,8 +1314,8 @@
   // splits on unescaped instances of @ch. If @ch is not a character the result
   // can be unpredictable
 
-  Markdown.dialects.Maruku.block.table = function table(block, next) {
-    var _split_on_unescaped = function (s, ch) {
+  Markdown.dialects.Maruku.block.table = function table(this: any, block: any, next: any[]) {
+    var _split_on_unescaped = function (s: string, ch: string) {
       ch = ch || "\\s";
       if (ch.match(/^[\\|\[\]{}?*.+^$]$/)) {
         ch = "\\" + ch;
@@ -1313,8 +1335,8 @@
       // find at least an unescaped pipe in each line
       no_leading_pipe =
         /^ {0,3}(\S(?:\\.|[^\\|])*\|.*)\n {0,3}([\-:]+\s*\|[\-| :]*)\n((?:(?:\\.|[^\\|])*\|.*(?:\n|$))*)(?=\n|$)/,
-      i,
-      m;
+      i: number,
+      m: any;
     if ((m = block.match(leading_pipe))) {
       // remove leading pipes in contents
       // (header and horizontal rule already have the leading pipe left out)
@@ -1323,15 +1345,15 @@
       return undefined;
     }
 
-    var table = ["table", ["thead", ["tr"]], ["tbody"]];
+    var table: any[] = ["table", ["thead", ["tr"]], ["tbody"]];
 
     // remove trailing pipes, then split on pipes
     // (no escaped pipes are allowed in horizontal rule)
     m[2] = m[2].replace(/\|\s*$/, "").split("|");
 
     // process alignment
-    var html_attrs = [];
-    forEach(m[2], function (s) {
+    var html_attrs: any[] = [];
+    forEach(m[2], function (s: string) {
       if (s.match(/^\s*-+:\s*$/)) html_attrs.push({ align: "right" });
       else if (s.match(/^\s*:-+\s*$/)) html_attrs.push({ align: "left" });
       else if (s.match(/^\s*:-+:\s*$/)) html_attrs.push({ align: "center" });
@@ -1347,11 +1369,11 @@
     // now for body contents
     forEach(
       m[3].replace(/\|\s*$/gm, "").split("\n"),
-      function (row) {
-        var html_row = ["tr"];
-        row = _split_on_unescaped(row, "|");
-        for (i = 0; i < row.length; i++) {
-          html_row.push(["td", html_attrs[i] || {}].concat(this.processInline(row[i].trim())));
+      function (this: any, row: string) {
+        var html_row: any[] = ["tr"];
+        var cells = _split_on_unescaped(row, "|");
+        for (i = 0; i < cells.length; i++) {
+          html_row.push(["td", html_attrs[i] || {}].concat(this.processInline(cells[i].trim())));
         }
         table[2].push(html_row);
       },
@@ -1361,7 +1383,11 @@
     return [table];
   };
 
-  Markdown.dialects.Maruku.inline["{:"] = function inline_meta(text, matches, out) {
+  Markdown.dialects.Maruku.inline["{:"] = function inline_meta(
+    text: string,
+    matches: any,
+    out: any[],
+  ) {
     if (!out.length) {
       return [2, "{:"];
     }
@@ -1403,29 +1429,19 @@
   Markdown.buildBlockOrder(Markdown.dialects.Maruku.block);
   Markdown.buildInlinePatterns(Markdown.dialects.Maruku.inline);
 
-  var isArray =
+  var isArray: (obj: any) => boolean =
     Array.isArray ||
-    function (obj) {
+    function (obj: any) {
       return Object.prototype.toString.call(obj) == "[object Array]";
     };
 
-  var forEach;
-  // Don't mess with Array.prototype. Its not friendly
-  if (Array.prototype.forEach) {
-    forEach = function (arr, cb, thisp) {
-      return arr.forEach(cb, thisp);
-    };
-  } else {
-    forEach = function (arr, cb, thisp) {
-      for (var i = 0; i < arr.length; i++) {
-        cb.call(thisp || arr, arr[i], i, arr);
-      }
-    };
-  }
+  var forEach: (arr: any[], cb: any, thisp?: any) => any = function (arr, cb, thisp) {
+    return arr.forEach(cb, thisp);
+  };
 
-  var isEmpty = function (obj) {
+  var isEmpty = function (obj: any) {
     for (var key in obj) {
-      if (hasOwnProperty.call(obj, key)) {
+      if (Object.prototype.hasOwnProperty.call(obj, key)) {
         return false;
       }
     }
@@ -1433,7 +1449,7 @@
     return true;
   };
 
-  function extract_attr(jsonml) {
+  function extract_attr(jsonml: any) {
     return isArray(jsonml) &&
       jsonml.length > 1 &&
       typeof jsonml[1] === "object" &&
@@ -1455,7 +1471,7 @@
    *    output, or just its children. The default `false` is to not include the
    *    root itself.
    */
-  expose.renderJsonML = function (jsonml, options) {
+  expose.renderJsonML = function (jsonml: any[], options?: any) {
     options = options || {};
     // include the root element in the rendered output?
     options.root = options.root || false;
@@ -1478,7 +1494,7 @@
     return content.join("\n\n");
   };
 
-  function escapeHTML(text) {
+  function escapeHTML(text: string) {
     return text
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
@@ -1487,15 +1503,15 @@
       .replace(/'/g, "&#39;");
   }
 
-  function render_tree(jsonml) {
+  function render_tree(jsonml: any): string {
     // basic case
     if (typeof jsonml === "string") {
       return escapeHTML(jsonml);
     }
 
     var tag = jsonml.shift(),
-      attributes = {},
-      content = [];
+      attributes: Record<string, any> = {},
+      content: any[] = [];
 
     if (jsonml.length && typeof jsonml[0] === "object" && !(jsonml[0] instanceof Array)) {
       attributes = jsonml.shift();
@@ -1518,7 +1534,7 @@
     }
   }
 
-  function convert_tree_to_html(tree, references, options) {
+  function convert_tree_to_html(tree: any, references: any, options: any) {
     var i;
     options = options || {};
 
@@ -1642,10 +1658,7 @@
     // deal with the attribute node, if it exists
     if (attrs) {
       // if there are keys, skip over it
-      for (var key in jsonml[1]) {
-        i = 2;
-        break;
-      }
+      if (!isEmpty(jsonml[1])) i = 2;
       // if there aren't, remove it
       if (i === 1) {
         jsonml.splice(i, 1);
@@ -1660,7 +1673,7 @@
   }
 
   // merges adjacent text nodes into a single node
-  function merge_text_nodes(jsonml) {
+  function merge_text_nodes(jsonml: any) {
     // skip the tag name and attribute hash
     var i = extract_attr(jsonml) ? 2 : 1;
 
@@ -1684,7 +1697,7 @@
 })(
   (function () {
     if (typeof exports === "undefined") {
-      window.markdown = {};
+      window.markdown = {} as any;
       return window.markdown;
     } else {
       return exports;

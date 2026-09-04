@@ -466,60 +466,6 @@
         return blocks;
       }
 
-      function attachCopy(btn, text) {
-        btn.addEventListener("click", async (e) => {
-          e.stopPropagation();
-          try {
-            let ok = false;
-            if (window.electronAPI && typeof window.electronAPI.copyToClipboard === "function") {
-              ok = await window.electronAPI.copyToClipboard(text);
-            }
-            if (!ok) {
-              if (navigator.clipboard && navigator.clipboard.writeText) {
-                await navigator.clipboard.writeText(text);
-                ok = true;
-              } else {
-                const ta = document.createElement("textarea");
-                ta.value = text;
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand("copy");
-                ta.remove();
-                ok = true;
-              }
-            }
-            if (ok) {
-              btn.classList.add("copied");
-              const original = btn.textContent;
-              btn.textContent = "Copied";
-              setTimeout(() => {
-                btn.classList.remove("copied");
-                btn.textContent = original || "Copy";
-              }, 1200);
-            }
-          } catch (err) {
-            console.warn("Copy failed", err);
-          }
-        });
-      }
-
-      function renderCopyButtonsInFullMarkdown(container) {
-        // Add copy buttons to all code blocks in full markdown view
-        const pres = container.querySelectorAll("pre");
-        pres.forEach((pre) => {
-          // Avoid duplicate buttons
-          if (pre.querySelector(".copy-btn")) return;
-          const code = pre.querySelector("code");
-          const text = code ? code.textContent : pre.textContent;
-          const btn = document.createElement("button");
-          btn.className = "copy-btn";
-          btn.textContent = "Copy";
-          attachCopy(btn, text || "");
-          pre.style.position = "relative";
-          pre.appendChild(btn);
-        });
-      }
-
       function displaySplitLayout(response, codeBlocks) {
         // Show split layout, hide full layout
         document.getElementById("split-layout").classList.remove("hidden");
@@ -556,13 +502,6 @@
                             <pre><code class="language-${block.language}">${escapeHtml(block.code)}</code></pre>
                         </div>
                     `;
-            const pre = codeBlock.querySelector("pre");
-            pre.style.position = "relative";
-            const btn = document.createElement("button");
-            btn.className = "copy-btn";
-            btn.textContent = "Copy";
-            attachCopy(btn, block.code || "");
-            pre.appendChild(btn);
 
             codeContainer.appendChild(codeBlock);
           });
@@ -579,20 +518,6 @@
         const full = document.getElementById("full-markdown");
         full.innerHTML = html;
         if (window.renderMathInElement) window.renderMathInElement(full);
-
-        // Add copy buttons to code blocks in full view
-        const pres = full.querySelectorAll("pre");
-        pres.forEach((pre) => {
-          if (pre.querySelector(".copy-btn")) return;
-          const code = pre.querySelector("code");
-          const text = code ? code.textContent : pre.textContent;
-          const btn = document.createElement("button");
-          btn.className = "copy-btn";
-          btn.textContent = "Copy";
-          attachCopy(btn, text || "");
-          pre.style.position = "relative";
-          pre.appendChild(btn);
-        });
       }
 
       function escapeHtml(text) {

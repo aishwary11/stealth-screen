@@ -86,21 +86,22 @@ interface WhisperInstallerOptions {
  * Run a command, streaming stdout/stderr lines to `onProgress` as they
  * arrive. Resolves with the full result once the process exits.
  */
+/** Forward a progress line to the caller's callback, guarding against throws. */
+function forwardProgress(onProgress: ((line: string) => void) | undefined, line: string): void {
+  if (typeof onProgress === "function" && line) {
+    try {
+      onProgress(line);
+    } catch (error) {
+      console.error("Error:", error); /* logged */
+    }
+  }
+}
+
 function runExec(
   cmd: string,
   args: string[],
   { timeout = PROBE_TIMEOUT_MS, onProgress }: ExecOptions = {},
 ): Promise<ExecResult> {
-  const log = (line: string) => {
-    if (typeof onProgress === "function" && line) {
-      try {
-        onProgress(line);
-      } catch (error) {
-        console.error("Error:", error); /* logged */
-      }
-    }
-  };
-
   return new Promise((resolve) => {
     let settled = false;
     const finish = (result: ExecResult) => {
@@ -137,7 +138,7 @@ function runExec(
         if (line.length === 0) continue;
         if (isErr) stderrBuf += (stderrBuf ? "\n" : "") + line;
         else stdoutBuf += (stdoutBuf ? "\n" : "") + line;
-        log(line);
+        forwardProgress(onProgress, line);
       }
     };
 
@@ -153,7 +154,7 @@ function runExec(
     });
 
     const killTimer = setTimeout(() => {
-      log(`! Command timed out after ${timeout}ms — killing`);
+      forwardProgress(onProgress, `! Command timed out after ${timeout}ms — killing`);
       try {
         child.kill("SIGKILL");
       } catch (error) {
@@ -171,7 +172,7 @@ function runExec(
 
     child.on("error", (err: Error & { code?: string }) => {
       clearTimeout(killTimer);
-      log(`! Spawn error: ${err.message}`);
+      forwardProgress(onProgress, `! Spawn error: ${err.message}`);
       finish({
         ok: false,
         stdout: stdoutBuf,
@@ -185,11 +186,11 @@ function runExec(
       clearTimeout(killTimer);
       if (outBuf.data) {
         stdoutBuf += (stdoutBuf ? "\n" : "") + outBuf.data;
-        log(outBuf.data);
+        forwardProgress(onProgress, outBuf.data);
       }
       if (errBuf.data) {
         stderrBuf += (stderrBuf ? "\n" : "") + errBuf.data;
-        log(errBuf.data);
+        forwardProgress(onProgress, errBuf.data);
       }
 
       if (code === 0) {
@@ -286,34 +287,30 @@ class WhisperInstaller {
   async install({
     onProgress,
   }: { onProgress?: (line: string) => void } = {}): Promise<InstallResult> {
-    const log = (line: string) => {
-      if (typeof onProgress === "function") onProgress(line);
-    };
-
-    log("→ Detecting Python on the system…");
+    forwardProgress(onProgress, "→ Detecting Python on the system…");
     const python = this._detectPython();
     if (!python) {
       const msg =
         this.platform === "win32"
           ? 'Python 3.10+ not found. Install from python.org and make sure "Add Python to PATH" is checked.'
           : "python3 not found. Install with your package manager (e.g. `sudo apt install python3 python3-venv`).";
-      log(`! ${msg}`);
+      forwardProgress(onProgress, `! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
-    log(`✓ Found Python: ${python}`);
+    forwardProgress(onProgress, `✓ Found Python: ${python}`);
 
     const version = await this._getPythonVersion(python);
     if (!version) {
-      log("! Could not determine Python version");
+      forwardProgress(onProgress, "! Could not determine Python version");
       return { ok: false, command: null, message: "Could not determine Python version", logs: "" };
     }
-    log(`→ Python version: ${version}`);
+    forwardProgress(onProgress, `→ Python version: ${version}`);
     if (!this._isPythonVersionOk(version)) {
       const msg = `Python ${version} is too old. openai-whisper requires Python 3.9 or newer. Please upgrade Python and retry.`;
-      log(`! ${msg}`);
+      forwardProgress(onProgress, `! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
-    log("✓ Python version OK");
+    forwardProgress(onProgress, "✓ Python version OK");
 
     const vp = this.venvPaths;
     const venvExists = fs.existsSync(vp.python);
@@ -327,18 +324,18 @@ class WhisperInstaller {
           this.platform === "linux"
             ? "Python is missing the venv module. Install it with `sudo apt install python3-venv` (or your distro's equivalent) and retry."
             : "Python is missing the venv/ensurepip module. Reinstall Python (python.org) with the standard library included and retry.";
-        log(`! ${msg}`);
+        forwardProgress(onProgress, `! ${msg}`);
         return { ok: false, command: null, message: msg, logs: preflight.stderr || msg };
       }
 
-      log(`→ Creating venv at ${this.venvPath}…`);
+      forwardProgress(onProgress, `→ Creating venv at ${this.venvPath}…`);
       const venvResult = await this.runExecFn(python, ["-m", "venv", this.venvPath], {
         timeout: 60000,
-        onProgress: log,
+        onProgress: (line) => forwardProgress(onProgress, line),
       });
       if (!venvResult.ok) {
         const msg = `Failed to create venv: ${venvResult.stderr || venvResult.error}`;
-        log(`! ${msg}`);
+        forwardProgress(onProgress, `! ${msg}`);
         return {
           ok: false,
           command: null,
@@ -346,29 +343,32 @@ class WhisperInstaller {
           logs: venvResult.stdout + "\n" + venvResult.stderr,
         };
       }
-      log("✓ Venv created");
+      forwardProgress(onProgress, "✓ Venv created");
     } else {
-      log(`✓ Venv already exists at ${this.venvPath}`);
+      forwardProgress(onProgress, `✓ Venv already exists at ${this.venvPath}`);
     }
 
     if (!fs.existsSync(vp.python)) {
       const msg = `Venv created but ${vp.python} is missing. Try deleting ${this.venvPath} and retrying.`;
-      log(`! ${msg}`);
+      forwardProgress(onProgress, `! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
 
-    log(`→ Installing openai-whisper into venv (this can take a few minutes)…`);
+    forwardProgress(
+      onProgress,
+      `→ Installing openai-whisper into venv (this can take a few minutes)…`,
+    );
     const pipResult = await this.runExecFn(
       vp.python,
       ["-m", "pip", "install", "--upgrade", "openai-whisper"],
       {
         timeout: INSTALL_TIMEOUT_MS,
-        onProgress: log,
+        onProgress: (line) => forwardProgress(onProgress, line),
       },
     );
     if (!pipResult.ok) {
       const msg = `pip install failed: ${pipResult.stderr || pipResult.error}`;
-      log(`! ${msg}`);
+      forwardProgress(onProgress, `! ${msg}`);
       return {
         ok: false,
         command: null,
@@ -376,25 +376,25 @@ class WhisperInstaller {
         logs: pipResult.stdout + "\n" + pipResult.stderr,
       };
     }
-    log("✓ openai-whisper installed");
+    forwardProgress(onProgress, "✓ openai-whisper installed");
 
-    log(`→ Verifying whisper CLI at ${vp.whisper}…`);
+    forwardProgress(onProgress, `→ Verifying whisper CLI at ${vp.whisper}…`);
     if (!fs.existsSync(vp.whisper)) {
       const msg = `Install reported success but ${vp.whisper} was not created. Check your pip output above.`;
-      log(`! ${msg}`);
+      forwardProgress(onProgress, `! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
 
     const verify = await this._probe([vp.whisper]);
     if (!verify.ok) {
       const msg = `whisper binary exists but doesn't respond to --help. It may be corrupted.`;
-      log(`! ${msg}`);
+      forwardProgress(onProgress, `! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
 
     const ffmpeg = await this._probeFfmpeg();
     if (ffmpeg.found) {
-      log(`✓ ffmpeg detected (${ffmpeg.path})`);
+      forwardProgress(onProgress, `✓ ffmpeg detected (${ffmpeg.path})`);
     } else {
       const ffmpegMsg =
         this.platform === "win32"
@@ -402,12 +402,12 @@ class WhisperInstaller {
           : this.platform === "darwin"
             ? "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `brew install ffmpeg` only if you need other formats."
             : "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `sudo apt install ffmpeg` only if you need other formats.";
-      log(`! ${ffmpegMsg}`);
+      forwardProgress(onProgress, `! ${ffmpegMsg}`);
     }
 
     const pythonPath = vp.python.includes(" ") ? `"${vp.python}"` : vp.python;
     const commandStr = `${pythonPath} -m whisper`;
-    log(`✓ Whisper CLI ready: ${commandStr} (v${verify.version || "?"})`);
+    forwardProgress(onProgress, `✓ Whisper CLI ready: ${commandStr} (v${verify.version || "?"})`);
 
     return {
       ok: true,
@@ -569,16 +569,6 @@ class WhisperInstaller {
     modelName = "small",
     { onProgress }: { onProgress?: (line: string) => void } = {},
   ): Promise<DownloadResult> {
-    const log = (line: string) => {
-      if (typeof onProgress === "function" && line) {
-        try {
-          onProgress(line);
-        } catch (error) {
-          console.error("Error:", error); /* logged */
-        }
-      }
-    };
-
     let pythonCmd = this._resolveWhisperPython();
     if (!pythonCmd) {
       const detectResult = await this.detect();
@@ -594,7 +584,10 @@ class WhisperInstaller {
     } catch (error) {
       console.error("Error:", error); /* best effort */
     }
-    log(`→ Downloading ${modelName} weights to ${downloadRoot} (this may take a minute)…`);
+    forwardProgress(
+      onProgress,
+      `→ Downloading ${modelName} weights to ${downloadRoot} (this may take a minute)…`,
+    );
     const loadResult = await this.runExecFn(
       pythonCmd,
       [
@@ -603,7 +596,7 @@ class WhisperInstaller {
       ],
       {
         timeout: 600000,
-        onProgress: log,
+        onProgress: (line) => forwardProgress(onProgress, line),
       },
     );
 
@@ -612,7 +605,7 @@ class WhisperInstaller {
     }
 
     const modelPath = this._getModelPath(modelName);
-    log(`✓ Model ${modelName} ready at ${modelPath}`);
+    forwardProgress(onProgress, `✓ Model ${modelName} ready at ${modelPath}`);
     return { ok: true, message: `Model ${modelName} downloaded successfully`, path: modelPath };
   }
 

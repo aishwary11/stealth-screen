@@ -2,23 +2,35 @@
 /** Settings window controller — manages the settings UI and persists changes via IPC. */
 document.addEventListener("DOMContentLoaded", () => {
   // Get DOM elements
-  const closeButton = document.getElementById("closeButton");
-  const quitButton = document.getElementById("quitButton");
-  const speechProviderSelect = document.getElementById("speechProvider");
-  const azureKeyInput = document.getElementById("azureKey");
-  const azureRegionInput = document.getElementById("azureRegion");
-  const whisperCommandInput = document.getElementById("whisperCommand");
-  const whisperModelInput = document.getElementById("whisperModel");
-  const whisperLanguageInput = document.getElementById("whisperLanguage");
-  const whisperDeviceSelect = document.getElementById("whisperDevice");
-  const whisperCaptureModeSelect = document.getElementById("whisperCaptureMode");
-  const whisperResponseTargetSelect = document.getElementById("whisperResponseTarget");
-  const whisperSegmentMsInput = document.getElementById("whisperSegmentMs");
-  const geminiKeyInput = document.getElementById("geminiKey");
-  const windowGapInput = document.getElementById("windowGap");
-  const codingLanguageSelect = document.getElementById("codingLanguage");
-  const activeSkillSelect = document.getElementById("activeSkill");
-  const iconGrid = document.getElementById("iconGrid");
+  const closeButton = document.getElementById("closeButton") as HTMLButtonElement | null;
+  const quitButton = document.getElementById("quitButton") as HTMLButtonElement | null;
+  const speechProviderSelect = document.getElementById(
+    "speechProvider",
+  ) as HTMLSelectElement | null;
+  const azureKeyInput = document.getElementById("azureKey") as HTMLInputElement | null;
+  const azureRegionInput = document.getElementById("azureRegion") as HTMLInputElement | null;
+  const whisperCommandInput = document.getElementById("whisperCommand") as HTMLInputElement | null;
+  const whisperModelInput = document.getElementById("whisperModel") as HTMLInputElement | null;
+  const whisperLanguageInput = document.getElementById(
+    "whisperLanguage",
+  ) as HTMLInputElement | null;
+  const whisperDeviceSelect = document.getElementById("whisperDevice") as HTMLSelectElement | null;
+  const whisperCaptureModeSelect = document.getElementById(
+    "whisperCaptureMode",
+  ) as HTMLSelectElement | null;
+  const whisperResponseTargetSelect = document.getElementById(
+    "whisperResponseTarget",
+  ) as HTMLSelectElement | null;
+  const whisperSegmentMsInput = document.getElementById(
+    "whisperSegmentMs",
+  ) as HTMLInputElement | null;
+  const geminiKeyInput = document.getElementById("geminiKey") as HTMLInputElement | null;
+  const windowGapInput = document.getElementById("windowGap") as HTMLInputElement | null;
+  const codingLanguageSelect = document.getElementById(
+    "codingLanguage",
+  ) as HTMLSelectElement | null;
+  const activeSkillSelect = document.getElementById("activeSkill") as HTMLSelectElement | null;
+  const iconGrid = document.getElementById("iconGrid") as HTMLElement | null;
 
   // Check if window.api exists
   if (!window.api) {
@@ -32,7 +44,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (window.electronAPI && window.electronAPI.getSettings) {
       window.electronAPI
         .getSettings()
-        .then((settings) => {
+        .then((settings: AppSettings) => {
           loadSettingsIntoUI(settings);
         })
         .catch((error) => {
@@ -74,7 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Function to load settings into UI
-  const loadSettingsIntoUI = (settings) => {
+  const loadSettingsIntoUI = (settings: AppSettings) => {
     if (settings.speechProvider && speechProviderSelect)
       speechProviderSelect.value = settings.speechProvider;
     // Always set the input value, even if empty, so the user sees what's
@@ -106,7 +118,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (selectedIcon && iconGrid) {
       const iconOptions = iconGrid.querySelectorAll(".icon-option");
       iconOptions.forEach((option) => {
-        if (option.dataset.icon === selectedIcon) {
+        if ((option as HTMLElement).dataset.icon === selectedIcon) {
           option.classList.add("selected");
         } else {
           option.classList.remove("selected");
@@ -141,7 +153,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // Save settings helper function
   const saveSettings = () => {
-    const settings = {};
+    const settings: Record<string, string> = {};
     if (speechProviderSelect) settings.speechProvider = speechProviderSelect.value;
     if (azureKeyInput) settings.azureKey = azureKeyInput.value;
     if (azureRegionInput) settings.azureRegion = azureRegionInput.value;
@@ -230,10 +242,10 @@ document.addEventListener("DOMContentLoaded", () => {
   // Language selection handler
   if (codingLanguageSelect) {
     codingLanguageSelect.addEventListener("change", (e) => {
-      const lang = e.target.value;
+      const lang = (e.target as HTMLSelectElement).value;
       // use electronAPI so main broadcast is consistent
       if (window.electronAPI && window.electronAPI.saveSettings) {
-        window.electronAPI.saveSettings({ codingLanguage: lang });
+        window.electronAPI.saveSettings({ codingLanguage: lang as CodingLanguage });
       } else {
         // fallback
         saveSettings();
@@ -246,7 +258,7 @@ document.addEventListener("DOMContentLoaded", () => {
     activeSkillSelect.addEventListener("change", (e) => {
       saveSettings();
       // Also update the main window
-      window.api.send("update-skill", e.target.value);
+      window.api.send("update-skill", (e.target as HTMLSelectElement).value);
     });
   }
 

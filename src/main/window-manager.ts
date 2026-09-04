@@ -171,21 +171,29 @@ class WindowManager {
     }
   }
 
+  /**
+   * Enforce always-on-top at the most aggressive level the current platform
+   * supports, falling back to a still-strong level if the OS rejects it.
+   */
+  setAlwaysOnTopEffective(window: Electron.BrowserWindow) {
+    if (process.platform === "darwin") {
+      try {
+        window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL as any, 2);
+      } catch (error) {
+        console.error("Error setting always-on-top for main window:", error);
+        window.setAlwaysOnTop(true, "floating", 2);
+      }
+    } else {
+      window.setAlwaysOnTop(true);
+    }
+  }
+
   async showMainWindow() {
     const mainWindow = this.windows.get("main");
     if (!mainWindow) return;
 
     // Immediate always-on-top enforcement for main window
-    if (process.platform === "darwin") {
-      try {
-        mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL as any, 2);
-      } catch (error) {
-        console.error("Error setting always-on-top for main window:", error);
-        mainWindow.setAlwaysOnTop(true, "floating", 2);
-      }
-    } else {
-      mainWindow.setAlwaysOnTop(true);
-    }
+    this.setAlwaysOnTopEffective(mainWindow);
 
     // Wait for app to fully initialize and detect current desktop
     await this.delay(100);
@@ -194,16 +202,7 @@ class WindowManager {
     // Additional enforcement after showing
     await this.delay(200);
     if (!mainWindow.isDestroyed()) {
-      if (process.platform === "darwin") {
-        try {
-          mainWindow.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-        } catch (error) {
-          console.error("Error setting always-on-top for main window:", error);
-          mainWindow.setAlwaysOnTop(true, "floating", 2);
-        }
-      } else {
-        mainWindow.setAlwaysOnTop(true);
-      }
+      this.setAlwaysOnTopEffective(mainWindow);
     }
 
     this.isVisible = true;
@@ -218,16 +217,7 @@ class WindowManager {
     }
     const window = await this.createWindow("main", false); // Don't show during creation
     this.windows.set("main", window);
-    if (process.platform === "darwin") {
-      try {
-        window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-      } catch (error) {
-        console.error("Error setting always-on-top for main window:", error);
-        window.setAlwaysOnTop(true, "floating", 2);
-      }
-    } else {
-      window.setAlwaysOnTop(true);
-    }
+    this.setAlwaysOnTopEffective(window);
 
     // Only auto-show when explicitly allowed (e.g. not during first-run
     // onboarding). The single entry point for showing the overlay is
@@ -238,16 +228,7 @@ class WindowManager {
       this.showOnCurrentDesktop(window);
       await this.delay(200);
       if (!window.isDestroyed()) {
-        if (process.platform === "darwin") {
-          try {
-            window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 2);
-          } catch (error) {
-            console.error("Error setting always-on-top for main window:", error);
-            window.setAlwaysOnTop(true, "floating", 2);
-          }
-        } else {
-          window.setAlwaysOnTop(true);
-        }
+        this.setAlwaysOnTopEffective(window);
       }
     }
 
@@ -553,7 +534,7 @@ class WindowManager {
             const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
             window.setContentSize(desiredW, Math.max(1, currentContentHeight));
           } catch (error) {
-            console.debug("Falling back to window-size resizing.", error);
+            console.error("Error resizing window by content size:", error);
             try {
               const [, currentWindowHeight] = window.getSize();
               event.preventDefault();
@@ -562,7 +543,7 @@ class WindowManager {
               const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
               window.setSize(desiredW, Math.max(1, currentWindowHeight));
             } catch (fallbackError) {
-              console.debug("Unable to resize the window during fallback.", fallbackError);
+              console.error("Error resizing window during fallback:", fallbackError);
             }
           }
         });
@@ -587,51 +568,8 @@ class WindowManager {
   }
 
   async applyStealthMeasures(window: Electron.BrowserWindow) {
-    // Enhanced always-on-top enforcement for all platforms
-    if (process.platform === "darwin") {
-      // macOS: Use native window level constants for maximum effectiveness
-      try {
-        // Try the most aggressive levels first
-        const levels = [
-          SCREEN_SAVER_LEVEL, // Highest level
-          POPUP_MENU_LEVEL, // Menu level
-          "modal-panel", // Modal panel level
-          "floating", // Floating level
-          "normal", // Fallback to normal with alwaysOnTop
-        ];
-
-        let levelSet = false;
-        for (const level of levels) {
-          try {
-            window.setAlwaysOnTop(true, level as any, 1);
-            levelSet = true;
-            break;
-          } catch (error) {
-            console.error("Error", error);
-          }
-        }
-
-        if (!levelSet) {
-          window.setAlwaysOnTop(true);
-        }
-
-        await this.delay(200);
-        if (!window.isDestroyed()) {
-          try {
-            window.setAlwaysOnTop(false);
-            await this.delay(50);
-            if (!window.isDestroyed()) window.setAlwaysOnTop(true, "floating", 1);
-          } catch (error) {
-            console.error("Error", error);
-          }
-        }
-      } catch (error) {
-        console.error("Error setting always-on-top level:", error);
-        window.setAlwaysOnTop(true);
-      }
-    } else {
-      window.setAlwaysOnTop(true);
-    }
+    // Enforce the platform's most effective always-on-top level
+    await this._enforceInitialAotLevel(window);
 
     // Ensure window appears on all workspaces/desktops initially
     window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -639,42 +577,10 @@ class WindowManager {
     // Hide from taskbar to maintain stealth
     window.setSkipTaskbar(true);
 
-    // Hide cursor over overlay when in stealth mode so the cursor looks
-    // "relative" to whatever app is underneath. When toggled to interactive,
-    // setInteractive() swaps this to cursor:default.
-    const CURSOR_CSS_NONE = `*, *::before, *::after { cursor: none !important; }`;
-    const CURSOR_CSS_DEFAULT = `*, *::before, *::after { cursor: default !important; }`;
-    this._cursorCssNone = CURSOR_CSS_NONE;
-    this._cursorCssDefault = CURSOR_CSS_DEFAULT;
-    const initialCursorCss = this.isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE;
-    try {
-      await window.webContents.insertCSS(initialCursorCss);
-    } catch (_error) {
-      /* webContents may not be ready yet */
-    }
+    // Hide cursor when in stealth mode; restore in interactive mode
+    await this._injectStealthCursor(window);
 
-    // Re-inject after page load to guarantee the override sticks
-    window.webContents.on("dom-ready", async () => {
-      if (!window.isDestroyed()) {
-        try {
-          await window.webContents.insertCSS(
-            this.isInteractive ? this._cursorCssDefault : this._cursorCssNone,
-          );
-        } catch (error) {
-          console.error("Error:", error); /* logged */
-        }
-      }
-    });
-
-    // Make window undetectable by screen capture (if supported)
-    try {
-      window.setContentProtection(true);
-      if (process.platform === "linux" && !this._warnedNoContentProtection) {
-        this._warnedNoContentProtection = true;
-      }
-    } catch (error) {
-      console.error("Error setting content protection:", error);
-    }
+    this._enableContentProtection(window);
 
     // More aggressive event listeners to maintain always-on-top behavior
     const enforceAlwaysOnTop = async () => {
@@ -704,25 +610,18 @@ class WindowManager {
       }
     };
 
-    window.on("blur", () => {
-      if (process.platform === "darwin") reassertAlwaysOnTop([50, 200, 500]);
-      else enforceAlwaysOnTop();
-    });
-
-    window.on("show", () => {
-      if (process.platform === "darwin") reassertAlwaysOnTop([50, 200]);
-      else enforceAlwaysOnTop();
-    });
-
-    window.on("focus", () => {
-      if (process.platform === "darwin") reassertAlwaysOnTop([50]);
-      else enforceAlwaysOnTop();
-    });
-
-    window.on("restore", () => {
-      if (process.platform === "darwin") reassertAlwaysOnTop([50]);
-      else enforceAlwaysOnTop();
-    });
+    const ENFORCE_INTERVALS: Record<string, number[]> = {
+      blur: [50, 200, 500],
+      show: [50, 200],
+      focus: [50],
+      restore: [50],
+    };
+    for (const [eventName, intervals] of Object.entries(ENFORCE_INTERVALS)) {
+      (window as any).on(eventName, () => {
+        if (process.platform === "darwin") reassertAlwaysOnTop(intervals);
+        else enforceAlwaysOnTop();
+      });
+    }
 
     // Periodic enforcement every 3 seconds (more frequent)
     const periodicEnforcement = setInterval(() => {
@@ -732,6 +631,90 @@ class WindowManager {
       }
       enforceAlwaysOnTop();
     }, 3000);
+  }
+
+  /** macOS cascade or plain always-on-top enforcement, whichever the platform supports. */
+  async _enforceInitialAotLevel(window: Electron.BrowserWindow) {
+    // Enhanced always-on-top enforcement for all platforms
+    if (process.platform === "darwin") {
+      // macOS: Use native window level constants for maximum effectiveness
+      try {
+        // Try the most aggressive levels first
+        const levels = [
+          SCREEN_SAVER_LEVEL, // Highest level
+          POPUP_MENU_LEVEL, // Menu level
+          "modal-panel", // Modal panel level
+          "floating", // Floating level
+          "normal", // Fallback to normal with alwaysOnTop
+        ];
+        let levelSet = false;
+        for (const level of levels) {
+          try {
+            window.setAlwaysOnTop(true, level as any, 1);
+            levelSet = true;
+            break;
+          } catch (error) {
+            console.error("Error", error);
+          }
+        }
+        if (!levelSet) {
+          window.setAlwaysOnTop(true);
+        }
+        await this.delay(200);
+        if (!window.isDestroyed()) {
+          try {
+            window.setAlwaysOnTop(false);
+            await this.delay(50);
+            if (!window.isDestroyed()) window.setAlwaysOnTop(true, "floating", 1);
+          } catch (error) {
+            console.error("Error", error);
+          }
+        }
+      } catch (error) {
+        console.error("Error setting always-on-top level:", error);
+        window.setAlwaysOnTop(true);
+      }
+    } else {
+      window.setAlwaysOnTop(true);
+    }
+  }
+
+  /** Hide the cursor over an overlay window while stealth is active. */
+  async _injectStealthCursor(window: Electron.BrowserWindow) {
+    const CURSOR_CSS_NONE = `*, *::before, *::after { cursor: none !important; }`;
+    const CURSOR_CSS_DEFAULT = `*, *::before, *::after { cursor: default !important; }`;
+    this._cursorCssNone = CURSOR_CSS_NONE;
+    this._cursorCssDefault = CURSOR_CSS_DEFAULT;
+    try {
+      await window.webContents.insertCSS(this.isInteractive ? CURSOR_CSS_DEFAULT : CURSOR_CSS_NONE);
+    } catch (_error) {
+      /* webContents may not be ready yet */
+    }
+
+    // Re-inject after page load to guarantee the override sticks
+    window.webContents.on("dom-ready", async () => {
+      if (!window.isDestroyed()) {
+        try {
+          await window.webContents.insertCSS(
+            this.isInteractive ? this._cursorCssDefault : this._cursorCssNone,
+          );
+        } catch (error) {
+          console.error("Error:", error); /* logged */
+        }
+      }
+    });
+  }
+
+  /** Make the window invisible to screen capture and screen shares. */
+  _enableContentProtection(window: Electron.BrowserWindow) {
+    try {
+      window.setContentProtection(true);
+      if (process.platform === "linux" && !this._warnedNoContentProtection) {
+        this._warnedNoContentProtection = true;
+      }
+    } catch (error) {
+      console.error("Error setting content protection:", error);
+    }
   }
 
   positionWindow(window: any, type: string) {
@@ -852,7 +835,6 @@ class WindowManager {
   }
 
   async showOnCurrentDesktop(win: any) {
-    console.log("[WM] showOnCurrentDesktop called, destroyed:", win?.isDestroyed?.());
     if (!win || win.isDestroyed()) return;
 
     const llmWin = this.windows.get("llmResponse");
@@ -1185,8 +1167,6 @@ class WindowManager {
   }
 
   showLLMResponse(content: string, metadata: Record<string, unknown> = {}) {
-    console.log("[WM] showLLMResponse called, content length:", content?.length);
-
     if (this.isScreenBeingShared) {
       return;
     }

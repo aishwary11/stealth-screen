@@ -13,23 +13,20 @@
 
 (function () {
   "use strict";
-  /* eslint-disable sonarjs/no-duplicate-string */
   // Duplicate-string constants
   const STR_MODEL_DOWNLOAD = "model-download";
+  const STR_MODEL_SIZE = "~461 MB";
   const STR_WHISPER_INSTALL_BTN = '<i class="fas fa-download"></i> Install Whisper now';
   const WHISPER_TITLE = "We will create a project-local venv and install openai-whisper";
-  const WHISPER_SMALL_MODEL =
-    "First transcription downloads the <code>small</code> model (~461 MB).";
-  /* eslint-enable sonarjs/no-duplicate-string */
   const SEL_MODEL_CHOICES = "#modelDownloadChoices .choice-card";
 
   // ── DOM refs ──────────────────────────────────────────────────────
-  const $ = (sel) => document.querySelector(sel);
-  const $$ = (sel) => document.querySelectorAll(sel);
+  const $ = (sel: string): HTMLElement => document.querySelector(sel) as HTMLElement;
+  const $$ = (sel: string): NodeListOf<HTMLElement> => document.querySelectorAll(sel);
 
   // Quote the executable portion of a command string if it contains spaces.
   // This keeps Windows user profile paths (e.g. C:\Users\CANDAN SINGH\...) intact.
-  function quoteCommandIfNeeded(cmd) {
+  function quoteCommandIfNeeded(cmd: string | null): string | null {
     if (!cmd) return cmd;
     const firstSpace = cmd.indexOf(" ");
     if (firstSpace === -1) return cmd;
@@ -42,12 +39,26 @@
   const screens = $$(".screen");
   const stepperDots = $$(".step-dot");
   const stepBadge = $("#stepBadge");
-  const backBtn = $("#backBtn");
-  const nextBtn = $("#nextBtn");
-  const skipBtn = $("#skipBtn");
+  const backBtn = $("#backBtn") as HTMLButtonElement;
+  const nextBtn = $("#nextBtn") as HTMLButtonElement;
+  const skipBtn = $("#skipBtn") as HTMLButtonElement;
 
   // ── State ─────────────────────────────────────────────────────────
-  const state = {
+  const state: {
+    step: number;
+    geminiKey: string;
+    geminiConfigured: boolean;
+    speechProvider: "whisper" | "azure" | "skip" | null;
+    azureKey: string;
+    azureRegion: string;
+    whisperCmd: string | null;
+    whisperDetected: boolean;
+    skippingWhisper: boolean;
+    modelDownloadChoice: "now" | "later" | null;
+    modelDownloading: boolean;
+    modelDownloaded: boolean;
+    finished: boolean;
+  } = {
     step: 0,
     geminiKey: "",
     geminiConfigured: false, // a key already exists in .env from a prior run
@@ -83,7 +94,7 @@
     });
   }
 
-  function showScreen(name) {
+  let showScreen: (name: string) => void = (name) => {
     screens.forEach((s) => {
       s.classList.toggle("active", s.dataset.screen === name);
     });
@@ -105,11 +116,11 @@
     else if (name === "finish") nextBtn.innerHTML = 'Finish <i class="fas fa-check"></i>';
     else if (name === "whisper") nextBtn.innerHTML = 'Continue <i class="fas fa-arrow-right"></i>';
     else nextBtn.innerHTML = 'Continue <i class="fas fa-arrow-right"></i>';
-  }
+  };
 
   function currentScreenName() {
     const active = Array.from(screens).find((s) => s.classList.contains("active"));
-    return active ? active.dataset.screen : "welcome";
+    return active ? (active.dataset.screen ?? "welcome") : "welcome";
   }
 
   // Order depends on choices — e.g. whisper path inserts the install screen.
@@ -122,7 +133,7 @@
   }
 
   // Map a screen name to its position in the stepper (0..n).
-  function orderScreenToStep(name) {
+  function orderScreenToStep(name: string) {
     return computeScreenOrder().indexOf(name);
   }
 
@@ -153,15 +164,15 @@
   }
 
   // ── Wire up: API key ──────────────────────────────────────────────
-  const geminiInput = $("#geminiKey");
-  const toggleVis = $("#toggleVis");
+  const geminiInput = $("#geminiKey") as HTMLInputElement;
+  const toggleVis = $("#toggleVis") as HTMLButtonElement;
   const keyStatus = $("#keyStatus");
 
-  function setKeyStatus(state_, text) {
+  function setKeyStatus(state_: string, text: string) {
     keyStatus.className = `status-pill ${state_}`;
     keyStatus.style.display = "inline-flex";
-    const icon = keyStatus.querySelector("i");
-    const txt = keyStatus.querySelector(".text");
+    const icon = keyStatus.querySelector("i")!;
+    const txt = keyStatus.querySelector(".text")!;
     if (state_ === "testing") {
       icon.className = "fas fa-circle-notch fa-spin";
     } else if (state_ === "success") {
@@ -197,7 +208,7 @@
   $$("#speechChoices .choice-card").forEach((card) => {
     card.addEventListener("click", () => {
       const value = card.dataset.value;
-      state.speechProvider = value;
+      state.speechProvider = (value ?? null) as "whisper" | "azure" | "skip" | null;
       $$("#speechChoices .choice-card").forEach((c) => c.classList.remove("selected"));
       card.classList.add("selected");
       const azurePanel = $("#azurePanel");
@@ -210,10 +221,10 @@
   });
 
   $("#azureKey").addEventListener("input", (e) => {
-    state.azureKey = e.target.value.trim();
+    state.azureKey = (e.target as HTMLInputElement).value.trim();
   });
   $("#azureRegion").addEventListener("input", (e) => {
-    state.azureRegion = e.target.value.trim();
+    state.azureRegion = (e.target as HTMLInputElement).value.trim();
   });
 
   // ── Wire up: Whisper screen ───────────────────────────────────────
@@ -223,23 +234,24 @@
   const installList = $("#installList");
   const installCardTitle = $("#installCardTitle");
 
-  function appendLog(line) {
+  function appendLog(line: string) {
     installLog.textContent += (installLog.textContent ? "\n" : "") + line;
     installLog.scrollTop = installLog.scrollHeight;
   }
 
-  function setDetectStatus(state_, text) {
+  function setDetectStatus(state_: string, text: string) {
     detectStatus.className = `status-pill ${state_}`;
-    const icon = detectStatus.querySelector("i");
+    const icon = detectStatus.querySelector("i")!;
     if (state_ === "success") icon.className = "fas fa-check-circle";
     else if (state_ === "error") icon.className = "fas fa-circle-xmark";
     else if (state_ === "idle") icon.className = "fas fa-circle-info";
     else icon.className = "fas fa-circle-notch fa-spin";
-    detectStatus.querySelector(".text").textContent = text;
+    const txt = detectStatus.querySelector(".text");
+    if (txt) txt.textContent = text;
   }
 
   /** Run Whisper language detection on a sample audio file. @returns {Promise<void>} */
-  async function runWhisperDetect() {
+  let runWhisperDetect: () => Promise<void> = async () => {
     detectCmd.textContent = "scanning…";
     setDetectStatus("testing", "Probing");
     try {
@@ -259,11 +271,11 @@
       setDetectStatus("error", "Probe failed");
       appendLog(`! Detection error: ${e.message || e}`);
     }
-  }
+  };
 
   /** Install Whisper CLI into the project-local Python venv. @returns {Promise<void>} */
   async function runWhisperInstall() {
-    const btn = document.getElementById("installWhisperBtn");
+    const btn = document.getElementById("installWhisperBtn") as HTMLButtonElement | null;
     installLog.textContent = "";
     setDetectStatus("testing", "Installing");
     appendLog("Starting install…");
@@ -282,7 +294,7 @@
     // output comes through `onInstallProgress` events.
     let progressHandler = null;
     if (window.electronAPI && window.electronAPI.onInstallProgress) {
-      progressHandler = (line) => appendLog(line);
+      progressHandler = (line: string) => appendLog(line);
       window.electronAPI.onInstallProgress(progressHandler);
     }
 
@@ -340,7 +352,7 @@
           "Python 3.10+ must be on PATH (download from python.org if missing).",
           "A new <code>.venv-whisper\\</code> folder will be created in the app directory.",
           "Whisper will be installed into that venv (pip download, no admin rights needed).",
-          "First transcription downloads the <code>small</code> model (~461 MB).",
+          `First transcription downloads the <code>small</code> model (${STR_MODEL_SIZE}).`,
         ],
       },
       darwin: {
@@ -349,7 +361,7 @@
           "Uses your existing Python 3 (install via Homebrew if missing).",
           "A new <code>.venv-whisper/</code> folder is created in the app data directory.",
           "Whisper installs into that venv — no <code>sudo</code> required.",
-          "First transcription downloads the <code>small</code> model (~461 MB).",
+          `First transcription downloads the <code>small</code> model (${STR_MODEL_SIZE}).`,
         ],
       },
       other: {
@@ -358,7 +370,7 @@
           "Uses your system Python 3 (needs <code>python3-venv</code> on Debian/Ubuntu).",
           "A new <code>.venv-whisper/</code> folder is created in the app data directory.",
           "Whisper installs into that venv — avoids the externally-managed-environment error.",
-          "First transcription downloads the <code>small</code> model (~461 MB).",
+          `First transcription downloads the <code>small</code> model (${STR_MODEL_SIZE}).`,
         ],
       },
     };
@@ -376,7 +388,7 @@
   // ── Wire up: Model Download screen ───────────────────────────────
   const modelDownloadLog = $("#modelDownloadLog");
 
-  function appendModelLog(line) {
+  function appendModelLog(line: string) {
     modelDownloadLog.textContent += (modelDownloadLog.textContent ? "\n" : "") + line;
     modelDownloadLog.scrollTop = modelDownloadLog.scrollHeight;
   }
@@ -390,7 +402,7 @@
       $$(SEL_MODEL_CHOICES).forEach((card) => {
         card.addEventListener("click", () => {
           const value = card.dataset.value;
-          state.modelDownloadChoice = value;
+          state.modelDownloadChoice = (value ?? null) as "now" | "later" | null;
           $$(SEL_MODEL_CHOICES).forEach((c) => c.classList.remove("selected"));
           card.classList.add("selected");
 
@@ -425,7 +437,7 @@
 
     let progressHandler = null;
     if (window.electronAPI && window.electronAPI.onInstallProgress) {
-      progressHandler = (line) => appendModelLog(line);
+      progressHandler = (line: string) => appendModelLog(line);
       window.electronAPI.onInstallProgress(progressHandler);
     }
 
@@ -547,7 +559,7 @@
     }
     if (name === "speech" && window.electronAPI) {
       try {
-        const payload = {
+        const payload: Record<string, string | null> = {
           speechProvider: state.speechProvider === "skip" ? "whisper" : state.speechProvider,
         };
         if (state.speechProvider === "azure") {
@@ -557,7 +569,7 @@
         if (state.speechProvider === "whisper" && state.whisperCmd) {
           payload.whisperCommand = quoteCommandIfNeeded(state.whisperCmd);
         }
-        await window.electronAPI.saveSettings(payload);
+        await window.electronAPI.saveSettings(payload as Partial<AppSettings>);
       } catch (_) {
         /* surfaced elsewhere */
       }
@@ -573,7 +585,7 @@
     if (name === "whisper" && window.electronAPI && state.whisperCmd) {
       try {
         await window.electronAPI.saveSettings({
-          whisperCommand: quoteCommandIfNeeded(state.whisperCmd),
+          whisperCommand: quoteCommandIfNeeded(state.whisperCmd) ?? "",
         });
       } catch (_) {
         /* ignore */
@@ -642,7 +654,7 @@
 
   // Hook into showScreen to keep skip visibility in sync
   const _origShowScreen = showScreen;
-  showScreen = function (name) {
+  showScreen = (name: string) => {
     _origShowScreen(name);
     refreshSkipVisibility();
     refreshStepper();
@@ -668,12 +680,12 @@
     btn.style.marginTop = "12px";
     btn.innerHTML = STR_WHISPER_INSTALL_BTN;
     btn.addEventListener("click", runWhisperInstall);
-    document.querySelector('[data-screen="whisper"]').appendChild(btn);
+    document.querySelector('[data-screen="whisper"]')!.appendChild(btn);
   }
 
   // Show install button after detection runs and finds nothing
   const _origDetect = runWhisperDetect;
-  runWhisperDetect = async function () {
+  runWhisperDetect = async () => {
     await _origDetect();
     if (!state.whisperDetected) addManualInstallButton();
   };

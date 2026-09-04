@@ -77,6 +77,8 @@ interface AppSettings {
   activeSkill?: string;
   /** Selected tray/dock icon key */
   selectedIcon?: string;
+  /** Whisper model download timing chosen during onboarding ('now' | 'later') */
+  whisperModelDownload?: string;
   /** App icon alias */
   appIcon?: string;
   /** Gap between bound windows in pixels */
@@ -187,6 +189,8 @@ interface GeminiStatus {
 interface ElectronAPI {
   // Screenshot
   takeScreenshot: () => Promise<void>;
+  takeScreenshotWithLang: (lang: string) => Promise<void>;
+  takeScreenshotDSAWithLang: (lang: string) => Promise<void>;
 
   // Speech recognition
   startSpeechRecognition: () => Promise<void>;
@@ -226,13 +230,27 @@ interface ElectronAPI {
   saveSettings: (settings: Partial<AppSettings>) => Promise<void>;
 
   // Onboarding
-  getFirstRunStatus: () => Promise<boolean>;
+  getFirstRunStatus: () => Promise<{ needsOnboarding: boolean; geminiConfigured: boolean }>;
   completeFirstRun: () => Promise<void>;
   openExternal: (url: string) => Promise<void>;
   closeOnboarding: () => Promise<void>;
-  detectWhisper: () => Promise<boolean>;
-  installWhisper: () => Promise<void>;
-  downloadWhisperModel: (modelName: string) => Promise<void>;
+  detectWhisper: () => Promise<{
+    found: boolean;
+    command: string | null;
+    version: string | null;
+    error?: string;
+  }>;
+  installWhisper: () => Promise<{
+    ok: boolean;
+    command: string | null;
+    message: string;
+    logs: string;
+  }>;
+  downloadWhisperModel: (modelName: string) => Promise<{
+    ok: boolean;
+    message: string;
+    path: string | null;
+  }>;
   onInstallProgress: (callback: (line: string) => void) => () => void;
 
   // App icon & skill
@@ -283,7 +301,7 @@ interface ElectronAPI {
   onMainWindowShown: (callback: (event: unknown) => void) => void;
 
   // Generic receive / cleanup
-  receive: (channel: string, callback: (...args: unknown[]) => void) => void;
+  receive: (channel: string, callback: (...args: any[]) => void) => void;
   removeAllListeners: (channel: string) => void;
 }
 
@@ -311,7 +329,7 @@ type ApiReceiveChannel =
 
 interface LegacyAPI {
   send: (channel: ApiSendChannel, data?: unknown) => void;
-  receive: (channel: ApiReceiveChannel, func: (...args: unknown[]) => void) => void;
+  receive: (channel: ApiReceiveChannel, func: (...args: any[]) => void) => void;
 }
 
 // ---------------------------------------------------------------------------

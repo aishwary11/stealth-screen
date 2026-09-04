@@ -356,8 +356,12 @@ class ApplicationController {
       "CommandOrControl+Right": () => this.handleRightArrow(),
     };
 
+    // Alt+A alias — tooltips across the UI advertise Alt+A for interaction mode.
+    globalShortcut.register("Alt+A", () => windowManager.toggleInteraction());
+
     Object.entries(shortcuts).forEach(([accelerator, handler]) => {
-      globalShortcut.register(accelerator, handler);
+      const ok = globalShortcut.register(accelerator, handler);
+      if (!ok) console.error(`Failed to register shortcut: ${accelerator}`);
     });
   }
 
@@ -955,6 +959,20 @@ class ApplicationController {
     skillNavigator.navigateSkill(direction, this, sessionManager, windowManager);
   }
 
+  /** Report a failed screenshot OCR attempt through every UI/event channel. */
+  _handleOCRFailure(errMsg: string) {
+    process.stderr.write(`[Screenshot] OCR failed: ${errMsg}
+`);
+    windowManager.showLLMResponse(`Screenshot OCR failed: ${errMsg}`);
+    this.broadcastOCRError(errMsg);
+    sessionManager.addConversationEvent({
+      role: "system",
+      content: `Screenshot OCR failed: ${errMsg}`,
+      action: "ocr_error",
+      metadata: { error: errMsg },
+    });
+  }
+
   async triggerScreenshotOCR() {
     if (!this.isReady) return;
     const deps = {
@@ -967,16 +985,7 @@ class ApplicationController {
     try {
       await llmOrchestrator.processScreenshotOCR(deps, this);
     } catch (error) {
-      const errMsg = (error as Error).message || String(error);
-      process.stderr.write("[Screenshot] OCR failed: " + errMsg + String.fromCharCode(10));
-      windowManager.showLLMResponse("Screenshot OCR failed: " + errMsg);
-      this.broadcastOCRError(errMsg);
-      sessionManager.addConversationEvent({
-        role: "system",
-        content: "Screenshot OCR failed: " + errMsg,
-        action: "ocr_error",
-        metadata: { error: errMsg },
-      });
+      this._handleOCRFailure((error as Error).message || String(error));
     }
   }
 
@@ -994,16 +1003,7 @@ class ApplicationController {
     try {
       await llmOrchestrator.processScreenshotOCR(deps, this);
     } catch (error) {
-      const errMsg = (error as Error).message || String(error);
-      process.stderr.write("[Screenshot] OCR failed: " + errMsg + String.fromCharCode(10));
-      windowManager.showLLMResponse("Screenshot OCR failed: " + errMsg);
-      this.broadcastOCRError(errMsg);
-      sessionManager.addConversationEvent({
-        role: "system",
-        content: "Screenshot OCR failed: " + errMsg,
-        action: "ocr_error",
-        metadata: { error: errMsg },
-      });
+      this._handleOCRFailure((error as Error).message || String(error));
     } finally {
       this.activeSkill = prevSkill;
     }

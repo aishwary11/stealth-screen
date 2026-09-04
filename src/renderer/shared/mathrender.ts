@@ -1,16 +1,16 @@
-/** @typedef {{ renderMathInElement: (root: Element) => void }} WindowWithMath */
-(function () {
-  /** @param {string} text @returns {string} */
-  function escapeHtmlStr(text) {
+// Lightweight inline-LaTeX renderer for AI chat responses.
+// Converts $...$ / $...$ spans into styled HTML without KaTeX.
+
+(() => {
+  function escapeHtmlStr(text: string): string {
     return String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   }
 
-  /** @param {string} tex @returns {string} */
-  function latexToHtml(tex) {
+  function latexToHtml(tex: string): string {
     let s = escapeHtmlStr(tex);
     s = s.replace(/\\frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "($1)/($2)");
     s = s.replace(/\\(?:text|mathrm|mathbf|mathit|mathcal|operatorname)\s*\{([^{}]*)\}/g, "$1");
-    const sym = {
+    const sym: Record<string, string> = {
       "\\cdot": "·",
       "\\times": "×",
       "\\div": "÷",
@@ -117,18 +117,17 @@
     return s;
   }
 
-  /** @param {string} text @returns {string|null} */
-  function convertMathText(text) {
+  function convertMathText(text: string): string | null {
     if (!text.includes("$")) return null;
     const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g;
     let out = "",
       last = 0,
-      m,
       found = false;
+    let m: RegExpExecArray | null;
     while ((m = re.exec(text)) !== null) {
       found = true;
       out += escapeHtmlStr(text.slice(last, m.index));
-      const tex = m[1] != null ? m[1] : m[2];
+      const tex = m[1] ?? m[2];
       out += '<span class="math">' + latexToHtml(tex) + "</span>";
       last = re.lastIndex;
     }
@@ -137,8 +136,7 @@
     return out;
   }
 
-  /** @param {Element} root @returns {void} */
-  function renderMathInElement(root) {
+  function renderMathInElement(root: Element): void {
     if (!root || typeof document === "undefined") return;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode(node) {
@@ -153,15 +151,15 @@
         return NodeFilter.FILTER_ACCEPT;
       },
     });
-    const targets = [];
-    let n;
+    const targets: Node[] = [];
+    let n: Node | null;
     while ((n = walker.nextNode())) targets.push(n);
     targets.forEach((node) => {
-      const html = convertMathText(node.nodeValue);
-      if (html == null) return;
+      const html = convertMathText(node.nodeValue ?? "");
+      if (html === null) return;
       const span = document.createElement("span");
       span.innerHTML = html;
-      node.parentNode.replaceChild(span, node);
+      node.parentNode!.replaceChild(span, node);
     });
   }
 

@@ -62,7 +62,7 @@ body {
 }
 .message-text {
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 11px;
   line-height: 1.45;
   word-wrap: break-word;
   overflow-wrap: break-word;
@@ -191,7 +191,7 @@ body {
   padding: 1px 4px;
   border-radius: 3px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-green);
   display: inline;
 }
@@ -200,7 +200,7 @@ body {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   color: var(--text-green);
   overflow-x: auto;
   white-space: pre;
@@ -219,30 +219,6 @@ body {
   border-radius: 0;
   display: block;
   color: var(--text-green);
-}
-
-/* Copy button */
-.copy-btn {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  background: var(--bg-btn);
-  color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
-  padding: 2px 6px;
-  font-size: 10px;
-  border-radius: var(--radius-sm);
-  -webkit-app-region: no-drag;
-  transition: background 0.12s ease;
-}
-.copy-btn:hover {
-  background: rgba(30, 41, 59, 0.9);
-  color: var(--text-primary);
-}
-.copy-btn.copied {
-  background: var(--accent-green);
-  color: #fff;
-  border-color: var(--accent-green);
 }
 
 /* === Input Area (grid row 3) === */
