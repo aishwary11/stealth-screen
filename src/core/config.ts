@@ -1,8 +1,4 @@
-import os from "node:os";
 import path from "node:path";
-
-const env = process.env.NODE_ENV || "development";
-const appDataDir = path.join(os.homedir(), ".Stealth Screen");
 
 let config: Record<string, any>;
 
@@ -10,30 +6,21 @@ function loadConfiguration(): void {
   config = {
     app: {
       name: "Stealth Screen",
-      version: "1.0.0",
       processTitle: "Stealth Screen",
-      dataDir: appDataDir,
-      isDevelopment: env === "development",
-      isProduction: env === "production",
+      defaultCodingLanguage: "javascript",
     },
 
     window: {
-      defaultWidth: 400,
-      defaultHeight: 600,
       minWidth: 300,
       minHeight: 400,
+      maxWidth: 1200,
+      maxHeight: 900,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
         enableRemoteModule: false,
         preload: path.join(__dirname, "../main/preload.js"),
       },
-    },
-
-    ocr: {
-      language: "eng",
-      tempDir: os.tmpdir(),
-      cleanupDelay: 5000,
     },
 
     llm: {
@@ -65,26 +52,19 @@ function loadConfiguration(): void {
       whisper: {
         model: "small",
         language: "auto",
-        // segmentMs is the legacy fixed-window size and now acts as the
-        // hard upper bound for a single utterance when VAD is enabled.
-        segmentMs: 4000,
         // Voice-activity-detection driven segmentation. Instead of cutting
         // audio on a blind timer (which splits sentences mid-word), we flush
-        // a segment when the speaker pauses. This makes transcription align
-        // with natural utterance boundaries.
+        // a segment when the speaker pauses.
         vadEnabled: true,
         // Trailing silence (ms) that ends an utterance and triggers a flush.
         silenceHangoverMs: 700,
-        // Minimum accumulated speech (ms) before a pause counts as an
-        // utterance — guards against coughs/clicks producing empty flushes.
+        // Minimum accumulated speech (ms) before a pause counts as an utterance.
         minUtteranceMs: 350,
         // Hard cap (ms): force-flush a long monologue even without a pause.
         maxUtteranceMs: 15000,
-        // Pre-roll (ms) of audio kept before speech onset so the first
-        // syllable isn't clipped when we start capturing.
+        // Pre-roll (ms) of audio kept before speech onset so the first syllable is not clipped.
         preRollMs: 300,
-        // Absolute RMS energy floor (normalized 0..1). Energy below this is
-        // always treated as silence regardless of the adaptive noise floor.
+        // Absolute RMS energy floor (normalized 0..1).
         vadEnergyFloor: 0.008,
       },
     },
@@ -113,73 +93,41 @@ export function set(keyPath: string, value: unknown): void {
   target[lastKey] = value;
 }
 
+/** Parse a pipe-separated *_API_KEY env var into trimmed, non-empty keys. */
+function getApiKeys(service: string): string[] {
+  const raw = process.env[service.toUpperCase() + "_API_KEY"];
+  return raw ? raw.split("|").map((k) => k.trim()).filter(Boolean) : [];
+}
+
 export function getApiKey(service: string): string | undefined {
-  const envKey = service.toUpperCase() + "_API_KEY";
-  const raw = process.env[envKey];
-  if (!raw) return undefined;
-  const key = raw
-    .split("|")
-    .map(function (k) {
-      return k.trim();
-    })
-    .find(Boolean);
-  return key || raw;
+  return getApiKeys(service)[0];
 }
 
 let _currentKeyIndex = 0;
 
 export function getApiKeyForRequest(service: string): string | undefined {
-  const envKey = service.toUpperCase() + "_API_KEY";
-  const raw = process.env[envKey];
-  if (!raw) return undefined;
-  const keys = raw
-    .split("|")
-    .map(function (k) {
-      return k.trim();
-    })
-    .filter(Boolean);
+  const keys = getApiKeys(service);
   if (keys.length === 0) return undefined;
   return keys[_currentKeyIndex % keys.length];
 }
 
 export function rotateApiKey(service: string): string | undefined {
-  const envKey = service.toUpperCase() + "_API_KEY";
-  const raw = process.env[envKey];
-  if (!raw) return undefined;
-  const keys = raw
-    .split("|")
-    .map(function (k) {
-      return k.trim();
-    })
-    .filter(Boolean);
+  const keys = getApiKeys(service);
   if (keys.length <= 1) return keys[0];
   _currentKeyIndex = (_currentKeyIndex + 1) % keys.length;
-  process.stderr.write(
-    "[Config] Rotated to API key #" +
-      (_currentKeyIndex + 1) +
-      " of " +
-      keys.length +
-      String.fromCodePoint(10),
-  );
+  process.stderr.write("[Config] Rotated to API key #" + (_currentKeyIndex + 1) + " of " + keys.length + String.fromCodePoint(10));
   return keys[_currentKeyIndex];
 }
 
 export function getApiKeyCount(service: string): number {
-  const envKey = service.toUpperCase() + "_API_KEY";
-  const raw = process.env[envKey];
-  if (!raw) return 0;
-  return raw
-    .split("|")
-    .map(function (k) {
-      return k.trim();
-    })
-    .filter(Boolean).length;
+  return getApiKeys(service).length;
 }
 
 export function isFeatureEnabled(feature: string): boolean {
-  return get(`features.${feature}`) !== false;
+  return get("features." + feature) !== false;
 }
 
 // The class this replaced populated `config` in its constructor, so the tree
 // existed as soon as the module was first required. Keep that timing.
 loadConfiguration();
+

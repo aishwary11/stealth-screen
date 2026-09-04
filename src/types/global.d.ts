@@ -30,11 +30,23 @@ type WhisperDevice = 'auto' | 'cpu' | 'cuda';
 type CodingLanguage =
   | 'cpp'
   | 'c'
+  | 'csharp'
   | 'python'
   | 'java'
   | 'javascript'
   | 'typescript'
-  | 'go';
+  | 'go'
+  | 'rust'
+  | 'ruby'
+  | 'php'
+  | 'swift'
+  | 'kotlin'
+  | 'scala'
+  | 'r'
+  | 'dart'
+  | 'sql'
+  | 'perl'
+  | 'lua';
 
 interface AppSettings {
   /** Gemini API key */

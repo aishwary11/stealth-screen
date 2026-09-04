@@ -93,7 +93,7 @@ class ApplicationController {
   isReady = false;
   starting = false;
   activeSkill: string = "capture";
-  codingLanguage: string = "javascript";
+  codingLanguage: string = config.get("app.defaultCodingLanguage");
   speechAvailable = false;
   _utteranceBuffer = "";
   _utteranceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -102,14 +102,13 @@ class ApplicationController {
   firstRunManager: any = null as any;
   _whisperInstaller: any = null as any;
   isFirstRun = false;
-  windowConfigs: Record<string, { title: string }> = {};
 
   constructor() {
     this.isReady = false;
     this.starting = false;
     this.activeSkill = "capture";
-    // Default to JavaScript so the app opens with the expected language
-    this.codingLanguage = "javascript";
+    // Default to the configured language so the app opens with the expected language
+    this.codingLanguage = config.get("app.defaultCodingLanguage");
     this.speechAvailable = false;
 
     // Utterance coalescing: VAD emits a transcript per natural pause, but a
@@ -136,14 +135,6 @@ class ApplicationController {
     // the constructor without polluting main-process startup.
     this._whisperInstaller = null;
     this.isFirstRun = false;
-
-    // Window configurations for reference
-    this.windowConfigs = {
-      main: { title: "Stealth Screen" },
-      chat: { title: "Chat" },
-      llmResponse: { title: "AI Response" },
-      settings: { title: "Settings" },
-    };
 
     this.setupStealth();
     this.setupEventHandlers();

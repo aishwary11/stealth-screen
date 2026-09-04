@@ -4,6 +4,7 @@
  */
 
 import fs from "node:fs";
+import { get as getConfig } from "../core/config";
 
 export interface Settings {
   codingLanguage?: string;
@@ -70,7 +71,7 @@ export function getSettings(
   speechService: SpeechService,
 ): Settings {
   return {
-    codingLanguage: state.codingLanguage || "javascript",
+    codingLanguage: state.codingLanguage || getConfig("app.defaultCodingLanguage"),
     activeSkill: state.activeSkill || "capture",
     appIcon: state.appIcon || "terminal",
     selectedIcon: state.appIcon || "terminal",

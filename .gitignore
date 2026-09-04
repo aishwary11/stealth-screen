@@ -11,6 +11,7 @@ bin/
 
 # TypeScript build output — compiled .js emitted alongside .ts in src/
 src/**/*.js
+!src/renderer/**
 src/**/*.d.ts
 src/**/*.js.map
 *.tsbuildinfo

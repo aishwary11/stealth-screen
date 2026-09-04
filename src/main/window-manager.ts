@@ -72,7 +72,7 @@ class WindowManager {
         height: 35,
         useContentSize: true,
         file: "index.html",
-        title: "Stealth Screen",
+        title: config.get("app.name"),
       },
       chat: {
         width: 840,
