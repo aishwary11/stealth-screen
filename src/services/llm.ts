@@ -1498,6 +1498,8 @@ class LLMService {
         lastError = error;
 
         const isModelUnavailable =
+          error.message.includes("429") ||
+          error.message.includes("RESOURCE_EXHAUSTED") ||
           error.message.includes("503") ||
           error.message.includes("UNAVAILABLE") ||
           error.message.includes(ERROR_HIGH_DEMAND);

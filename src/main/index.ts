@@ -91,6 +91,7 @@ class ApplicationController {
   isReady = false;
   starting = false;
   activeSkill: string = "capture";
+  ocrInFlight = false;
   codingLanguage: string = config.get("app.defaultCodingLanguage");
   speechAvailable = false;
   _utteranceBuffer = "";
@@ -974,7 +975,8 @@ class ApplicationController {
   }
 
   async triggerScreenshotOCR() {
-    if (!this.isReady) return;
+    if (!this.isReady || this.ocrInFlight) return;
+    this.ocrInFlight = true;
     const deps = {
       captureService,
       llmService,
@@ -986,11 +988,14 @@ class ApplicationController {
       await llmOrchestrator.processScreenshotOCR(deps, this);
     } catch (error) {
       this._handleOCRFailure((error as Error).message || String(error));
+    } finally {
+      this.ocrInFlight = false;
     }
   }
 
   async triggerScreenshotOCRWithSkill(skillOverride: string) {
-    if (!this.isReady) return;
+    if (!this.isReady || this.ocrInFlight) return;
+    this.ocrInFlight = true;
     const prevSkill = this.activeSkill;
     this.activeSkill = skillOverride;
     const deps = {
@@ -1006,6 +1011,7 @@ class ApplicationController {
       this._handleOCRFailure((error as Error).message || String(error));
     } finally {
       this.activeSkill = prevSkill;
+      this.ocrInFlight = false;
     }
   }
 
