@@ -46,11 +46,11 @@ It is free and open source. Processing stays on your machine, and the only thing
 
 Pre-built installers are published with every release. These links always point at the newest version.
 
-| Platform | File | Notes |
-|---|---|---|
-| Windows | [Setup .exe](https://github.com/aishwary11/stealth-screen/releases/latest) | NSIS installer. Adds a Start Menu shortcut. |
-| Linux (Debian or Ubuntu) | [.deb](https://github.com/aishwary11/stealth-screen/releases/latest) | Pulls system deps automatically (Python, ffmpeg, GTK). |
-| Linux (universal) | [.AppImage](https://github.com/aishwary11/stealth-screen/releases/latest) | No install. Run `chmod +x` then launch. |
+| Platform                 | File                                                                       | Notes                                                  |
+| ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Windows                  | [Setup .exe](https://github.com/aishwary11/stealth-screen/releases/latest) | NSIS installer. Adds a Start Menu shortcut.            |
+| Linux (Debian or Ubuntu) | [.deb](https://github.com/aishwary11/stealth-screen/releases/latest)       | Pulls system deps automatically (Python, ffmpeg, GTK). |
+| Linux (universal)        | [.AppImage](https://github.com/aishwary11/stealth-screen/releases/latest)  | No install. Run `chmod +x` then launch.                |
 
 > **macOS:** there is no pre-built download. The app is unsigned and un-notarized, so macOS Gatekeeper blocks it as "damaged and can't be opened." Run Stealth Screen from source instead — see [Quick start](#quick-start). It is a one-line `./setup.sh` once Node.js is installed.
 
@@ -144,16 +144,16 @@ For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.
 
 ## Keyboard shortcuts
 
-| Action | Shortcut | Description |
-|---|---|---|
-| Screenshot capture | `Cmd/Ctrl + Shift + S` | Capture the screen and analyze it with Gemini |
-| Toggle speech | `Cmd/Ctrl + Shift + R` | Start or stop voice recognition, if configured |
-| Toggle visibility | `Cmd/Ctrl + Shift + V` | Show or hide all windows |
-| Toggle interaction | `Cmd/Ctrl + Shift + I` or `Cmd/Ctrl + Shift + A` | Enable or disable click through |
-| Open chat | `Cmd/Ctrl + Shift + C` | Open the interactive chat window |
-| Settings | `Cmd/Ctrl + Shift + ,` | Open the settings panel |
-| Clear session | `Cmd/Ctrl + Shift + \` | Clear conversation memory |
-| Always on top | `Cmd/Ctrl + Shift + T` | Force all windows to stay on top |
+| Action             | Shortcut                                         | Description                                    |
+| ------------------ | ------------------------------------------------ | ---------------------------------------------- |
+| Screenshot capture | `Cmd/Ctrl + Shift + S`                           | Capture the screen and analyze it with Gemini  |
+| Toggle speech      | `Cmd/Ctrl + Shift + R`                           | Start or stop voice recognition, if configured |
+| Toggle visibility  | `Cmd/Ctrl + Shift + V`                           | Show or hide all windows                       |
+| Toggle interaction | `Cmd/Ctrl + Shift + I` or `Cmd/Ctrl + Shift + A` | Enable or disable click through                |
+| Open chat          | `Cmd/Ctrl + Shift + C`                           | Open the interactive chat window               |
+| Settings           | `Cmd/Ctrl + Shift + ,`                           | Open the settings panel                        |
+| Clear session      | `Cmd/Ctrl + Shift + \`                           | Clear conversation memory                      |
+| Always on top      | `Cmd/Ctrl + Shift + T`                           | Force all windows to stay on top               |
 
 ## Project status
 
@@ -212,8 +212,6 @@ Stealth Screen is under active development. The core is stable and improvements 
 - **Screen-capture invisibility does not work on Linux.** The overlay stays hidden from screen shares and recordings only on **macOS** and **Windows**. This relies on Electron's `setContentProtection`, which maps to `NSWindowSharingNone` on macOS and `WDA_EXCLUDEFROMCAPTURE` on Windows. Electron provides **no equivalent on Linux** (neither X11 nor Wayland), so on Linux the call is a silent no-op and the overlay **will be visible** to anyone you screen-share with. This is a platform limitation, not a bug — there is no window flag on Linux that excludes a window from framebuffer capture. If you need capture-invisibility, run Stealth Screen on macOS or Windows. As a partial workaround on Linux, share a single application window instead of your entire screen, or place the overlay on a monitor you are not sharing.
 
 </details>
-
-
 
 ## Privacy and ethics
 

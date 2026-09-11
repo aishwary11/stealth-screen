@@ -3,13 +3,13 @@ name: Build & Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Build only (skip release creation)'
+        description: "Build only (skip release creation)"
         required: false
-        default: 'false'
+        default: "false"
 
 permissions:
   contents: write
@@ -40,8 +40,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
-          cache: 'npm'
+          node-version: "24"
+          cache: "npm"
 
       - name: Install dependencies
         run: npm ci
@@ -92,7 +92,7 @@ jobs:
           # "Env WIN_CSC_LINK is not correct" errors. Code signing is
           # opt-in: add the secrets to the repo and wire them in here
           # only when you have real certificates.
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run build:${{ matrix.script }} -- --publish never
 
       - name: Upload artifacts

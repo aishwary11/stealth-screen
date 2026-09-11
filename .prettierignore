@@ -4,6 +4,7 @@ build/
 .venv-whisper/
 src/**/*.d.ts
 src/**/*.js.map
+src/styles/tailwind.out.css
 *.tsbuildinfo
 package-lock.json
 *.log
