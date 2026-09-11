@@ -140,7 +140,7 @@
     }
   },
   "dependencies": {
-    "@google/genai": "^2.21.0",
+    "@google/genai": "^2.22.0",
     "dotenv": "^17.4.2",
     "microsoft-cognitiveservices-speech-sdk": "^1.51.0",
     "node-record-lpcm16": "^1.0.1"
@@ -149,9 +149,9 @@
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.3",
     "@types/node": "^26.4.1",
-    "@typescript-eslint/eslint-plugin": "^8.69.0",
-    "@typescript-eslint/parser": "^8.69.0",
-    "electron": "^44.2.0",
+    "@typescript-eslint/eslint-plugin": "^8.70.0",
+    "@typescript-eslint/parser": "^8.70.0",
+    "electron": "^44.3.0",
     "electron-builder": "^26.15.3",
     "eslint": "^10.10.0",
     "eslint-plugin-sonarjs": "^4.2.0",
