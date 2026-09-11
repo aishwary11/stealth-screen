@@ -26,6 +26,7 @@ function loadConfiguration(): void {
     llm: {
       gemini: {
         model: "gemini-3.8-flash",
+        idleTimeoutMs: 60000,
         fallbackModels: ["gemini-3.7-flash", "gemini-2.5-flash"],
         maxRetries: 1,
         fallbackEnabled: true,

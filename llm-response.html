@@ -91,8 +91,6 @@
       let isInteractive = false;
       let scrollableElements = [];
       let initialized = false;
-      // Failsafe timer handle shared by showLoadingState/hideLoadingState
-      let _stuckGuard = null;
 
       // Immediate logging to verify script execution
       console.log("[LLM-RESPONSE] Script tag executed");
@@ -289,30 +287,10 @@
 
         startElapsedTimer();
         console.log("Loading state shown - should see Analyzing...");
-
-        // Failsafe: never stay stuck on loading. If nothing arrives within 90s
-        // (the API has no cap and may take minutes on a slow key), drop to a calm idle note only if main never answers.
-        if (_stuckGuard) clearTimeout(_stuckGuard);
-        _stuckGuard = setTimeout(function () {
-          _stuckGuard = null;
-          var loadingElement = document.getElementById("loading");
-          if (loadingElement && !loadingElement.classList.contains("hidden")) {
-            console.log("Stuck-guard fired: no response within 90s, showing idle note");
-            hideLoadingState();
-            displayResponse({
-              content:
-                "No response received — the AI service may be rate-limited or offline. Close this window and try again shortly.",
-            });
-          }
-        }, 90000);
       }
 
       function hideLoadingState() {
         stopElapsedTimer();
-        if (_stuckGuard) {
-          clearTimeout(_stuckGuard);
-          _stuckGuard = null;
-        }
         const loadingElement = document.getElementById("loading");
         if (loadingElement) {
           loadingElement.classList.add("hidden");

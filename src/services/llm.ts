@@ -4,6 +4,7 @@ const ERR_LLM_NOT_INITIALIZED = "ERR_LLM_NOT_INITIALIZED";
 const LLM_GEMINI_ENABLE_FALLBACK = "llm.gemini.enableFallbackMethod";
 const LLM_GEMINI_FALLBACK_ENABLED = "llm.gemini.fallbackEnabled";
 const LLM_GEMINI_FALLBACK_MODELS = "llm.gemini.fallbackModels";
+const LLM_IDLE_TIMEOUT_MS = "llm.gemini.idleTimeoutMs";
 const ERROR_HIGH_DEMAND = "high demand";
 const RATE_LIMIT_ERROR = "RATE_LIMIT_ERROR";
 const API_RATE_LIMITED_MSG = "API rate limited. Try again shortly.";
@@ -788,14 +789,25 @@ class LLMService {
     for (const modelName of modelsToTry) {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          const result = await this.client.models.generateContent({
-            model: modelName,
-            contents: geminiRequest.contents,
-            config: {
-              ...geminiRequest.generationConfig,
-              systemInstruction: geminiRequest.systemInstruction,
-            },
-          });
+          const stallMs = config.get(LLM_IDLE_TIMEOUT_MS) * 3;
+          const stallGuard = new Promise((_, reject) =>
+            setTimeout(
+              () =>
+                reject(new Error("SDK request stalled: no completion for " + stallMs / 1000 + "s")),
+              stallMs,
+            ),
+          );
+          const result = await Promise.race([
+            this.client.models.generateContent({
+              model: modelName,
+              contents: geminiRequest.contents,
+              config: {
+                ...geminiRequest.generationConfig,
+                systemInstruction: geminiRequest.systemInstruction,
+              },
+            }),
+            stallGuard,
+          ]);
 
           if (!result) {
             throw new Error("Empty response from Gemini API");
@@ -1018,6 +1030,7 @@ class LLMService {
         "Content-Length": Buffer.byteLength(postData),
         "User-Agent": this.getUserAgent(),
       },
+      timeout: config.get(LLM_IDLE_TIMEOUT_MS),
       agent,
     };
 
@@ -1078,7 +1091,13 @@ class LLMService {
       });
       req.on("timeout", () => {
         req.destroy();
-        reject(new Error("Streaming request timeout"));
+        reject(
+          new Error(
+            "Streaming stalled: no data from Gemini for " +
+              config.get(LLM_IDLE_TIMEOUT_MS) / 1000 +
+              "s",
+          ),
+        );
       });
 
       req.write(postData);
@@ -1488,11 +1507,22 @@ class LLMService {
         "Content-Length": Buffer.byteLength(postData),
         "User-Agent": this.getUserAgent(),
       },
+      timeout: config.get(LLM_IDLE_TIMEOUT_MS),
       agent,
     };
 
     return new Promise((resolve, reject) => {
       const req = https.request(url, options, (res) => {
+        req.on("timeout", () => {
+          req.destroy();
+          reject(
+            new Error(
+              "Alternative request stalled: no data for " +
+                config.get(LLM_IDLE_TIMEOUT_MS) / 1000 +
+                "s",
+            ),
+          );
+        });
         let data = "";
 
         res.on("data", (chunk) => {
