@@ -38,7 +38,7 @@ It is free and open source. Processing stays on your machine, and the only thing
 - **Configurable streamed answers.** Route voice replies to chat, the floating overlay, or both.
 - **Direct image analysis.** Screenshots go straight to Gemini for visual reasoning, with no slow OCR step in between.
 - **Session memory.** The whole conversation is remembered, so follow-ups, edge cases, and optimizations keep their context.
-- **Language aware.** Tailored answers for C++, C, Python, Java, JavaScript, and Go.
+- **Language aware.** Tailored answers for C, C++, C#, Go, Java, JavaScript, Python, Rust, TypeScript, and more.
 - **Stealthy by design.** Runs under ordinary system names, ships with no telemetry, and keeps your session local.
 - **Cross platform.** Pre-built installers for Windows and Linux (.deb and AppImage). macOS runs from source in one command.
 
@@ -54,7 +54,7 @@ Pre-built installers are published with every release. These links always point 
 
 > **macOS:** there is no pre-built download. The app is unsigned and un-notarized, so macOS Gatekeeper blocks it as "damaged and can't be opened." Run Stealth Screen from source instead — see [Quick start](#quick-start). It is a one-line `./setup.sh` once Node.js is installed.
 
-Every build is produced automatically on GitHub Actions and ships with SHA-256 checksums. Each release also lists the full set of commits it includes.
+Builds ship with SHA-256 checksums, and each release lists the full set of commits it includes.
 
 The website at [aishwary11.github.io/stealth-screen](https://aishwary11.github.io/stealth-screen) detects your operating system and offers the right installer directly.
 
@@ -79,7 +79,7 @@ If you would rather build from source, three steps are all it takes.
 
 3. Add your Gemini key.
 
-   On first launch the Settings window opens automatically. Get a free key from [Google AI Studio](https://aistudio.google.com/) and paste it in, or edit `.env` directly. Both work, and changes are picked up without a restart.
+   On first launch the Settings window opens automatically. Get a free key from [Google AI Studio](https://aistudio.google.com/) and paste it in, or edit `.env` directly. Multiple keys can be provided as a pipe-separated list (`KEY1|KEY2`) for automatic rotation when one hits its rate limit. Changes are picked up without a restart.
 
 ### Platform notes
 
@@ -103,8 +103,8 @@ If you would rather build from source, three steps are all it takes.
 The setup script writes sensible defaults. The only required value is a Gemini API key.
 
 ```bash
-# Required
-GEMINI_API_KEY=your_gemini_api_key_here
+# Required — pipe-separate multiple keys for automatic rate-limit rotation
+GEMINI_API_KEY=your_gemini_api_key_here|your_second_key_here
 
 # Optional speech provider. Pick one.
 SPEECH_PROVIDER=whisper
@@ -138,9 +138,9 @@ For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.
 
 ## How it works
 
-1. **Ask.** Use automatic pause detection, choose manual start/stop capture in Settings, or use the screenshot shortcut.
+1. **Ask.** Use automatic pause detection, choose manual start/stop capture in Settings, or press the DSA button to capture a coding problem.
 2. **Reason.** Gemini reads the audio or image with full conversation context and works toward a precise answer.
-3. **Answer.** Voice responses stream to chat, the overlay, or both, according to Settings.
+3. **Answer.** Responses stream into a floating overlay with formatted code blocks, complexity, and a short explanation; voice answers route to chat, the overlay, or both, according to Settings.
 
 ## Keyboard shortcuts
 

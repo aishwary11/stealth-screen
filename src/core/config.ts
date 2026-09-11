@@ -28,7 +28,7 @@ function loadConfiguration(): void {
         model: "gemini-3.8-flash",
         fallbackModels: ["gemini-3.7-flash", "gemini-2.5-flash"],
         maxRetries: 1,
-        timeout: 15000,
+        timeout: 30000,
         fallbackEnabled: true,
         enableFallbackMethod: true,
         generation: {
