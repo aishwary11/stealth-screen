@@ -290,21 +290,21 @@
         startElapsedTimer();
         console.log("Loading state shown - should see Analyzing...");
 
-        // Failsafe: never stay stuck on loading. If nothing arrives within 20s
-        // (past the 15s API budget), drop to a calm idle note so the app stays usable.
+        // Failsafe: never stay stuck on loading. If nothing arrives within 90s
+        // (the API has no cap and may take minutes on a slow key), drop to a calm idle note only if main never answers.
         if (_stuckGuard) clearTimeout(_stuckGuard);
         _stuckGuard = setTimeout(function () {
           _stuckGuard = null;
           var loadingElement = document.getElementById("loading");
           if (loadingElement && !loadingElement.classList.contains("hidden")) {
-            console.log("Stuck-guard fired: no response within 20s, showing idle note");
+            console.log("Stuck-guard fired: no response within 90s, showing idle note");
             hideLoadingState();
             displayResponse({
               content:
                 "No response received — the AI service may be rate-limited or offline. Close this window and try again shortly.",
             });
           }
-        }, 20000);
+        }, 90000);
       }
 
       function hideLoadingState() {

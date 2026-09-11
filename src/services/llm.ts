@@ -2,7 +2,6 @@
 
 const ERR_LLM_NOT_INITIALIZED = "ERR_LLM_NOT_INITIALIZED";
 const LLM_GEMINI_ENABLE_FALLBACK = "llm.gemini.enableFallbackMethod";
-const LLM_GEMINI_TIMEOUT = "llm.gemini.timeout";
 const LLM_GEMINI_FALLBACK_ENABLED = "llm.gemini.fallbackEnabled";
 const LLM_GEMINI_FALLBACK_MODELS = "llm.gemini.fallbackModels";
 const ERROR_HIGH_DEMAND = "high demand";
@@ -783,21 +782,13 @@ class LLMService {
     const primaryModel = this.model;
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
-    const totalBudget = config.get(LLM_GEMINI_TIMEOUT) || 15000;
-    const deadline = Date.now() + totalBudget;
 
     let lastError = null;
 
     for (const modelName of modelsToTry) {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          const remaining = Math.max(0, deadline - Date.now());
-          if (remaining <= 0) break;
-          const timeoutPromise = new Promise((_, reject) =>
-            setTimeout(() => reject(new Error("Request timeout")), remaining),
-          );
-
-          const requestPromise = this.client.models.generateContent({
+          const result = await this.client.models.generateContent({
             model: modelName,
             contents: geminiRequest.contents,
             config: {
@@ -805,7 +796,6 @@ class LLMService {
               systemInstruction: geminiRequest.systemInstruction,
             },
           });
-          const result = await Promise.race([requestPromise, timeoutPromise]);
 
           if (!result) {
             throw new Error("Empty response from Gemini API");
@@ -844,9 +834,6 @@ class LLMService {
           // Use exponential backoff with jitter for network errors
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
           const retryMs = baseDelay * attempt + Math.random() * 1000;
-          if (Date.now() + retryMs >= deadline) {
-            break; // no budget left for another attempt
-          }
 
           await delay(retryMs);
         }
@@ -967,23 +954,17 @@ class LLMService {
     const primaryModel = this.model;
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
-    const totalBudget = config.get(LLM_GEMINI_TIMEOUT) || 15000;
-    const deadline = Date.now() + totalBudget;
 
     let lastError = null;
 
     for (const modelName of modelsToTry) {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        if (Date.now() >= deadline) {
-          break; // shared budget exhausted - stop trying further attempts/models
-        }
         try {
           const fullText = await this._streamRequestForModel(
             geminiRequest,
             modelName,
             apiKey,
             onDelta,
-            Math.max(0, deadline - Date.now()),
           );
 
           if (!fullText) {
@@ -1015,9 +996,6 @@ class LLMService {
 
           const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
           const retryMs = baseDelay * attempt + Math.random() * 1000;
-          if (Date.now() + retryMs >= deadline) {
-            break; // no budget left for another attempt
-          }
           await delay(retryMs);
         }
       }
@@ -1027,8 +1005,7 @@ class LLMService {
   }
   /* eslint-enable sonarjs/cognitive-complexity */
 
-  _streamRequestForModel(geminiRequest, modelName, apiKey, onDelta, timeoutMs) {
-    const timeout = timeoutMs ?? (config.get(LLM_GEMINI_TIMEOUT) || 15000);
+  _streamRequestForModel(geminiRequest, modelName, apiKey, onDelta) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse`;
     const postData = JSON.stringify(geminiRequest);
     const agent = new https.Agent({ keepAlive: true, maxSockets: 1 });
@@ -1041,7 +1018,6 @@ class LLMService {
         "Content-Length": Buffer.byteLength(postData),
         "User-Agent": this.getUserAgent(),
       },
-      timeout,
       agent,
     };
 
@@ -1090,30 +1066,20 @@ class LLMService {
         });
 
         res.on("end", () => {
-          clearTimeout(wallTimer);
           resolve(fullText.trim());
         });
         res.on("error", (error) => {
-          clearTimeout(wallTimer);
           reject(new Error(`Streaming response error: ${error.message}`));
         });
       });
 
       req.on("error", (error) => {
-        clearTimeout(wallTimer);
         reject(new Error(`Streaming request failed: ${error.message}`));
       });
       req.on("timeout", () => {
-        clearTimeout(wallTimer);
         req.destroy();
         reject(new Error("Streaming request timeout"));
       });
-
-      // Hard wall-clock cap: destroy even if bytes keep trickling.
-      const wallTimer = setTimeout(() => {
-        req.destroy();
-        reject(new Error("Gemini request timed out"));
-      }, timeout);
 
       req.write(postData);
       req.end();
@@ -1480,7 +1446,6 @@ class LLMService {
 
   async executeAlternativeRequest(geminiRequest) {
     const apiKey = config.getApiKey("GEMINI");
-    const deadlineAt = Date.now() + (config.get(LLM_GEMINI_TIMEOUT) || 15000);
     const primaryModel = config.get("llm.gemini.model");
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
@@ -1488,12 +1453,7 @@ class LLMService {
 
     for (const modelName of modelsToTry) {
       try {
-        return this._executeAlternativeRequestForModel(
-          geminiRequest,
-          modelName,
-          apiKey,
-          Math.max(0, deadlineAt - Date.now()),
-        );
+        return this._executeAlternativeRequestForModel(geminiRequest, modelName, apiKey);
       } catch (error) {
         lastError = error;
 
@@ -1513,7 +1473,7 @@ class LLMService {
     throw lastError || new Error("Alternative HTTPS request failed for all models");
   }
 
-  async _executeAlternativeRequestForModel(geminiRequest, modelName, apiKey, timeoutMs) {
+  async _executeAlternativeRequestForModel(geminiRequest, modelName, apiKey) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
 
     const postData = JSON.stringify(geminiRequest);
@@ -1528,22 +1488,11 @@ class LLMService {
         "Content-Length": Buffer.byteLength(postData),
         "User-Agent": this.getUserAgent(),
       },
-      timeout: timeoutMs ?? (config.get(LLM_GEMINI_TIMEOUT) || 15000),
       agent,
     };
 
     return new Promise((resolve, reject) => {
-      const wallTimer = setTimeout(
-        () => {
-          req.destroy();
-          reject(new Error("Alternative request timed out"));
-        },
-        timeoutMs ?? (config.get(LLM_GEMINI_TIMEOUT) || 15000),
-      );
       const req = https.request(url, options, (res) => {
-        const settle = () => clearTimeout(wallTimer);
-        res.on("end", settle);
-        res.on("error", settle);
         let data = "";
 
         res.on("data", (chunk) => {
@@ -1572,7 +1521,6 @@ class LLMService {
       });
 
       req.on("error", (error) => {
-        clearTimeout(wallTimer);
         reject(new Error(`Alternative request failed: ${error.message}`));
       });
 
