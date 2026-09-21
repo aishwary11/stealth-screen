@@ -8,16 +8,6 @@ body {
 /* Recording pulse + danger hover accent states toggled by renderer JS */
 .tb.recording {
   color: var(--danger);
-  animation: blink 1.2s ease infinite;
-}
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
 }
 
 /* Status dot color states (JS toggles interactive/non-interactive) */
@@ -40,14 +30,8 @@ select.lang option {
   background: #1a1e2e;
   color: #e2e8f0;
 }
-
-/* Popover open state + visibility transition (JS toggles .is-open) */
 .shortcuts-popover {
   visibility: hidden;
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease,
-    visibility 0.15s;
   transform: translateY(-4px);
 }
 .shortcuts-popover.is-open {
@@ -58,7 +42,6 @@ select.lang option {
 
 /* Hidden-overlay toast state (JS toggles .show) */
 .hidden-indicator {
-  transition: opacity 0.25s ease;
   pointer-events: none;
 }
 .hidden-indicator.show {

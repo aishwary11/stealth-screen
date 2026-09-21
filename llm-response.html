@@ -411,7 +411,7 @@
         scrollableElements.forEach((element) => {
           if (element) {
             // Enable mouse/trackpad scrolling with smooth behavior
-            element.style.scrollBehavior = "smooth";
+            element.style.scrollBehavior = "auto";
 
             // Add mouse enter handler to ensure focus for scrolling
             element.addEventListener("mouseenter", handleMouseEnter, { passive: true });
