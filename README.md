@@ -4,7 +4,8 @@
 
 **The invisible AI interview copilot.**
 
-Real-time AI help on a stealth overlay that screen sharing cannot see. Ask by voice or screenshot, and get clear answers that stream in as you need them.
+Real-time AI help on a stealth overlay that screen sharing cannot see.
+Ask by voice or screenshot — answers stream in as you need them.
 
 <p>
   <a href="https://github.com/aishwary11/stealth-screen/releases/latest"><img src="https://img.shields.io/github/v/release/aishwary11/stealth-screen?style=for-the-badge&label=Latest&color=111111&labelColor=000000" alt="Latest release" /></a>
@@ -13,12 +14,20 @@ Real-time AI help on a stealth overlay that screen sharing cannot see. Ask by vo
   <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-111111?style=for-the-badge&labelColor=000000" alt="Platforms" />
 </p>
 
-<a href="https://aishwary11.github.io/stealth-screen"><b>Website</b></a> &nbsp;|&nbsp;
-<a href="#download">Download</a> &nbsp;|&nbsp;
-<a href="#quick-start">Quick start</a> &nbsp;|&nbsp;
-<a href="#how-it-works">How it works</a>
+<a href="https://aishwary11.github.io/stealth-screen"><b>Website</b></a> &nbsp;·&nbsp;
+<a href="#download">Download</a> &nbsp;·&nbsp;
+<a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+<a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
+<a href="#keyboard-shortcuts">Shortcuts</a>
+
+`Electron` · `TypeScript` · `Tailwind v4` · `Gemini` · `Whisper` · `Azure Speech`
 
 </div>
+
+> [!TIP]
+> **You see the answer. The call does not.** Stealth Screen renders its overlay
+> with capture-protection flags, so conferencing and recording tools — Zoom,
+> Meet, Teams, Discord, OBS — never pick it up.
 
 ## What it is
 
@@ -28,27 +37,30 @@ It is free and open source. Processing stays on your machine, and the only thing
 
 ## Highlights
 
-- **Invisible overlay.** Windows stay out of Zoom, Google Meet, Microsoft Teams, Discord, and OBS captures. You see the answer, the call does not.
-- **Hidden during screen share.** When a share starts, the app can hide every window on its own.
-- **Flexible local voice.** Choose manual start/stop capture or automatic voice-activity detection without fixed-timer sentence cuts.
-- **Configurable streamed answers.** Route voice replies to chat, the floating overlay, or both.
-- **Direct image analysis.** Screenshots go straight to Gemini for visual reasoning, with no slow OCR step in between.
-- **Session memory.** The whole conversation is remembered, so follow-ups, edge cases, and optimizations keep their context.
-- **Language aware.** Tailored answers for C, C++, C#, Go, Java, JavaScript, Python, Rust, TypeScript, and more.
-- **Stealthy by design.** Runs under ordinary system names, ships with no telemetry, and keeps your session local.
-- **Cross platform.** Pre-built installers for Windows and Linux (.deb and AppImage). macOS runs from source in one command.
+|                              |                                                                                                      |
+| :--------------------------- | :--------------------------------------------------------------------------------------------------- |
+| 🫥 **Invisible overlay**     | Windows stay out of Zoom, Google Meet, Microsoft Teams, Discord, and OBS captures.                   |
+| 🙈 **Auto-hide on share**    | When a share starts, the app can hide every window on its own.                                       |
+| 🎙️ **Flexible local voice**  | Manual start/stop capture or automatic voice-activity detection — no fixed-timer sentence cuts.      |
+| ⚡ **Streamed answers**      | Route voice replies to chat, the floating overlay, or both — fully configurable.                     |
+| 🖼️ **Direct image analysis** | Screenshots go straight to Gemini for visual reasoning. No slow OCR step in between.                 |
+| 🧠 **Session memory**        | The whole conversation is remembered — follow-ups, edge cases, and optimizations keep context.       |
+| 🌐 **Language aware**        | Tailored answers for C, C++, C#, Go, Java, JavaScript, Python, Rust, TypeScript, and more.           |
+| 🕶️ **Stealthy by design**    | Runs under ordinary system names, ships with zero telemetry, keeps your session local.               |
+| 🖥️ **Cross platform**        | Pre-built installers for Windows and Linux (.deb, .AppImage). macOS runs from source in one command. |
 
 ## Download
 
 Pre-built installers are published with every release. These links always point at the newest version.
 
-| Platform                 | File                                                                       | Notes                                                  |
-| ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Windows                  | [Setup .exe](https://github.com/aishwary11/stealth-screen/releases/latest) | NSIS installer. Adds a Start Menu shortcut.            |
-| Linux (Debian or Ubuntu) | [.deb](https://github.com/aishwary11/stealth-screen/releases/latest)       | Pulls system deps automatically (Python, ffmpeg, GTK). |
-| Linux (universal)        | [.AppImage](https://github.com/aishwary11/stealth-screen/releases/latest)  | No install. Run `chmod +x` then launch.                |
+| Platform                | File                                                                       | Notes                                                  |
+| :---------------------- | :------------------------------------------------------------------------- | :----------------------------------------------------- |
+| Windows                 | [Setup .exe](https://github.com/aishwary11/stealth-screen/releases/latest) | NSIS installer. Adds a Start Menu shortcut.            |
+| Linux (Debian / Ubuntu) | [.deb](https://github.com/aishwary11/stealth-screen/releases/latest)       | Pulls system deps automatically (Python, ffmpeg, GTK). |
+| Linux (universal)       | [.AppImage](https://github.com/aishwary11/stealth-screen/releases/latest)  | No install. Run `chmod +x` then launch.                |
 
-> **macOS:** there is no pre-built download. The app is unsigned and un-notarized, so macOS Gatekeeper blocks it as "damaged and can't be opened." Run Stealth Screen from source instead — see [Quick start](#quick-start). It is a one-line `./setup.sh` once Node.js is installed.
+> [!NOTE]
+> **macOS:** there is no pre-built download. The app is unsigned and un-notarized, so Gatekeeper blocks it as "damaged and can't be opened." Run from source instead — see [Quick start](#quick-start). It is a one-line `./setup.sh` once Node.js is installed.
 
 Builds ship with SHA-256 checksums, and each release lists the full set of commits it includes.
 
@@ -58,33 +70,31 @@ The website at [aishwary11.github.io/stealth-screen](https://aishwary11.github.i
 
 If you would rather build from source, three steps are all it takes.
 
-1. Clone the repository.
+```bash
+# 1 — clone
+git clone https://github.com/aishwary11/stealth-screen.git
+cd stealth-screen
 
-   ```bash
-   git clone https://github.com/aishwary11/stealth-screen.git
-   cd stealth-screen
-   ```
+# 2 — set up (installs deps, creates .env, bootstraps Whisper, launches)
+./setup.sh
 
-2. Run the setup script.
+# 3 — add your Gemini key in the Settings window that opens on first launch
+```
 
-   ```bash
-   ./setup.sh
-   ```
+Get a free key from [Google AI Studio](https://aistudio.google.com/) and paste it in, or edit `.env` directly. Multiple keys can be provided as a pipe-separated list (`KEY1|KEY2`) for automatic rotation when one hits its rate limit. Changes are picked up without a restart.
 
-   The script installs Node dependencies, creates your `.env` from the example, sets up a local Whisper virtual environment, points the config at it, and launches the app.
-
-3. Add your Gemini key.
-
-   On first launch the Settings window opens automatically. Get a free key from [Google AI Studio](https://aistudio.google.com/) and paste it in, or edit `.env` directly. Multiple keys can be provided as a pipe-separated list (`KEY1|KEY2`) for automatic rotation when one hits its rate limit. Changes are picked up without a restart.
-
-### Platform notes
+<details>
+<summary><b>Platform notes</b></summary>
 
 - On Windows, use Git Bash (included with Git for Windows) or WSL to run `setup.sh`.
 - On macOS and Linux, your normal terminal works.
-- **macOS users must build from source** (steps above) — there is no pre-built `.dmg`. Because the app is unsigned, a downloaded build would be blocked by Gatekeeper as "damaged"; running from source avoids that entirely.
+- **macOS users must build from source** — there is no pre-built `.dmg`. Because the app is unsigned, a downloaded build would be blocked by Gatekeeper; running from source avoids that entirely.
 - No manual `npm` commands are needed. The script handles everything.
 
-### Setup script options
+</details>
+
+<details>
+<summary><b>Setup script options</b></summary>
 
 ```bash
 ./setup.sh --build                # Build a distributable for your OS
@@ -93,6 +103,8 @@ If you would rather build from source, three steps are all it takes.
 ./setup.sh --install-system-deps  # Install sox for the microphone (optional)
 ./setup.sh --skip-whisper         # Skip the local Whisper bootstrap
 ```
+
+</details>
 
 ## Configuration
 
@@ -124,7 +136,8 @@ WHISPER_GPU_IDLE_MS=60000
 
 Speech is optional. If no provider is configured, the microphone button hides itself across the app.
 
-## Optional voice setup
+<details>
+<summary><b>Optional voice setup</b></summary>
 
 You can use local Whisper for offline transcription or Azure Speech for a cloud option.
 
@@ -132,7 +145,18 @@ For local Whisper, `./setup.sh` handles the full setup. It creates `.venv-whispe
 
 For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.azure.com/), then add the key and region to `.env` with `SPEECH_PROVIDER=azure`.
 
+</details>
+
 ## How it works
+
+```
+  Ask  ──▶  Reason  ──▶  Answer
+   │          │            │
+  voice or   Gemini reads   streams into the
+  screenshot  it with full   overlay with code,
+  capture    conversation    complexity, and a
+             context         short explanation
+```
 
 1. **Ask.** Use automatic pause detection, choose manual start/stop capture in Settings, or press the DSA button to capture a coding problem.
 2. **Reason.** Gemini reads the audio or image with full conversation context and works toward a precise answer.
@@ -140,24 +164,25 @@ For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.
 
 ## Keyboard shortcuts
 
-| Action             | Shortcut                                         | Description                                    |
-| ------------------ | ------------------------------------------------ | ---------------------------------------------- |
-| Screenshot capture | `Cmd/Ctrl + Shift + S`                           | Capture the screen and analyze it with Gemini  |
-| Toggle speech      | `Cmd/Ctrl + Shift + R`                           | Start or stop voice recognition, if configured |
-| Toggle visibility  | `Cmd/Ctrl + Shift + V`                           | Show or hide all windows                       |
-| Toggle interaction | `Cmd/Ctrl + Shift + I` or `Cmd/Ctrl + Shift + A` | Enable or disable click through                |
-| Open chat          | `Cmd/Ctrl + Shift + C`                           | Open the interactive chat window               |
-| Settings           | `Cmd/Ctrl + Shift + ,`                           | Open the settings panel                        |
-| Clear session      | `Cmd/Ctrl + Shift + \`                           | Clear conversation memory                      |
-| Always on top      | `Cmd/Ctrl + Shift + T`                           | Force all windows to stay on top               |
+| Action             | Shortcut                      | Description                                    |
+| :----------------- | :---------------------------- | :--------------------------------------------- |
+| Screenshot capture | `Cmd/Ctrl + Shift + S`        | Capture the screen and analyze it with Gemini  |
+| Toggle speech      | `Cmd/Ctrl + Shift + R`        | Start or stop voice recognition, if configured |
+| Toggle visibility  | `Cmd/Ctrl + Shift + V`        | Show or hide all windows                       |
+| Toggle interaction | `Cmd/Ctrl + Shift + I` or `A` | Enable or disable click-through                |
+| Open chat          | `Cmd/Ctrl + Shift + C`        | Open the interactive chat window               |
+| Settings           | `Cmd/Ctrl + Shift + ,`        | Open the settings panel                        |
+| Clear session      | `Cmd/Ctrl + Shift + \`        | Clear conversation memory                      |
+| Always on top      | `Cmd/Ctrl + Shift + T`        | Force all windows to stay on top               |
 
 ## Project status
 
 Stealth Screen is under active development. The core is stable and improvements ship regularly.
 
-### Done
+<details open>
+<summary><b>Done</b></summary>
 
-- Stealth overlay with a draggable command bar and a click through toggle
+- Stealth overlay with a draggable command bar and a click-through toggle
 - Hidden during screen share, with automatic hiding when a share begins
 - Screenshot capture with direct Gemini analysis, no OCR step
 - Configurable manual or VAD-driven voice capture
@@ -168,22 +193,27 @@ Stealth Screen is under active development. The core is stable and improvements 
 - Global shortcuts for capture, visibility, interaction, chat, and settings
 - Session memory and a full chat UI
 - Language picker and a DSA skill prompt
-- Optional Azure Speech and local Whisper, with an auto hiding mic button
+- Optional Azure Speech and local Whisper, with an auto-hiding mic button
 - Multi-monitor and area capture support
 - Window binding and positioning
 - Settings management with disguise and stealth modes
 
-### Planned
+</details>
+
+<details>
+<summary><b>Planned</b></summary>
 
 - Multiple model backends alongside Gemini (OpenAI, Anthropic, local)
 - Auto typing of code snippets into editors and IDEs
 - Export of conversation history to markdown or PDF
 - Deeper stealth, including process name randomization
 
+</details>
+
 ## Troubleshooting
 
 <details>
-<summary>Setup issues</summary>
+<summary><b>Setup issues</b></summary>
 
 - **setup.sh will not run.** Make sure you are in the project folder (`cd stealth-screen`) and that the script is executable (`chmod +x setup.sh`). On Windows, use Git Bash.
 - **Setup stops with exit code 130.** That means Ctrl+C was pressed. Run `./setup.sh` again.
@@ -192,20 +222,19 @@ Stealth Screen is under active development. The core is stable and improvements 
 </details>
 
 <details>
-<summary>App issues</summary>
+<summary><b>App issues</b></summary>
 
 - **Electron will not start or shows a blank window on Linux.** Try `npm run dev`, and make sure X11 or XWayland is available in headless setups.
-- **macOS screen capture does not work.** Grant Screen Recording permission under System Settings, Privacy and Security, then relaunch the app.
-- **Windows SmartScreen blocks the app.** Click More info, then Run anyway, or use `npm start` during development.
+- **macOS screen capture does not work.** Grant Screen Recording permission under System Settings → Privacy and Security, then relaunch the app.
+- **Windows SmartScreen blocks the app.** Click More info → Run anyway, or use `npm start` during development.
 - **Microphone or voice not working.** Voice is optional. For Azure, add valid keys to `.env`. For Whisper, install `openai-whisper`, `ffmpeg`, and `sox`, then set `SPEECH_PROVIDER=whisper`.
 
 </details>
 
 <details>
+<summary><b>Limitations</b></summary>
 
-<summary> Limitations </summary>
-
-- **Screen-capture invisibility does not work on Linux.** The overlay stays hidden from screen shares and recordings only on **macOS** and **Windows**. This relies on Electron's `setContentProtection`, which maps to `NSWindowSharingNone` on macOS and `WDA_EXCLUDEFROMCAPTURE` on Windows. Electron provides **no equivalent on Linux** (neither X11 nor Wayland), so on Linux the call is a silent no-op and the overlay **will be visible** to anyone you screen-share with. This is a platform limitation, not a bug — there is no window flag on Linux that excludes a window from framebuffer capture. If you need capture-invisibility, run Stealth Screen on macOS or Windows. As a partial workaround on Linux, share a single application window instead of your entire screen, or place the overlay on a monitor you are not sharing.
+- **Screen-capture invisibility does not work on Linux.** The overlay stays hidden from screen shares and recordings only on **macOS** and **Windows**. This relies on Electron's `setContentProtection`, which maps to `NSWindowSharingNone` on macOS and `WDA_EXCLUDEFROMCAPTURE` on Windows. Electron provides **no equivalent on Linux** (neither X11 nor Wayland), so on Linux the call is a silent no-op and the overlay **will be visible** to anyone you screen-share with. This is a platform limitation, not a bug. As a partial workaround on Linux, share a single application window instead of your entire screen, or place the overlay on a monitor you are not sharing.
 
 </details>
 
@@ -223,11 +252,13 @@ Released under the Apache License 2.0. See [LICENSE](LICENSE) for details.
 
 - Google Gemini for the AI reasoning
 - Azure Speech and OpenAI Whisper for optional voice input
-- Electron for the cross platform desktop runtime
+- Electron for the cross-platform desktop runtime
 - [Vysper by varun-singhh](https://github.com/varun-singhh/Vysper) for UI and structure inspiration
 
 <div align="center">
 
-Built by [aishwary11](https://aishwary11.github.io). If Stealth Screen helped you, consider giving it a star ⭐
+**If Stealth Screen helped you, consider giving it a star ⭐**
+
+Built by [aishwary11](https://aishwary11.github.io)
 
 </div>
