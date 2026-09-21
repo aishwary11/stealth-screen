@@ -357,7 +357,7 @@ class MainWindowUI {
   setupEventListeners() {
     if (window.electronAPI) {
       // Fix interaction mode change listener
-      window.electronAPI.onInteractionModeChanged((event, interactive) => {
+      window.electronAPI.onInteractionModeChanged((_event, interactive) => {
         this.handleInteractionModeChanged(interactive);
       });
 
@@ -369,19 +369,19 @@ class MainWindowUI {
         this.handleRecordingStopped();
       });
 
-      window.electronAPI.onSkillChanged((event, data) => {
+      window.electronAPI.onSkillChanged((_event, data) => {
         if (data?.skill) {
           this.handleSkillChanged(data);
         }
       });
 
-      window.electronAPI.onSpeechAvailability((event, data) => {
+      window.electronAPI.onSpeechAvailability((_event, data) => {
         this.speechAvailable = !!data?.available;
         this.applyMicVisibility();
       });
 
       // Listen for coding language changes from other windows
-      window.electronAPI.onCodingLanguageChanged((event, data) => {
+      window.electronAPI.onCodingLanguageChanged((_event, data) => {
         // avoid clobbering if same value
         if (data?.language && this.languageSelect && this.languageSelect.value !== data.language) {
           this.languageSelect.value = data.language;
@@ -500,13 +500,6 @@ class MainWindowUI {
       this.showSkillChangeNotification(data.skill, 0);
     }
   }
-
-  handleSkillActivated(skillName: string) {
-    this.currentSkill = skillName;
-    this.updateSkillIndicator();
-  }
-
-  handleScreenshotRequest() {}
 
   handleRecordingStarted() {
     this.isRecording = true;
@@ -757,11 +750,6 @@ class MainWindowUI {
     }
   }
 
-  toggleInteractiveMode() {
-    this.isInteractive = !this.isInteractive;
-    this.updateAllElementStates();
-  }
-
   moveWindow(direction: string) {
     const moveDistance = 20;
 
@@ -814,16 +802,6 @@ class MainWindowUI {
         fill: "forwards",
       })
       .finished.then(() => notification.remove());
-  }
-
-  async showGeminiConfig() {
-    try {
-      const status = await window.electronAPI.getGeminiStatus();
-      const modal = this.createGeminiConfigModal(status);
-      document.body.appendChild(modal);
-    } catch (_error) {
-      this.showNotification("Failed to load Gemini configuration", "error");
-    }
   }
 
   createGeminiConfigModal(status: { hasApiKey: boolean; model: string }) {

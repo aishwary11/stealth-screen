@@ -72,12 +72,6 @@ interface OptimizedHistory {
   totalEvents: number;
 }
 
-interface MemoryUsage {
-  eventCount: number;
-  approximateSize: string;
-  utilizationPercent: number;
-}
-
 class SessionManager {
   private sessionMemory: ConversationEvent[];
   private compressionEnabled: boolean;
@@ -187,19 +181,6 @@ class SessionManager {
       metadata: {
         ...metadata,
         responseLength: text.length,
-      },
-    });
-  }
-
-  addOCREvent(extractedText: string, metadata: Record<string, unknown> = {}): string {
-    return this.addConversationEvent({
-      role: "user",
-      content: extractedText,
-      action: "ocr_extraction",
-      metadata: {
-        ...metadata,
-        source: "screenshot",
-        textLength: extractedText.length,
       },
     });
   }
@@ -333,8 +314,8 @@ class SessionManager {
       skill: this.currentSkill,
       action,
       category: this.categorizeAction(action),
-      primaryContent: this.extractPrimaryContent(action, details),
-      metadata: this.extractMetadata(action, details) || {},
+      primaryContent: this.extractPrimaryContent(details),
+      metadata: this.extractMetadata(details) || {},
       contextSummary: this.generateContextSummary(action, details),
     };
   }
@@ -362,7 +343,7 @@ class SessionManager {
     return "system";
   }
 
-  extractPrimaryContent(action: string, details: EventDetails): string | null {
+  extractPrimaryContent(details: EventDetails): string | null {
     if (details.text && typeof details.text === "string") {
       return details.text.substring(0, 200);
     }
@@ -376,7 +357,7 @@ class SessionManager {
     return null;
   }
 
-  extractMetadata(action: string, details: EventDetails): Record<string, unknown> | null {
+  extractMetadata(details: EventDetails): Record<string, unknown> | null {
     const metadata: Record<string, unknown> = {};
 
     const metadataFields = ["skill", "duration", "size", "textLength", "processingTime"];
@@ -623,16 +604,6 @@ class SessionManager {
     this.isInitialized = false;
 
     this.initializeWithSkillPrompts();
-  }
-
-  getMemoryUsage(): MemoryUsage {
-    const totalSize = JSON.stringify(this.sessionMemory).length;
-
-    return {
-      eventCount: this.sessionMemory.length,
-      approximateSize: `${(totalSize / 1024).toFixed(2)} KB`,
-      utilizationPercent: Math.round((this.sessionMemory.length / this.maxSize) * 100),
-    };
   }
 }
 

@@ -132,22 +132,6 @@ export default class WhisperWorkerService {
     });
   }
 
-  async detectLanguage(audioPath: string, options: WarmupOptions = {}): Promise<WorkerResponse> {
-    if (!this.isConfigured()) {
-      throw new Error(WhisperWorkerService.NOT_CONFIGURED_MSG);
-    }
-    this._clearIdleTimer();
-    const result = await this._request({
-      action: "detect",
-      audio_path: audioPath,
-      model: options.model || "small",
-      model_dir: options.modelDir || null,
-      device: options.device || "auto",
-    });
-    this._scheduleIdleUnload();
-    return result;
-  }
-
   releaseWhenIdle(): void {
     if (this.process) {
       this._scheduleIdleUnload();

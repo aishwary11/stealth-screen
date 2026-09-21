@@ -1105,19 +1105,6 @@ class LLMService {
     });
   }
 
-  async performPreflightCheck() {
-    // Quick connectivity check
-    try {
-      await this.testNetworkConnection({
-        host: "generativelanguage.googleapis.com",
-        port: 443,
-        name: "Gemini API Endpoint",
-      });
-    } catch (_error) {
-      // Don't throw here - let the actual API call fail with more detail
-    }
-  }
-
   getUserAgent() {
     try {
       // Try to get user agent from Electron if available

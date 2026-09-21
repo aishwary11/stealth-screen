@@ -140,11 +140,7 @@
   white-space: nowrap;
 }
 
-/* === Injected code blocks === */
-.code-block {
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 8px;
-}
+/* === Injected code blocks (flat: panel is the single surface) === */
 .code-header {
   background: rgba(0, 0, 0, 0.1);
   padding: 0.3rem 0.6rem;
@@ -159,7 +155,6 @@
 .code-content {
   padding: 0.6rem;
   overflow-x: auto;
-  border-radius: 0 0 8px 8px;
 }
 .code-content pre,
 .code-content code {

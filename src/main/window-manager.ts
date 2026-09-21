@@ -1268,13 +1268,6 @@ class WindowManager {
     return onboardingWindow;
   }
 
-  hideOnboarding() {
-    const onboardingWindow = this.windows.get("onboarding");
-    if (onboardingWindow) {
-      onboardingWindow.hide();
-    }
-  }
-
   closeOnboarding() {
     const onboardingWindow = this.windows.get("onboarding");
     if (onboardingWindow && !onboardingWindow.isDestroyed()) {
@@ -1371,10 +1364,6 @@ class WindowManager {
 
   getWindow(type: string) {
     return this.windows.get(type);
-  }
-
-  getActiveWindow() {
-    return this.windows.get(this.activeWindow);
   }
 
   getWindowStats() {
@@ -1558,19 +1547,6 @@ class WindowManager {
     }
   }
 
-  // Public methods for manual screen sharing control
-  enableScreenSharingMode() {
-    this.startScreenSharingMode();
-  }
-
-  disableScreenSharingMode() {
-    this.stopScreenSharingMode();
-  }
-
-  isInScreenSharingMode() {
-    return this.isScreenBeingShared;
-  }
-
   // Window binding management methods
   setWindowBinding(enabled: boolean) {
     this.bindWindows = enabled;
@@ -1646,14 +1622,6 @@ class WindowManager {
     this.isRecording = false;
     // Notify all windows about recording state
     this.broadcastToAllWindows("recording-stopped", {});
-  }
-
-  broadcastSkillChange(skill: string) {
-    this.windows.forEach((window) => {
-      if (!window.isDestroyed()) {
-        window.webContents.send("skill-changed", { skill });
-      }
-    });
   }
 }
 

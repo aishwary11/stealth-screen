@@ -165,7 +165,7 @@
   Markdown.prototype.split_blocks = function splitBlocks(
     this: any,
     input: string,
-    startLine?: number,
+    _startLine?: number,
   ) {
     input = input.replace(/(\r\n|\n|\r)/g, "\n");
     // [\s\S] matches _anything_ (newline or space)
@@ -763,7 +763,7 @@
         return [];
       },
 
-      para: function para(this: any, block: any, next: any[]) {
+      para: function para(this: any, block: any, _next: any[]) {
         // everything's a para!
         return [["para"].concat(this.processInline(block))];
       },
@@ -986,7 +986,7 @@
       }
     },
 
-    "  \n": function lineBreak(text: string) {
+    "  \n": function lineBreak(_text: string) {
       return [3, ["linebreak"]];
     },
   };
@@ -1005,7 +1005,7 @@
       }
     }
 
-    return function (this: any, text: string, orig_match: any) {
+    return function (this: any, text: string, _orig_match: any) {
       if (this[state_slot][0] == md) {
         // Most recent em is of this type
         //D:this.debug("closing", md);
@@ -1193,7 +1193,7 @@
     return parts;
   }
 
-  Markdown.dialects.Maruku.block.document_meta = function document_meta(block: any, next: any[]) {
+  Markdown.dialects.Maruku.block.document_meta = function document_meta(block: any, _next: any[]) {
     // we're only interested in the first block
     if (block.lineNumber > 1) return undefined;
 
@@ -1218,7 +1218,7 @@
     return [];
   };
 
-  Markdown.dialects.Maruku.block.block_meta = function block_meta(block: any, next: any[]) {
+  Markdown.dialects.Maruku.block.block_meta = function block_meta(block: any, _next: any[]) {
     // check if the last line of the block is an meta hash
     var m = block.match(/(^|\n) {0,3}\{:\s*((?:\\\}|[^\}])*)\s*\}$/);
     if (!m) return undefined;
@@ -1314,7 +1314,7 @@
   // splits on unescaped instances of @ch. If @ch is not a character the result
   // can be unpredictable
 
-  Markdown.dialects.Maruku.block.table = function table(this: any, block: any, next: any[]) {
+  Markdown.dialects.Maruku.block.table = function table(this: any, block: any, _next: any[]) {
     var _split_on_unescaped = function (s: string, ch: string) {
       ch = ch || "\\s";
       if (ch.match(/^[\\|\[\]{}?*.+^$]$/)) {
@@ -1385,7 +1385,7 @@
 
   Markdown.dialects.Maruku.inline["{:"] = function inline_meta(
     text: string,
-    matches: any,
+    _matches: any,
     out: any[],
   ) {
     if (!out.length) {

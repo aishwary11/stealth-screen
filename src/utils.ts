@@ -56,13 +56,3 @@ export async function enforceAlwaysOnTop(
     win.setAlwaysOnTop(true);
   }
 }
-
-/**
- * Check if a BrowserWindow exists and is not destroyed.
- * Useful as a guard before any window operation.
- */
-export function isWindowValid(
-  win: Electron.BrowserWindow | undefined | null,
-): win is Electron.BrowserWindow {
-  return win !== null && win !== undefined && !win.isDestroyed();
-}

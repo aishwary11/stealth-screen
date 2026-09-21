@@ -1106,42 +1106,6 @@ class SpeechService extends EventEmitter {
     this.useRendererCapture = false;
   }
 
-  async recognizeFromFile(audioFilePath) {
-    if (this.provider === PROVIDER_AZURE) {
-      if (!this.speechConfig) {
-        throw new Error(MSG_NOT_INITIALIZED);
-      }
-
-      if (!fs.existsSync(audioFilePath)) {
-        throw new Error(`Audio file not found: ${audioFilePath}`);
-      }
-
-      const audioConfig = sdk.AudioConfig.fromWavFileInput(audioFilePath);
-      const recognizer = new sdk.SpeechRecognizer(this.speechConfig, audioConfig);
-
-      return await new Promise((resolve, reject) => {
-        recognizer.recognizeOnceAsync(
-          (result) => {
-            resolve(result.reason === sdk.ResultReason.RecognizedSpeech ? result.text : "");
-            recognizer.close();
-            audioConfig.close();
-          },
-          (error) => {
-            reject(new Error(`File recognition error: ${error}`));
-            recognizer.close();
-            audioConfig.close();
-          },
-        );
-      });
-    }
-
-    if (this.provider === PROVIDER_WHISPER) {
-      return this._transcribeWhisperFile(audioFilePath);
-    }
-
-    throw new Error(MSG_NOT_INITIALIZED);
-  }
-
   /* eslint-disable sonarjs/cognitive-complexity */
   async testConnection() {
     if (this.provider === PROVIDER_AZURE) {
@@ -1266,35 +1230,6 @@ class SpeechService extends EventEmitter {
     this.isProcessingAudio = false;
     this._cleanup();
     this.whisperWorker.close();
-  }
-
-  updateSettings(settings = {}) {
-    const speechKeys = [
-      "speechProvider",
-      "azureKey",
-      "azureRegion",
-      "whisperCommand",
-      "whisperModelDir",
-      "whisperModel",
-      "whisperLanguage",
-      "whisperCaptureMode",
-      "whisperDevice",
-      "whisperSegmentMs",
-    ];
-    let changed = false;
-
-    for (const key of speechKeys) {
-      if (Object.hasOwn(settings, key)) {
-        this.runtimeSettings[key] = settings[key];
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      this.initializeClient();
-    }
-
-    return this.getStatus();
   }
 
   _getConfiguredProvider() {

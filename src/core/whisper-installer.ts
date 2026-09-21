@@ -70,11 +70,6 @@ interface FfmpegResult {
   path: string | null;
 }
 
-interface InstallHints {
-  title: string;
-  steps: string[];
-}
-
 interface WhisperInstallerOptions {
   cwd?: string;
   dataDir?: string;
@@ -208,10 +203,6 @@ function runExec(
     });
   });
 }
-
-const WHISPER_VENV_TITLE = "Install via a project-local Python venv";
-
-const WHISPER_SMALL_MODEL = "A small model (~1 GB) will be downloaded on first transcription.";
 
 class WhisperInstaller {
   private cwd: string;
@@ -431,41 +422,6 @@ class WhisperInstaller {
       console.error("Error:", error); /* logged */
     }
     return { found: false, path: null };
-  }
-
-  installHints(): InstallHints {
-    switch (this.platform) {
-      case "win32":
-        return {
-          title: WHISPER_VENV_TITLE,
-          steps: [
-            "Python 3.10+ must be on PATH (download from python.org if missing).",
-            "We'll create <code>.venv-whisper\\</code> in the app directory — no admin needed.",
-            "openai-whisper installs into the venv via pip (live progress shown below).",
-            WHISPER_SMALL_MODEL,
-          ],
-        };
-      case "darwin":
-        return {
-          title: WHISPER_VENV_TITLE,
-          steps: [
-            "Uses your existing Python 3 (install via Homebrew if missing).",
-            "We'll create <code>.venv-whisper/</code> in the app directory.",
-            "openai-whisper installs into the venv — no <code>sudo</code> required.",
-            WHISPER_SMALL_MODEL,
-          ],
-        };
-      default:
-        return {
-          title: WHISPER_VENV_TITLE,
-          steps: [
-            "Uses your system Python 3.",
-            "We'll create <code>.venv-whisper/</code> in the app directory.",
-            'This avoids the "externally-managed-environment" pip error on Ubuntu 23.04+, Debian 12+, Fedora 38+.',
-            WHISPER_SMALL_MODEL,
-          ],
-        };
-    }
   }
 
   _candidateCommands(): string[][] {
