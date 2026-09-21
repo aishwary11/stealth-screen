@@ -64,7 +64,7 @@
 /* === Dynamically injected markdown === */
 .markdown-content {
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.92);
+  color: #e2e8f0;
   font-size: 0.6875rem;
 }
 .markdown-content h1,
@@ -107,18 +107,17 @@
   font-size: 1.05em;
 }
 .markdown-content pre {
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(0, 0, 0, 0.15);
   padding: 0.75rem 1rem;
   border-radius: 8px;
   margin-block: 0.6rem;
   overflow-x: auto;
-  border: 1px solid rgba(255, 255, 255, 0.06);
   position: relative;
 }
 .markdown-content pre code {
   background: transparent;
   padding: 0;
-  color: #e5e7eb;
+  color: #f1f5f9;
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
@@ -143,13 +142,11 @@
 
 /* === Injected code blocks === */
 .code-block {
-  background: rgba(0, 0, 0, 0.45);
-  margin-block-end: 0.6rem;
+  background: rgba(0, 0, 0, 0.3);
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 .code-header {
-  background: rgba(0, 0, 0, 0.25);
+  background: rgba(0, 0, 0, 0.1);
   padding: 0.3rem 0.6rem;
   border-radius: 8px 8px 0 0;
   font-family: "JetBrains Mono", ui-monospace, monospace;
@@ -167,7 +164,7 @@
 .code-content pre,
 .code-content code {
   background: transparent;
-  color: #e5e7eb;
+  color: #f1f5f9;
   border: none;
   margin: 0;
   padding: 0;

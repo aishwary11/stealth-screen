@@ -436,15 +436,9 @@
           // Hide listening animation first
           hideListeningAnimation();
 
-          // Show transcribed text with slight delay for smooth transition
-          setTimeout(() => {
-            addMessage(text.trim(), "transcription");
-
-            // Show thinking indicator after transcription
-            setTimeout(() => {
-              showThinkingIndicator();
-            }, 300);
-          }, 200);
+          // Show transcribed text immediately, then thinking indicator
+          addMessage(text.trim(), "transcription");
+          showThinkingIndicator();
         } else {
           console.warn("Invalid or empty transcription text - ignoring:", text);
         }
@@ -672,10 +666,7 @@
             console.warn("Error in recognizing speech", error);
             addMessage("Error in recognizing speech", "error");
 
-            // Show thinking indicator after user message
-            setTimeout(() => {
-              showThinkingIndicator();
-            }, 300);
+            showThinkingIndicator();
           }
         });
       }
@@ -702,9 +693,7 @@
               addMessage(text, "user");
               messageInput.value = "";
               autoGrow(messageInput);
-              setTimeout(() => {
-                showThinkingIndicator();
-              }, 300);
+              showThinkingIndicator();
               try {
                 if (whysperAPI && whysperAPI.sendChatMessage) {
                   await whysperAPI.sendChatMessage(text);

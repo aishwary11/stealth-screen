@@ -1,5 +1,6 @@
 // @ts-nocheck
 import "dotenv/config";
+
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, session, shell } from "electron";
 import fs from "node:fs";
 import os from "node:os";
@@ -818,7 +819,7 @@ class ApplicationController {
       return { success: false, error: "LLM window not found" };
     });
 
-    ipcMain.handle("quit-app", () => {
+    ipcMain.handle("quit-app", (_event) => {
       try {
         // Force quit the application
 
@@ -857,7 +858,8 @@ class ApplicationController {
     });
 
     // Handle quit app (alternative method)
-    ipcMain.on("quit-app", () => {
+    ipcMain.on("quit-app", (_event) => {
+      if (_event.senderFrame?.url) console.error("[quit-app] sender:", _event.senderFrame.url);
       try {
         windowManager.destroyAllWindows();
         globalShortcut.unregisterAll();

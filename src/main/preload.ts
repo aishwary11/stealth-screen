@@ -185,6 +185,7 @@ contextBridge.exposeInMainWorld("api", {
       "update-skill",
       "window-loaded",
     ];
+
     if (validChannels.includes(channel)) {
       ipcRenderer.send(channel, data);
     } else {

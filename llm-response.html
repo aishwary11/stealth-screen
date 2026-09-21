@@ -11,12 +11,12 @@
     <script src="src/renderer/shared/mathrender.js"></script>
   </head>
 
-  <body class="h-dvh w-full overflow-hidden rounded-[10px] bg-surface-deep/40 text-white">
+  <body class="h-dvh w-full overflow-hidden rounded-[10px] bg-surface-deep/45 text-white">
     <main class="relative h-dvh w-full overflow-hidden">
       <!-- Loading State -->
       <div
         id="loading"
-        class="loading absolute inset-0 z-20 grid place-items-center bg-surface-deep/60"
+        class="loading absolute inset-0 z-20 grid place-items-center bg-surface-deep/45"
       >
         <div class="loading-compact">
           <svg
@@ -53,7 +53,7 @@
         >
           <!-- Code Panel (left, wider) -->
           <section
-            class="code-panel relative min-h-0 overflow-hidden rounded-lg border border-white/5 bg-surface/50"
+            class="code-panel relative min-h-0 overflow-hidden rounded-lg bg-surface/55"
             aria-label="Code"
           >
             <div class="panel-content h-full overflow-y-auto p-3" tabindex="0">
@@ -63,7 +63,7 @@
 
           <!-- Text Panel (right) -->
           <section
-            class="text-panel relative min-h-0 overflow-hidden rounded-lg border border-white/5 bg-surface/50"
+            class="text-panel relative min-h-0 overflow-hidden rounded-lg bg-surface/55"
             aria-label="Text response"
           >
             <div class="panel-content h-full overflow-y-auto p-3" tabindex="0">
@@ -75,7 +75,7 @@
         <!-- Full Content (when no code detected) -->
         <div id="full-content" class="full-content hidden h-full p-1.5">
           <div
-            class="full-content-inner h-full overflow-y-auto rounded-lg border border-white/5 bg-surface/50 p-3"
+            class="full-content-inner h-full overflow-y-auto rounded-lg bg-surface/55 p-3"
             tabindex="0"
           >
             <div id="full-markdown" class="markdown-content"></div>
@@ -108,7 +108,7 @@
       // Also try immediate init in case DOMContentLoaded already fired
       if (document.readyState === "complete" || document.readyState === "interactive") {
         console.log("[LLM-RESPONSE] Document already ready, initializing now");
-        setTimeout(initLLMResponseWindow, 0);
+        initLLMResponseWindow();
       }
 
       function initLLMResponseWindow() {
@@ -163,13 +163,13 @@
             if (chunkData && chunkData.delta) {
               _streamBuf += chunkData.delta;
               if (!_streamTimer) {
-                _streamTimer = setTimeout(() => {
+                _streamTimer = requestAnimationFrame(() => {
                   _streamTimer = null;
                   if (_streamActive && _streamBuf) {
                     hideLoadingState();
                     displayResponse({ content: _streamBuf });
                   }
-                }, 10);
+                });
               }
             }
           });
@@ -178,7 +178,7 @@
           window.electronAPI.onDisplayLlmResponse(function () {
             _streamActive = false;
             if (_streamTimer) {
-              clearTimeout(_streamTimer);
+              cancelAnimationFrame(_streamTimer);
               _streamTimer = null;
             }
             console.log("[LLM-RESPONSE] ===== display-llm-response received! =====");
@@ -219,7 +219,7 @@
               hideLoadingState();
               displayResponse(actualData);
               setupScrolling();
-              setTimeout(verifyDisplayState, 500);
+              verifyDisplayState();
               console.log("[LLM-RESPONSE] Handler completed successfully");
             } catch (err) {
               console.error("[LLM-RESPONSE] Error in handler:", err.message, err.stack);
@@ -376,12 +376,13 @@
         }
 
         // Auto-fit the window to the rendered content height (grows and shrinks)
-        setTimeout(() => fitWindowToContent(), 200);
+        // Double-rAF: waits for layout to settle after DOM writes without artificial delay
+        requestAnimationFrame(() => requestAnimationFrame(() => fitWindowToContent()));
       }
 
       function setupScrolling() {
-        // Set up scrollable elements based on current layout
-        setTimeout(() => {
+        // Set up scrollable elements based on current layout (runs synchronously after display)
+        {
           if (hasCode) {
             scrollableElements = [
               document.querySelector(".text-panel .panel-content"),
@@ -403,7 +404,7 @@
           if (isInteractive) {
             enableScrolling();
           }
-        }, 100);
+        }
       }
 
       function enableScrolling() {

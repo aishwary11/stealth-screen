@@ -75,9 +75,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         // Fallback: close the window
-        setTimeout(() => {
-          window.close();
-        }, 500);
+        window.close();
       } catch (error) {
         console.error("Error quitting app:", error);
         window.close();
