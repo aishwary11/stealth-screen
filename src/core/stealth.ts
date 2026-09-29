@@ -14,7 +14,7 @@
  *   - Prior window visibility is restored no matter how the check ends.
  */
 
-import { desktopCapturer, screen } from "electron";
+import { BrowserWindow, desktopCapturer, screen } from "electron";
 import { verifyFrames, VERDICT, type CaptureVerdictType } from "./stealth-verify";
 
 /** Window types whose invisibility must be proven. */
@@ -248,6 +248,111 @@ function compareWindow(
 }
 
 /**
+ * Bright surface shown beneath the checked windows for a rescue pass.
+ *
+ * The check compares captures taken with the overlays shown vs hidden. When
+ * whatever sits behind the overlays is near-black, both frames match AND are
+ * dark, so the engine cannot tell "overlay present" from "dark desktop" and
+ * honestly reports UNCERTAIN. Re-measuring over a bright underlay makes both
+ * outcomes decisive: if protection works, shown and hidden frames are
+ * identical (both expose the white surface); if it is broken, the overlay
+ * stands out against white. The check therefore never depends on ambient
+ * desktop content. The surface flashes for the duration of one pass (~1s)
+ * when triggered; it is focusless and destroyed immediately after.
+ */
+function createStealthUnderlay(union: Rect): Electron.BrowserWindow | null {
+  try {
+    const underlay = new BrowserWindow({
+      x: Math.round(union.x),
+      y: Math.round(union.y),
+      width: Math.max(1, Math.round(union.width)),
+      height: Math.max(1, Math.round(union.height)),
+      show: false,
+      frame: false,
+      skipTaskbar: true,
+      focusable: false,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      enableLargerThanScreen: true,
+      alwaysOnTop: true,
+      backgroundColor: "#ffffff",
+    });
+    underlay.showInactive();
+    // The checked windows share the always-on-top band; raise them above the
+    // underlay again so the underlay is strictly behind.
+    return underlay;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Dark-desktop rescue: when the first pass was uninformative (near-black
+ * background made the frames match), re-measure over a bright underlay so
+ * the verdict never depends on ambient desktop content. Adopts the rescue
+ * verdict into `state` only when it beats the current worst.
+ */
+async function rescueUncertainVerdict(
+  windows: Array<{ type: string; win: Electron.BrowserWindow }>,
+  priorVisibility: Map<string, boolean>,
+  union: Rect,
+  anchor: { x: number; y: number },
+  scaleX: number,
+  scaleY: number,
+  state: {
+    results: StealthCheckStats[];
+    worst: CaptureVerdictType;
+    reason: string | null;
+    worstWindow: string | null;
+  },
+): Promise<void> {
+  const underlay = createStealthUnderlay(union);
+  if (!underlay) return;
+  try {
+    for (const { win } of windows) {
+      if (!win.isDestroyed() && win.isVisible()) win.moveTop();
+    }
+    const pass2 = await captureShownHiddenPair(
+      windows,
+      priorVisibility,
+      windows.map((w) => w.type),
+      anchor,
+    );
+    if (
+      !pass2.shown ||
+      !pass2.hidden ||
+      pass2.captureError ||
+      pass2.shown.displayId !== pass2.hidden.displayId
+    ) {
+      return;
+    }
+    const state2 = {
+      results: [] as StealthCheckStats[],
+      worst: VERDICT.PROTECTED as CaptureVerdictType,
+      reason: null as string | null,
+      worstWindow: null as string | null,
+    };
+    for (const { type, win } of windows) {
+      compareWindow(type, win, pass2.shown, pass2.hidden, scaleX, scaleY, state2);
+    }
+    if (VERDICT_RANK[state2.worst] < VERDICT_RANK[state.worst]) {
+      state.worst = state2.worst;
+      state.reason = state2.reason;
+      state.worstWindow = state2.worstWindow;
+      state.results = state2.results;
+    }
+  } finally {
+    try {
+      underlay.destroy();
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+/**
  * Verify that the app's windows are truly invisible to screen capture.
  * Safe to call at any time; never throws.
  */
@@ -317,6 +422,10 @@ export async function runStealthCheck(
   };
   for (const { type, win } of windows) {
     compareWindow(type, win, shown, hidden, scaleX, scaleY, state);
+  }
+
+  if (state.worst === VERDICT.UNCERTAIN) {
+    await rescueUncertainVerdict(windows, priorVisibility, union, anchor, scaleX, scaleY, state);
   }
 
   return {
