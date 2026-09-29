@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.invoke("move-window", { deltaX, deltaY }),
   getWindowStats: () => ipcRenderer.invoke("get-window-stats"),
 
+  // Capture-stealth verification
+  runStealthCheck: () => ipcRenderer.invoke("run-stealth-check"),
+  getStealthStatus: () => ipcRenderer.invoke("get-stealth-status"),
+
   // Session memory
   getSessionHistory: () => ipcRenderer.invoke("get-session-history"),
   getLLMSessionHistory: () => ipcRenderer.invoke("get-llm-session-history"),

@@ -50,6 +50,7 @@ app.commandLine.appendSwitch("mute-audio");
 import { decideCertificateVerdict } from "../core/cert-policy";
 import * as config from "../core/config";
 import { FirstRunManager } from "../core/first-run";
+import { runStealthCheck } from "../core/stealth";
 
 process.on("uncaughtException", (err) => {
   console.error("[FATAL] uncaughtException:", err);
@@ -102,6 +103,7 @@ class ApplicationController {
   firstRunManager: any = null as any;
   _whisperInstaller: any = null as any;
   isFirstRun = false;
+  _lastStealthCheck: any = null;
 
   constructor() {
     this.isReady = false;
@@ -259,10 +261,37 @@ class ApplicationController {
         this.firstRunManager.markCompleted();
       }
 
+      // Prove capture stealth at boot (fire and forget): the check shows
+      // and hides the overlays once, measures, and caches the verdict.
+      // Fine to run on first run too — the wizard sits above the overlays.
+      void this.runBootStealthCheck();
+
       sessionManager.addEvent("Application started");
     } catch (_error) {
       this.starting = false;
       app.quit();
+    }
+  }
+
+  /** One automatic capture-stealth verification per session, at boot. */
+  async runBootStealthCheck() {
+    try {
+      // Give the overlays a moment to finish their show/position dance.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      this._lastStealthCheck = await runStealthCheck((type) => windowManager.getWindow(type));
+      const r = this._lastStealthCheck;
+      const line =
+        `[Stealth] boot check verdict=${r.verdict}` +
+        (r.worstWindow ? ` window=${r.worstWindow}` : "") +
+        (r.reason ? ` — ${r.reason}` : "");
+      process.stderr.write(line + "\r\n");
+      if (r.verdict === "unprotected" || r.verdict === "degraded") {
+        process.stderr.write(
+          "[Stealth] WARNING: overlays may be visible in screen shares. Run the check in Settings.\r\n",
+        );
+      }
+    } catch (error) {
+      process.stderr.write("[Stealth] boot check failed: " + (error as Error).message + "\r\n");
     }
   }
 
@@ -655,6 +684,41 @@ class ApplicationController {
 
     ipcMain.handle("get-settings", () => {
       return this.getSettings();
+    });
+
+    // Capture-stealth verification: photograph the screen with the overlays
+    // shown vs hidden and prove they are absent from captured frames.
+    ipcMain.handle("run-stealth-check", async () => {
+      try {
+        this._lastStealthCheck = await runStealthCheck((type) => windowManager.getWindow(type));
+        const r = this._lastStealthCheck;
+        process.stderr.write(
+          `[Stealth] check verdict=${r.verdict}` +
+            (r.worstWindow ? ` window=${r.worstWindow}` : "") +
+            (r.reason ? ` — ${r.reason}` : "") +
+            "\r\n",
+        );
+        return r;
+      } catch (error) {
+        process.stderr.write("[Stealth] check failed: " + (error as Error).message + "\r\n");
+        return {
+          verdict: "unknown",
+          reason: (error as Error).message,
+          worstWindow: null,
+          windows: [],
+        };
+      }
+    });
+
+    ipcMain.handle("get-stealth-status", () => {
+      return (
+        this._lastStealthCheck || {
+          verdict: "unknown",
+          reason: "No capture-stealth check has run yet.",
+          worstWindow: null,
+          windows: [],
+        }
+      );
     });
 
     // First-run onboarding status — renderer can query to know whether

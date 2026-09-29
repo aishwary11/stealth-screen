@@ -627,6 +627,9 @@ class WindowManager {
           return;
         }
         enforceAlwaysOnTop();
+        // Cheap insurance: re-assert capture exclusion in case anything
+        // (graphics driver reset, third-party tool) cleared the flag.
+        this._enableContentProtection(window);
       },
       process.platform === "darwin" ? 3000 : 30000,
     );

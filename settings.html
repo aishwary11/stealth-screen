@@ -106,6 +106,34 @@
           <h2
             class="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"
           >
+            <span aria-hidden="true">🛡️</span>
+            Screen Capture Stealth
+          </h2>
+          <div class="rounded-lg border border-white/5 bg-white/[0.02] p-2">
+            <div class="flex items-center justify-between gap-3 rounded-md px-1.5 py-[7px]">
+              <div class="min-w-0">
+                <div class="text-xs font-medium">Share-screen invisibility</div>
+                <div
+                  id="stealthStatusLine"
+                  class="mt-0.5 truncate text-[10px] leading-snug text-muted"
+                  title="Verdict of the last capture check"
+                >
+                  Not checked yet this session
+                </div>
+              </div>
+              <button
+                class="settings-select shrink-0 cursor-pointer rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] font-medium text-text-soft hover:bg-hover"
+                id="runStealthCheck"
+              >
+                Run check
+              </button>
+            </div>
+          </div>
+        </section>
+        <section>
+          <h2
+            class="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted"
+          >
             <span aria-hidden="true">🖼️</span>
             App Icon
           </h2>

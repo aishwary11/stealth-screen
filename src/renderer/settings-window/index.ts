@@ -60,6 +60,68 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  // Capture-stealth status + manual re-check
+  const stealthStatusLine = document.getElementById("stealthStatusLine");
+  const runStealthBtn = document.getElementById("runStealthCheck") as HTMLButtonElement | null;
+
+  const describeStealth = (result: StealthCheckResult | null) => {
+    if (!result) return "Not checked yet this session";
+    switch (result.verdict) {
+      case "protected":
+        return "Verified — overlays are invisible to screen capture ✓";
+      case "degraded":
+        return "Black-box only: overlays appear as a black rectangle in captures";
+      case "unprotected":
+        return "NOT protected — overlays are visible in screen shares!";
+      case "uncertain":
+        return result.reason || "Inconclusive — re-run the check";
+      default:
+        return result.reason || "Could not measure — re-run the check";
+    }
+  };
+
+  const paintStealth = (result: StealthCheckResult | null) => {
+    if (!stealthStatusLine) return;
+    stealthStatusLine.textContent = describeStealth(result);
+    stealthStatusLine.classList.remove("text-red-300", "text-accent", "text-muted");
+    if (result?.verdict === "protected") {
+      stealthStatusLine.classList.add("text-accent");
+    } else if (result?.verdict === "unprotected" || result?.verdict === "degraded") {
+      stealthStatusLine.classList.add("text-red-300");
+    } else {
+      stealthStatusLine.classList.add("text-muted");
+    }
+  };
+
+  paintStealth(null);
+  if (window.electronAPI?.getStealthStatus) {
+    window.electronAPI
+      .getStealthStatus()
+      .then(paintStealth)
+      .catch(() => {});
+  }
+
+  if (runStealthBtn && typeof window.electronAPI?.runStealthCheck === "function") {
+    runStealthBtn.addEventListener("click", async () => {
+      runStealthBtn.disabled = true;
+      if (stealthStatusLine) {
+        stealthStatusLine.textContent = "Measuring… (overlays will blink once)";
+      }
+      try {
+        paintStealth(await window.electronAPI!.runStealthCheck!());
+      } catch (error) {
+        paintStealth({
+          verdict: "unknown",
+          reason: (error as Error).message,
+          worstWindow: null,
+          windows: [],
+        });
+      } finally {
+        runStealthBtn.disabled = false;
+      }
+    });
+  }
+
   // Quit button handler with multiple attempts
   if (quitButton) {
     quitButton.addEventListener("click", () => {

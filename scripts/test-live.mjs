@@ -320,6 +320,26 @@ async function main() {
       .catch(() => null);
     if (mem) console.log(`[mem] main window JS heap: ${(mem / 1048576).toFixed(1)} MB`);
 
+    // ── 11. Capture-stealth verification: overlays absent from captures ───
+    const stealth = await mainPage
+      .evaluate(() => window.electronAPI?.runStealthCheck?.())
+      .catch(() => null);
+    if (!stealth) {
+      record("capture-stealth check runs", false, "runStealthCheck unavailable or threw");
+    } else {
+      // On this machine (Windows 11, build >= 19041) the honest expectation
+      // is `protected`. `degraded` would mean black-box only; anything at or
+      // beyond `uncertain` fails.
+      const ok = stealth.verdict === "protected";
+      record(
+        "capture-stealth verified (overlays invisible in captures)",
+        ok,
+        `verdict=${stealth.verdict}${stealth.worstWindow ? `, window=${stealth.worstWindow}` : ""}${
+          stealth.reason ? ` — ${stealth.reason}` : ""
+        }`,
+      );
+    }
+
     const appAlive = await mainPage.evaluate(() => !!window.electronAPI).catch(() => false);
     record("app alive at end of suite", appAlive);
 

@@ -172,6 +172,21 @@ interface ContentMetrics {
   complexity: 'low' | 'medium' | 'high';
 }
 
+interface StealthCheckStats {
+  windowType: string;
+  differingRatio: number;
+  shownNearBlackRatio: number;
+  hiddenNearBlackRatio: number;
+  comparedPixels: number;
+}
+
+interface StealthCheckResult {
+  verdict: 'protected' | 'degraded' | 'unprotected' | 'uncertain' | 'unknown';
+  reason: string | null;
+  worstWindow: string | null;
+  windows: StealthCheckStats[];
+}
+
 interface WindowStats {
   isInteractive: boolean;
   isHidden?: boolean;
@@ -208,6 +223,10 @@ interface ElectronAPI {
   resizeWindow: (width: number, height: number) => Promise<void>;
   moveWindow: (deltaX: number, deltaY: number) => Promise<void>;
   getWindowStats: () => Promise<WindowStats>;
+
+  // Capture-stealth verification
+  runStealthCheck: () => Promise<StealthCheckResult>;
+  getStealthStatus: () => Promise<StealthCheckResult>;
   closeWindow: () => Promise<void>;
 
   // Session memory
