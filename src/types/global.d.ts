@@ -189,7 +189,6 @@ interface StealthCheckResult {
 
 interface WindowStats {
   isInteractive: boolean;
-  isHidden?: boolean;
 }
 
 interface GeminiStatus {
@@ -214,12 +213,9 @@ interface ElectronAPI {
   getSpeechAvailability: () => Promise<boolean>;
 
   // Window management
-  showAllWindows: () => Promise<void>;
-  hideAllWindows: () => Promise<void>;
   enableWindowInteraction: () => Promise<void>;
   disableWindowInteraction: () => Promise<void>;
   switchToChat: () => Promise<void>;
-  switchToSkills: () => Promise<void>;
   resizeWindow: (width: number, height: number) => Promise<void>;
   moveWindow: (deltaX: number, deltaY: number) => Promise<void>;
   getWindowStats: () => Promise<WindowStats>;
@@ -227,15 +223,12 @@ interface ElectronAPI {
   // Capture-stealth verification
   runStealthCheck: () => Promise<StealthCheckResult>;
   getStealthStatus: () => Promise<StealthCheckResult>;
+  onStealthVerdict: (callback: (event: unknown, data: { verdict: string; reason: string | null }) => void) => void;
   closeWindow: () => Promise<void>;
 
   // Session memory
-  getSessionHistory: () => Promise<unknown[]>;
-  getLLMSessionHistory: () => Promise<unknown[]>;
   clearSessionMemory: () => Promise<void>;
-  formatSessionHistory: () => Promise<string>;
   sendChatMessage: (text: string) => Promise<void>;
-  getSkillPrompt: (skillName: string) => Promise<string | null>;
 
   // Gemini
   setGeminiApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
@@ -280,12 +273,6 @@ interface ElectronAPI {
   // Clipboard
   copyToClipboard: (text: string) => Promise<boolean>;
 
-  // Display / area capture
-  listDisplays: () => Promise<unknown[]>;
-  captureArea: (options: unknown) => Promise<unknown>;
-
-  // LLM window
-  expandLlmWindow: (contentMetrics: ContentMetrics) => Promise<void>;
   resizeLlmWindowForContent: (contentMetrics: ContentMetrics) => Promise<void>;
 
   // Quit
@@ -312,6 +299,7 @@ interface ElectronAPI {
   onOpenGeminiConfig: (callback: (event: unknown) => void) => void;
   onDisplayLlmResponse: (callback: (event: unknown, data: DisplayLlmResponseData) => void) => void;
   onShowLoading: (callback: (event: unknown) => void) => void;
+  onScrollContent: (callback: (event: unknown, data: { direction: string; amount: number }) => void) => void;
   onSkillChanged: (callback: (event: unknown, data: SkillChangedData) => void) => void;
   onInteractionModeChanged: (callback: (event: unknown, interactive: boolean) => void) => void;
   onRecordingStarted: (callback: (event: unknown) => void) => void;

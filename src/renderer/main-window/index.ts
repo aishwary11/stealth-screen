@@ -21,7 +21,6 @@ class MainWindowUI {
   _captureInterval: ReturnType<typeof setInterval> | null = null;
   availableSkills: string[] = ["dsa"];
   isInteractive = true;
-  isHidden = false;
   currentSkill = "dsa";
   statusDot: HTMLElement | null = null;
   screenshotButton: HTMLElement | null = null;
@@ -393,6 +392,12 @@ class MainWindowUI {
         this.loadSpeechAvailability();
       });
 
+      // Capture-stealth verdicts flash on the toolbar: red on bad verdicts,
+      // green confirmation when the user runs a check manually.
+      window.electronAPI.onStealthVerdict((_event, data) => {
+        this.showStealthToast(data?.verdict, data?.reason);
+      });
+
       // Global keyboard shortcuts
       document.addEventListener("keydown", (e) => {
         if (e.ctrlKey && e.shiftKey && e.key === "R" && this.isInteractive) {
@@ -439,13 +444,6 @@ class MainWindowUI {
 
   setupKeyboardShortcuts() {
     document.addEventListener("keydown", (e) => {
-      if (e.metaKey && e.key === "\\") {
-        this.isHidden = !this.isHidden;
-        if (this.isHidden) {
-          this.showHiddenIndicator();
-        }
-      }
-
       // Handle Cmd + Arrow keys based on interaction mode
       if (e.metaKey && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
@@ -731,23 +729,49 @@ class MainWindowUI {
       .finished.then(() => notification.remove());
   }
 
-  showHiddenIndicator() {
-    const indicator = document.querySelector(".hidden-indicator");
-    if (indicator) {
-      indicator.classList.add("show");
-      // Fade in, hold ~2.8s, fade out, then clear the state - no timers
-      indicator
-        .animate(
-          [
-            { opacity: 0 },
-            { opacity: 1, offset: 0.06 },
-            { opacity: 1, offset: 0.92 },
-            { opacity: 0 },
-          ],
-          { duration: 3000, easing: "ease", fill: "forwards" },
-        )
-        .finished.then(() => indicator.classList.remove("show"));
-    }
+  /** Flash a capture-stealth verdict on the toolbar (green/red by verdict). */
+  showStealthToast(verdict: string, reason?: string | null) {
+    const toast = document.createElement("div");
+    toast.className = "stealth-verdict-toast";
+    const bad = verdict === "unprotected" || verdict === "degraded";
+    const labels: Record<string, string> = {
+      protected: "Shield verified — invisible to screen capture",
+      degraded: "Shield degraded — black box visible in captures",
+      unprotected: "NOT protected — visible in screen shares!",
+      uncertain: "Shield check inconclusive — re-run",
+      unknown: "Shield check failed — re-run",
+    };
+    toast.textContent = labels[verdict] || `Capture shield: ${verdict}`;
+    toast.title = reason || "";
+    toast.style.cssText = `
+      position: fixed;
+      top: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(10, 14, 20, 0.95);
+      border: 1px solid ${bad ? "rgba(239, 68, 68, 0.6)" : "rgba(16, 185, 129, 0.6)"};
+      color: ${bad ? "#fca5a5" : "#34d399"};
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      z-index: 1001;
+      white-space: nowrap;
+      opacity: 0;
+    `;
+
+    document.body.appendChild(toast);
+    toast
+      .animate(
+        [
+          { opacity: 0, transform: "translateX(-50%) translateY(-4px)" },
+          { opacity: 1, transform: "translateX(-50%) translateY(0)", offset: 0.08 },
+          { opacity: 1, transform: "translateX(-50%) translateY(0)", offset: 0.88 },
+          { opacity: 0, transform: "translateX(-50%) translateY(-4px)" },
+        ],
+        { duration: bad ? 6000 : 2500, easing: "ease", fill: "forwards" },
+      )
+      .finished.then(() => toast.remove());
   }
 
   moveWindow(direction: string) {

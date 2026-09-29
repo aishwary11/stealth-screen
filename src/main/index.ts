@@ -73,7 +73,6 @@ import * as voiceRouter from "./voice-router";
 
 // Managers
 import { WhisperInstaller } from "../core/whisper-installer";
-import { promptLoader } from "./prompt-loader";
 import sessionManager from "./session-manager";
 import windowManager from "./window-manager";
 
@@ -278,21 +277,41 @@ class ApplicationController {
     try {
       // Give the overlays a moment to finish their show/position dance.
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      this._lastStealthCheck = await runStealthCheck((type) => windowManager.getWindow(type));
-      const r = this._lastStealthCheck;
-      const line =
-        `[Stealth] boot check verdict=${r.verdict}` +
-        (r.worstWindow ? ` window=${r.worstWindow}` : "") +
-        (r.reason ? ` — ${r.reason}` : "");
-      process.stderr.write(line + "\r\n");
-      if (r.verdict === "unprotected" || r.verdict === "degraded") {
-        process.stderr.write(
-          "[Stealth] WARNING: overlays may be visible in screen shares. Run the check in Settings.\r\n",
-        );
-      }
+      await this._runAndShowStealthCheck(true);
     } catch (error) {
       process.stderr.write("[Stealth] boot check failed: " + (error as Error).message + "\r\n");
     }
+  }
+
+  /**
+   * Run the capture-stealth check, cache + log the result, and (optionally)
+   * surface it on the toolbar. Bad verdicts always show as a warning; good
+   * verdicts only show when explicitly requested (hotkey/manual check).
+   */
+  async _runAndShowStealthCheck(isBoot: boolean) {
+    const r = await runStealthCheck((type) => windowManager.getWindow(type));
+    this._lastStealthCheck = r;
+    const line =
+      `[Stealth] ${isBoot ? "boot" : "manual"} check verdict=${r.verdict}` +
+      (r.worstWindow ? ` window=${r.worstWindow}` : "") +
+      (r.reason ? ` — ${r.reason}` : "");
+    process.stderr.write(line + "\r\n");
+
+    const isBad = r.verdict === "unprotected" || r.verdict === "degraded";
+    if (isBoot && isBad) {
+      process.stderr.write(
+        "[Stealth] WARNING: overlays may be visible in screen shares. Run the check in Settings.\r\n",
+      );
+    }
+
+    // Show on the toolbar for: any bad verdict, or any explicit (non-boot) run.
+    if (!isBoot || isBad) {
+      windowManager.broadcastToAllWindows("stealth-verdict", {
+        verdict: r.verdict,
+        reason: r.reason,
+      });
+    }
+    return r;
   }
 
   setupNetworkConfiguration() {
@@ -369,7 +388,6 @@ class ApplicationController {
   setupGlobalShortcuts() {
     const shortcuts = {
       "CommandOrControl+Shift+S": () => this.triggerScreenshotOCR(),
-      "CommandOrControl+Shift+V": () => windowManager.toggleVisibility(),
       "CommandOrControl+Shift+I": () => windowManager.toggleInteraction(),
       "CommandOrControl+Shift+C": () => windowManager.switchToWindow("chat"),
       "CommandOrControl+Shift+\\": () => this.clearSessionMemory(),
@@ -377,6 +395,12 @@ class ApplicationController {
       "CommandOrControl+Shift+A": () => windowManager.toggleInteraction(),
       "CommandOrControl+Shift+R": () => this.toggleSpeechRecognition(),
       "CommandOrControl+Shift+T": () => windowManager.forceAlwaysOnTopForAllWindows(),
+      // Capture-stealth verification on demand — verdict flashes on the toolbar.
+      "CommandOrControl+Shift+K": () => {
+        void this._runAndShowStealthCheck(false).catch((error) =>
+          process.stderr.write("[Stealth] hotkey check failed: " + error.message + "\r\n"),
+        );
+      },
       "CommandOrControl+Shift+Alt+T": () => {
         windowManager.testAlwaysOnTopForAllWindows();
       },
@@ -445,8 +469,6 @@ class ApplicationController {
       if (lang) this.codingLanguage = lang;
       return this.triggerScreenshotOCRWithSkill("dsa");
     });
-    ipcMain.handle("list-displays", () => captureService.listDisplays());
-    ipcMain.handle("capture-area", (_event, options) => captureService.captureAndProcess(options));
     ipcMain.handle("copy-to-clipboard", (_event, text) => {
       clipboard.writeText(String(text ?? ""));
       return true;
@@ -483,22 +505,6 @@ class ApplicationController {
           win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
         }
       });
-    });
-
-    ipcMain.on("test-chat-window", () => {
-      windowManager.broadcastToAllWindows(IPC_TRANSCRIPTION_RECEIVED, {
-        text: "🧪 IMMEDIATE TEST: Chat window IPC communication test successful!",
-      });
-    });
-
-    ipcMain.handle("show-all-windows", () => {
-      windowManager.showAllWindows();
-      return windowManager.getWindowStats();
-    });
-
-    ipcMain.handle("hide-all-windows", () => {
-      windowManager.hideAllWindows();
-      return windowManager.getWindowStats();
     });
 
     ipcMain.handle("enable-window-interaction", () => {
@@ -550,18 +556,6 @@ class ApplicationController {
       return { success: true };
     });
 
-    ipcMain.handle("get-session-history", () => {
-      return sessionManager.getOptimizedHistory();
-    });
-
-    ipcMain.handle("get-llm-session-history", () => {
-      return sessionManager.getFullConversationHistory();
-    });
-
-    ipcMain.handle("format-session-history", () => {
-      return sessionManager.getConversationHistory(20);
-    });
-
     ipcMain.handle("clear-session-memory", () => {
       sessionManager.clear();
       windowManager.broadcastToAllWindows("session-cleared");
@@ -595,14 +589,6 @@ class ApplicationController {
       })();
 
       return { success: true };
-    });
-
-    ipcMain.handle("get-skill-prompt", (_event, skillName) => {
-      try {
-        return promptLoader.getSkillPrompt(skillName);
-      } catch (_error) {
-        return null;
-      }
     });
 
     ipcMain.handle("set-gemini-api-key", (_event, apiKey) => {
@@ -690,15 +676,7 @@ class ApplicationController {
     // shown vs hidden and prove they are absent from captured frames.
     ipcMain.handle("run-stealth-check", async () => {
       try {
-        this._lastStealthCheck = await runStealthCheck((type) => windowManager.getWindow(type));
-        const r = this._lastStealthCheck;
-        process.stderr.write(
-          `[Stealth] check verdict=${r.verdict}` +
-            (r.worstWindow ? ` window=${r.worstWindow}` : "") +
-            (r.reason ? ` — ${r.reason}` : "") +
-            "\r\n",
-        );
-        return r;
+        return await this._runAndShowStealthCheck(false);
       } catch (error) {
         process.stderr.write("[Stealth] check failed: " + (error as Error).message + "\r\n");
         return {
@@ -859,12 +837,6 @@ class ApplicationController {
         }
       });
       return { success: true };
-    });
-
-    // LLM window specific handlers
-    ipcMain.handle("expand-llm-window", (_event, contentMetrics) => {
-      windowManager.expandLLMWindow(contentMetrics);
-      return { success: true, contentMetrics };
     });
 
     ipcMain.handle("resize-llm-window-for-content", (_event, contentMetrics) => {
@@ -1189,32 +1161,12 @@ class ApplicationController {
     );
   }
 
-  broadcastOCRSuccess(ocrResult) {
-    voiceRouter.broadcastOCRSuccess(windowManager, ocrResult);
-  }
-
   broadcastOCRError(errorMessage) {
     voiceRouter.broadcastOCRError(windowManager, errorMessage);
   }
 
-  broadcastLLMSuccess(llmResult) {
-    voiceRouter.broadcastLLMSuccess(windowManager, llmResult, this.activeSkill);
-  }
-
   broadcastLLMError(errorMessage) {
     voiceRouter.broadcastLLMError(windowManager, errorMessage);
-  }
-
-  broadcastTranscriptionLLMResponse(llmResult) {
-    voiceRouter.broadcastTranscriptionLLMResponse(windowManager, llmResult, this.activeSkill);
-  }
-
-  sendToChatWindow(channel, data) {
-    voiceRouter.sendToChatWindow(windowManager, channel, data);
-  }
-
-  getVoiceResponseTarget() {
-    return voiceRouter.getVoiceResponseTarget();
   }
 
   shouldShowVoiceOverlay() {
@@ -1223,14 +1175,6 @@ class ApplicationController {
 
   sendToVoiceResponseWindows(channel, data) {
     voiceRouter.sendToVoiceResponseWindows(windowManager, channel, data);
-  }
-
-  sendTranscriptionLLMResponseToVoiceTargets(llmResult) {
-    voiceRouter.sendTranscriptionLLMResponseToVoiceTargets(
-      windowManager,
-      llmResult,
-      this.activeSkill,
-    );
   }
 
   onWindowAllClosed() {

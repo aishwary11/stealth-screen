@@ -39,11 +39,3 @@ select.lang option {
   opacity: 1;
   transform: translateY(0);
 }
-
-/* Hidden-overlay toast state (JS toggles .show) */
-.hidden-indicator {
-  pointer-events: none;
-}
-.hidden-indicator.show {
-  opacity: 1;
-}

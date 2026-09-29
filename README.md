@@ -40,7 +40,6 @@ It is free and open source. Processing stays on your machine, and the only thing
 |                              |                                                                                                      |
 | :--------------------------- | :--------------------------------------------------------------------------------------------------- |
 | 🫥 **Invisible overlay**     | Windows stay out of Zoom, Google Meet, Microsoft Teams, Discord, and OBS captures.                   |
-| 🙈 **Auto-hide on share**    | When a share starts, the app can hide every window on its own.                                       |
 | 🎙️ **Flexible local voice**  | Manual start/stop capture or automatic voice-activity detection — no fixed-timer sentence cuts.      |
 | ⚡ **Streamed answers**      | Route voice replies to chat, the floating overlay, or both — fully configurable.                     |
 | 🖼️ **Direct image analysis** | Screenshots go straight to Gemini for visual reasoning. No slow OCR step in between.                 |
@@ -48,6 +47,28 @@ It is free and open source. Processing stays on your machine, and the only thing
 | 🌐 **Language aware**        | Tailored answers for C, C++, C#, Go, Java, JavaScript, Python, Rust, TypeScript, and more.           |
 | 🕶️ **Stealthy by design**    | Runs under ordinary system names, ships with zero telemetry, keeps your session local.               |
 | 🖥️ **Cross platform**        | Pre-built installers for Windows and Linux (.deb, .AppImage). macOS runs from source in one command. |
+
+## Screenshots
+
+<div align="center">
+
+<img src="docs/screenshots/toolbar.png" alt="The compact toolbar overlay" width="420" />
+
+<p><em>The entire app: a 380px toolbar that screen sharing cannot see.</em></p>
+
+<table><tr>
+<td><img src="docs/screenshots/llm-response.png" alt="AI answer overlay" width="424" /></td>
+<td><img src="docs/screenshots/chat.png" alt="Chat window" width="424" /></td>
+</tr><tr>
+<td align="center"><sub>Streamed answer with code &amp; complexity</sub></td>
+<td align="center"><sub>Live transcription &amp; chat</sub></td>
+</tr></table>
+
+<img src="docs/screenshots/settings.png" alt="Settings with capture-stealth verification" width="420" />
+
+<p><em>Settings — the capture-stealth check <b>proves</b> the overlay is invisible, live.</em></p>
+
+</div>
 
 ## Download
 
@@ -168,12 +189,12 @@ For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.
 | :----------------- | :---------------------------- | :--------------------------------------------- |
 | Screenshot capture | `Cmd/Ctrl + Shift + S`        | Capture the screen and analyze it with Gemini  |
 | Toggle speech      | `Cmd/Ctrl + Shift + R`        | Start or stop voice recognition, if configured |
-| Toggle visibility  | `Cmd/Ctrl + Shift + V`        | Show or hide all windows                       |
 | Toggle interaction | `Cmd/Ctrl + Shift + I` or `A` | Enable or disable click-through                |
 | Open chat          | `Cmd/Ctrl + Shift + C`        | Open the interactive chat window               |
 | Settings           | `Cmd/Ctrl + Shift + ,`        | Open the settings panel                        |
 | Clear session      | `Cmd/Ctrl + Shift + \`        | Clear conversation memory                      |
 | Always on top      | `Cmd/Ctrl + Shift + T`        | Force all windows to stay on top               |
+| Verify shield      | `Cmd/Ctrl + Shift + K`        | Run the capture-stealth check on demand        |
 
 ## Project status
 

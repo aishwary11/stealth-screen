@@ -10,7 +10,7 @@
   </head>
   <body>
     <div
-      class="toolbar relative flex h-8 shrink-0 items-center gap-0.5 rounded-[7px] border border-white/5 bg-surface/95 px-2 backdrop-blur-xl [-webkit-app-region:drag]"
+      class="toolbar relative flex h-8 shrink-0 items-center gap-0.5 rounded-[10px] border border-white/5 bg-surface/95 px-2 backdrop-blur-xl [-webkit-app-region:drag]"
     >
       <div
         class="tb flex h-6 min-w-6 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[5px] px-1.5 text-[13px] leading-none text-muted hover:bg-hover hover:text-text-soft [-webkit-app-region:no-drag]"
@@ -239,6 +239,7 @@
             </td>
             <td class="border-b border-white/5 py-1">Capture screenshot</td>
           </tr>
+
           <tr>
             <td class="border-b border-white/5 py-1 pr-1.5">
               <span
@@ -249,10 +250,10 @@
                 >Shift</span
               >+<span
                 class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
-                >V</span
+                >K</span
               >
             </td>
-            <td class="border-b border-white/5 py-1">Toggle visibility</td>
+            <td class="border-b border-white/5 py-1">Verify capture shield</td>
           </tr>
           <tr>
             <td class="border-b border-white/5 py-1 pr-1.5">
@@ -329,10 +330,6 @@
         >
       </div>
     </div>
-    <div
-      class="hidden-indicator fixed left-1/2 top-1/2 z-[1000] -translate-x-1/2 -translate-y-1/2 rounded-md bg-surface-deep/95 px-4 py-2 text-xs font-medium text-white opacity-0"
-      id="hiddenIndicator"
-    ></div>
     <script src="./src/renderer/main-window/index.js"></script>
   </body>
 </html>

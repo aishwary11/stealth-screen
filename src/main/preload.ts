@@ -1,8 +1,26 @@
-/* eslint-disable no-console */
 import { contextBridge, ipcRenderer } from "electron";
+/* eslint-disable no-console */
 
 // Expose protected methods that allow the renderer process to use
 // the ipcRenderer without exposing the entire object
+const RECEIVE_CHANNELS = [
+  "load-settings",
+  "recording-state-changed",
+  "interaction-mode-changed",
+  "skill-updated",
+  "update-skill",
+  "recording-started",
+  "recording-stopped",
+];
+
+const onReceiveChannel = (channel: string, func: (...args: unknown[]) => void) => {
+  if (RECEIVE_CHANNELS.includes(channel)) {
+    ipcRenderer.on(channel, (_event: Electron.IpcRendererEvent, ...args: unknown[]) =>
+      func(...args),
+    );
+  }
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
   // Screenshot and OCR
   takeScreenshot: () => ipcRenderer.invoke("take-screenshot"),
@@ -18,12 +36,9 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getSpeechAvailability: () => ipcRenderer.invoke("get-speech-availability"),
 
   // Window management
-  showAllWindows: () => ipcRenderer.invoke("show-all-windows"),
-  hideAllWindows: () => ipcRenderer.invoke("hide-all-windows"),
   enableWindowInteraction: () => ipcRenderer.invoke("enable-window-interaction"),
   disableWindowInteraction: () => ipcRenderer.invoke("disable-window-interaction"),
   switchToChat: () => ipcRenderer.invoke("switch-to-chat"),
-  switchToSkills: () => ipcRenderer.invoke("switch-to-skills"),
   resizeWindow: (width: number, height: number) =>
     ipcRenderer.invoke("resize-window", { width, height }),
   moveWindow: (deltaX: number, deltaY: number) =>
@@ -35,12 +50,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getStealthStatus: () => ipcRenderer.invoke("get-stealth-status"),
 
   // Session memory
-  getSessionHistory: () => ipcRenderer.invoke("get-session-history"),
-  getLLMSessionHistory: () => ipcRenderer.invoke("get-llm-session-history"),
   clearSessionMemory: () => ipcRenderer.invoke("clear-session-memory"),
-  formatSessionHistory: () => ipcRenderer.invoke("format-session-history"),
   sendChatMessage: (text: string) => ipcRenderer.invoke("send-chat-message", text),
-  getSkillPrompt: (skillName: string) => ipcRenderer.invoke("get-skill-prompt", skillName),
 
   // Gemini LLM configuration
   setGeminiApiKey: (apiKey: string) => ipcRenderer.invoke("set-gemini-api-key", apiKey),
@@ -94,8 +105,6 @@ contextBridge.exposeInMainWorld("electronAPI", {
   },
 
   // LLM window specific methods
-  expandLlmWindow: (contentMetrics: { width: number; height: number }) =>
-    ipcRenderer.invoke("expand-llm-window", contentMetrics),
   resizeLlmWindowForContent: (contentMetrics: { width: number; height: number }) =>
     ipcRenderer.invoke("resize-llm-window-for-content", contentMetrics),
 
@@ -108,23 +117,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     }
   },
 
-  // Scroll LLM response window
-  scrollLlmWindow: (direction: string, amount: number) =>
-    ipcRenderer.invoke("scroll-llm-window", { direction, amount }),
-  onScrollContent: (callback: (...args: unknown[]) => void) =>
-    ipcRenderer.on("scroll-content", callback),
-
-  // Display management
-  listDisplays: () => ipcRenderer.invoke("list-displays"),
-  captureArea: (options: {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-    displayId?: number;
-  }) => ipcRenderer.invoke("capture-area", options),
-
-  // Event listeners
+  // Event listeners — channel-fixed so each method can only listen to its
+  // own IPC channel. Callers receive (event, ...args) like ipcRenderer.on.
   onTranscriptionReceived: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("transcription-received", callback),
   onInterimTranscription: (callback: (...args: unknown[]) => void) =>
@@ -135,13 +129,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("speech-error", callback),
   onSpeechAvailability: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("speech-availability", callback),
-  onSessionEvent: (callback: (...args: unknown[]) => void) =>
-    ipcRenderer.on("session-event", callback),
   onSessionCleared: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("session-cleared", callback),
-  onOcrCompleted: (callback: (...args: unknown[]) => void) =>
-    ipcRenderer.on("ocr-completed", callback),
-  onOcrError: (callback: (...args: unknown[]) => void) => ipcRenderer.on("ocr-error", callback),
   onLlmResponse: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("llm-response", callback),
   onLlmError: (callback: (...args: unknown[]) => void) => ipcRenderer.on("llm-error", callback),
@@ -151,12 +140,12 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("transcription-llm-response-start", callback),
   onTranscriptionLlmResponseChunk: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("transcription-llm-response-chunk", callback),
-  onOpenGeminiConfig: (callback: (...args: unknown[]) => void) =>
-    ipcRenderer.on("open-gemini-config", callback),
   onDisplayLlmResponse: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("display-llm-response", callback),
   onShowLoading: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("show-loading", callback),
+  onScrollContent: (callback: (...args: unknown[]) => void) =>
+    ipcRenderer.on("scroll-content", callback),
   onSkillChanged: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("skill-changed", callback),
   onInteractionModeChanged: (callback: (...args: unknown[]) => void) =>
@@ -169,15 +158,15 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("coding-language-changed", callback),
   onMainWindowShown: (callback: (...args: unknown[]) => void) =>
     ipcRenderer.on("main-window-shown", callback),
-
-  // Generic receive method
-  receive: (channel: string, callback: (...args: unknown[]) => void) =>
-    ipcRenderer.on(channel, callback),
-
-  // Remove listeners
+  onStealthVerdict: (callback: (...args: unknown[]) => void) =>
+    ipcRenderer.on("stealth-verdict", callback),
   removeAllListeners: (channel: string) => ipcRenderer.removeAllListeners(channel),
+
+  receive: onReceiveChannel,
 });
 
+// Narrow legacy bridge: channel-guarded send/receive used by settings and
+// the main-window renderer (close-settings, quit-app, save-settings, ...).
 contextBridge.exposeInMainWorld("api", {
   send: (channel: string, data?: unknown) => {
     const validChannels = [
@@ -196,20 +185,5 @@ contextBridge.exposeInMainWorld("api", {
       console.warn("Invalid IPC channel:", channel);
     }
   },
-  receive: (channel: string, func: (...args: unknown[]) => void) => {
-    const validChannels = [
-      "load-settings",
-      "recording-state-changed",
-      "interaction-mode-changed",
-      "skill-updated",
-      "update-skill",
-      "recording-started",
-      "recording-stopped",
-    ];
-    if (validChannels.includes(channel)) {
-      ipcRenderer.on(channel, (_event: Electron.IpcRendererEvent, ...args: unknown[]) =>
-        func(...args),
-      );
-    }
-  },
+  receive: onReceiveChannel,
 });

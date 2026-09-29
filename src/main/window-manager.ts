@@ -38,6 +38,7 @@ class WindowManager {
   _cursorCssNone: string = "";
   _cursorCssDefault: string = "";
   _warnedNoContentProtection: boolean = false;
+  _enforcementTimer: ReturnType<typeof setInterval> | null = null;
   constructor() {
     this.windows = new Map();
     this.activeWindow = "main";
@@ -151,6 +152,9 @@ class WindowManager {
       // Keep main toolbar interactive (buttons, drag).
       // Apply stealth (cursor:none + click-through) only to overlay windows.
       this.applyStealthToOverlays();
+
+      // One shared timer keeps always-on-top + capture exclusion asserted.
+      this._startEnforcementHeartbeat();
 
       if (showMainWindow) {
         await this.showMainWindow();
@@ -616,23 +620,57 @@ class WindowManager {
       });
     }
 
-    // Periodic enforcement. macOS can silently drop the always-on-top level,
-    // so it keeps a tight 3s re-assertion. Windows/Linux honour the flag,
-    // so a slow 30s sanity net is enough — event-driven re-assertions
-    // (blur/show/focus/restore above) handle the rest.
-    const periodicEnforcement = setInterval(
+    // Periodic enforcement runs on ONE shared timer (see _enforceAllWindows);
+    // per-window work here is limited to event-driven re-assertions, which
+    // macOS needs (levels can drop after window events) and other platforms
+    // keep as a cheap one-shot.
+  }
+
+  /**
+   * One shared heartbeat for all windows: re-asserts always-on-top and
+   * capture exclusion. macOS silently drops always-on-top levels, so it gets
+   * a tight 3s loop; Windows/Linux honour the flags and only need a slow
+   * sanity net. Event-driven re-assertions above handle transitions.
+   */
+  _startEnforcementHeartbeat() {
+    if (this._enforcementTimer) {
+      return; // already running
+    }
+    this._enforcementTimer = setInterval(
       () => {
-        if (window.isDestroyed()) {
-          clearInterval(periodicEnforcement);
-          return;
+        let alive = 0;
+        this.windows.forEach((window) => {
+          if (window.isDestroyed()) return;
+          alive += 1;
+          try {
+            if (process.platform === "darwin") {
+              window.setAlwaysOnTop(true, "floating", 1);
+            } else {
+              window.setAlwaysOnTop(true);
+            }
+            // Cheap insurance: re-assert capture exclusion in case anything
+            // (graphics driver reset, third-party tool) cleared the flag.
+            this._repairContentProtection(window);
+          } catch (error) {
+            console.error("Error in enforcement heartbeat:", error);
+          }
+        });
+        // Self-retire when the last window dies (app teardown).
+        if (alive === 0 && this._enforcementTimer) {
+          clearInterval(this._enforcementTimer);
+          this._enforcementTimer = null;
         }
-        enforceAlwaysOnTop();
-        // Cheap insurance: re-assert capture exclusion in case anything
-        // (graphics driver reset, third-party tool) cleared the flag.
-        this._enableContentProtection(window);
       },
       process.platform === "darwin" ? 3000 : 30000,
     );
+  }
+
+  /** Stop the shared enforcement heartbeat (used by destroyAllWindows). */
+  _stopEnforcementHeartbeat() {
+    if (this._enforcementTimer) {
+      clearInterval(this._enforcementTimer);
+      this._enforcementTimer = null;
+    }
   }
 
   /** macOS cascade or plain always-on-top enforcement, whichever the platform supports. */
@@ -716,6 +754,29 @@ class WindowManager {
       }
     } catch (error) {
       console.error("Error setting content protection:", error);
+    }
+  }
+
+  /**
+   * Re-assert capture exclusion with a forced false→true transition.
+   *
+   * Measured live on Windows 11: if DWM latches a bad capture path for a
+   * boot, NO amount of in-session flag manipulation repairs it — the toggle
+   * included; only a fresh process measures clean. What this toggle does
+   * guarantee is that the OS-level SetWindowDisplayAffinity call actually
+   * transitions each tick (a bare true→true re-assert may be cached away by
+   * Electron), covering genuine flag clears by driver resets or third-party
+   * tools. Both calls run synchronously in the same tick, so the compositor
+   * never presents the unprotected intermediate state.
+   */
+  _repairContentProtection(window: Electron.BrowserWindow) {
+    try {
+      if (process.platform === "win32") {
+        window.setContentProtection(false);
+      }
+      window.setContentProtection(true);
+    } catch (error) {
+      console.error("Error repairing content protection:", error);
     }
   }
 
@@ -968,20 +1029,6 @@ class WindowManager {
     });
 
     this.isVisible = false;
-  }
-
-  toggleVisibility() {
-    if (this.isScreenBeingShared) {
-      return this.isVisible;
-    }
-
-    if (this.isVisible) {
-      this.hideAllWindows();
-    } else {
-      this.showAllWindows();
-    }
-
-    return this.isVisible;
   }
 
   // Overlay window types that should go stealth (cursor:none, click-through)
@@ -1320,6 +1367,8 @@ class WindowManager {
     });
 
     this.windows.clear();
+
+    this._stopEnforcementHeartbeat();
 
     // Clean up all watchers
     if (this.screenWatcher) {

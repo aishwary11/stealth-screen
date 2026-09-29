@@ -1,6 +1,6 @@
 /**
- * Voice Response Router — handles routing of LLM responses to windows.
- * TypeScript rewrite with proper type annotations.
+ * Voice Response Router — routes voice-pipeline messages to their target
+ * windows (chat, LLM overlay, or both) according to WHISPER_RESPONSE_TARGET.
  */
 
 export const IPC_TRANSCRIPTION_RECEIVED = "transcription-received";
@@ -14,19 +14,6 @@ interface WindowLike {
 
 interface VoiceWindowManager {
   getWindow(type: string): WindowLike | null;
-  broadcastToAllWindows(channel: string, data: unknown): void;
-}
-
-interface LLMResultMetadata {
-  processingTime?: number;
-  usedFallback?: boolean;
-  messageId?: string;
-  [key: string]: unknown;
-}
-
-interface LLMResult {
-  response: string;
-  metadata: LLMResultMetadata;
 }
 
 /**
@@ -51,11 +38,7 @@ export function shouldShowVoiceOverlay(): boolean {
 /**
  * Send a message to the chat window.
  */
-export function sendToChatWindow(
-  windowManager: VoiceWindowManager,
-  channel: string,
-  data: unknown,
-): void {
+function sendToChatWindow(windowManager: VoiceWindowManager, channel: string, data: unknown): void {
   const chatWindow = windowManager.getWindow("chat");
   if (!chatWindow || chatWindow.isDestroyed()) return;
   chatWindow.webContents.send(channel, data);
@@ -81,87 +64,4 @@ export function sendToVoiceResponseWindows(
       responseWindow.webContents.send(channel, data);
     }
   }
-}
-
-/**
- * Broadcast a transcription LLM response to voice targets.
- */
-export function sendTranscriptionLLMResponseToVoiceTargets(
-  windowManager: VoiceWindowManager,
-  llmResult: LLMResult,
-  activeSkill: string,
-): void {
-  const data = {
-    response: llmResult.response,
-    metadata: llmResult.metadata,
-    messageId: llmResult.metadata?.messageId,
-    skill: activeSkill,
-    isTranscriptionResponse: true,
-  };
-  sendToVoiceResponseWindows(windowManager, "transcription-llm-response", data);
-}
-
-/**
- * Broadcast OCR success to all windows.
- */
-export function broadcastOCRSuccess(
-  windowManager: VoiceWindowManager,
-  ocrResult: { text: string; metadata?: unknown },
-): void {
-  windowManager.broadcastToAllWindows("ocr-completed", {
-    text: ocrResult.text,
-    metadata: ocrResult.metadata,
-  });
-}
-
-/**
- * Broadcast OCR error to all windows.
- */
-export function broadcastOCRError(windowManager: VoiceWindowManager, errorMessage: string): void {
-  windowManager.broadcastToAllWindows("ocr-error", {
-    error: errorMessage,
-    timestamp: new Date().toISOString(),
-  });
-}
-
-/**
- * Broadcast LLM success to all windows.
- */
-export function broadcastLLMSuccess(
-  windowManager: VoiceWindowManager,
-  llmResult: LLMResult,
-  activeSkill: string,
-): void {
-  windowManager.broadcastToAllWindows("llm-response", {
-    response: llmResult.response,
-    metadata: llmResult.metadata,
-    skill: activeSkill,
-  });
-}
-
-/**
- * Broadcast LLM error to all windows.
- */
-export function broadcastLLMError(windowManager: VoiceWindowManager, errorMessage: string): void {
-  windowManager.broadcastToAllWindows("llm-error", {
-    error: errorMessage,
-    timestamp: new Date().toISOString(),
-  });
-}
-
-/**
- * Broadcast a transcription LLM response to all windows.
- */
-export function broadcastTranscriptionLLMResponse(
-  windowManager: VoiceWindowManager,
-  llmResult: LLMResult,
-  activeSkill: string,
-): void {
-  windowManager.broadcastToAllWindows("transcription-llm-response", {
-    response: llmResult.response,
-    metadata: llmResult.metadata,
-    messageId: llmResult.metadata?.messageId,
-    skill: activeSkill,
-    isTranscriptionResponse: true,
-  });
 }
