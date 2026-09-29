@@ -442,18 +442,30 @@ const MSG_NOT_INITIALIZED = "Speech service not initialized";
 const PROVIDER_WHISPER = "whisper";
 const PROVIDER_AZURE = "azure";
 
+// Heavy SDKs are lazy-required on first Azure use (initializeClient with
+// provider=azure). Importing them at module load cost ~40MB of parsing on
+// every startup even for whisper-only users.
 let sdk = null;
-try {
-  sdk = require("microsoft-cognitiveservices-speech-sdk");
-} catch (error) {
-  console.error("Error:", error);
+let recorder = null;
+
+function getAzureSdk() {
+  if (sdk) return sdk;
+  try {
+    sdk = require("microsoft-cognitiveservices-speech-sdk");
+  } catch (error) {
+    console.error("Error:", error);
+  }
+  return sdk;
 }
 
-let recorder = null;
-try {
-  recorder = require("node-record-lpcm16");
-} catch (error) {
-  console.error("Error:", error);
+function getRecorder() {
+  if (recorder) return recorder;
+  try {
+    recorder = require("node-record-lpcm16");
+  } catch (error) {
+    console.error("Error:", error);
+  }
+  return recorder;
 }
 
 class SpeechService extends EventEmitter {
@@ -498,7 +510,7 @@ class SpeechService extends EventEmitter {
     this.provider = provider;
 
     if (provider === PROVIDER_AZURE) {
-      this._initializeAzureClient();
+      this._initializeAzureClient(getAzureSdk());
       return;
     }
 
@@ -512,12 +524,13 @@ class SpeechService extends EventEmitter {
     this.emit("status", reason);
   }
 
-  _initializeAzureClient() {
+  _initializeAzureClient(sdk) {
     try {
       if (!sdk) {
         throw new Error("Azure Speech SDK dependency is not installed");
       }
 
+      const recorder = getRecorder();
       if (!recorder || typeof recorder.record !== "function") {
         throw new Error("Local microphone recorder dependency is not installed");
       }
@@ -631,6 +644,7 @@ class SpeechService extends EventEmitter {
     this._cleanup();
 
     try {
+      const sdk = getAzureSdk();
       this.pushStream = sdk.AudioInputStream.createPushStream();
       this.audioConfig = sdk.AudioConfig.fromStreamInput(this.pushStream);
       this._startMicrophoneCapture();
@@ -1114,6 +1128,7 @@ class SpeechService extends EventEmitter {
       }
 
       try {
+        const sdk = getAzureSdk();
         const audioConfig = sdk.AudioConfig.fromDefaultMicrophoneInput();
         const recognizer = new sdk.SpeechRecognizer(this.speechConfig, audioConfig);
         recognizer.close();
@@ -1718,6 +1733,7 @@ class SpeechService extends EventEmitter {
   }
 
   _startMicrophoneCapture() {
+    const recorder = getRecorder();
     if (!recorder || typeof recorder.record !== "function") {
       this.emit(
         "error",

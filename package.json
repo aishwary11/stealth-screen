@@ -6,6 +6,9 @@
   },
   "build": {
     "appId": "com.stealthscreen.app",
+    "electronLanguages": [
+      "en-US"
+    ],
     "asarUnpack": [
       "assets/icons/**/*",
       "prompts/**/*",
@@ -54,7 +57,23 @@
       "package.json",
       "!src/**/*.ts",
       "!test/**",
-      "!**/__pycache__/**"
+      "!**/__pycache__/**",
+      "!**/*.js.map",
+      "!**/*.d.ts",
+      "!node_modules/microsoft-cognitiveservices-speech-sdk/distrib/browser/**",
+      "!node_modules/microsoft-cognitiveservices-speech-sdk/distrib/lib/src/**",
+      "!node_modules/microsoft-cognitiveservices-speech-sdk/node_modules/**",
+      "!node_modules/web-streams-polyfill/dist/polyfill.es2018.*",
+      "!node_modules/web-streams-polyfill/dist/polyfill.es6.*",
+      "!node_modules/web-streams-polyfill/dist/ponyfill*",
+      "!node_modules/@azure/*/dist/browser/**",
+      "!node_modules/@azure/*/dist/esm/**",
+      "!node_modules/@azure/*/dist/react-native/**",
+      "!node_modules/@typespec/*/dist/browser/**",
+      "!node_modules/@typespec/*/dist/esm/**",
+      "!node_modules/@typespec/*/dist/react-native/**",
+      "!node_modules/@google/genai/dist/web/**",
+      "!node_modules/@google/genai/dist/vertex_internal/**"
     ],
     "linux": {
       "artifactName": "StealthScreen-${version}-${arch}.${ext}",
@@ -155,6 +174,7 @@
     "electron-builder": "^26.15.3",
     "eslint": "^10.10.0",
     "eslint-plugin-sonarjs": "^4.2.0",
+    "playwright-core": "^1.63.0",
     "prettier": "^3.9.6",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3"
@@ -189,6 +209,7 @@
     "rebuild": "npm run build",
     "release": "npm run build:all",
     "start": "npm run build:app && electron .",
+    "test:live": "node scripts/test-live.mjs",
     "test": "npm run compile && node --test",
     "typecheck": "tsc --noEmit",
     "watch": "tsc --watch"

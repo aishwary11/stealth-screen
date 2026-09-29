@@ -9,7 +9,19 @@ const ERROR_HIGH_DEMAND = "high demand";
 const RATE_LIMIT_ERROR = "RATE_LIMIT_ERROR";
 const API_RATE_LIMITED_MSG = "API rate limited. Try again shortly.";
 
-import { GoogleGenAI } from "@google/genai";
+// The Gemini SDK (plus its google-auth dependency tree) is lazy-required on
+// first client creation instead of imported at module load — the raw-HTTPS
+// request path works without it, and parsing ~11MB of SDK on every startup
+// delayed boot for no benefit when no API key is configured yet.
+let GoogleGenAI = null;
+
+function getGoogleGenAI() {
+  if (!GoogleGenAI) {
+    ({ GoogleGenAI } = require("@google/genai"));
+  }
+  return GoogleGenAI;
+}
+
 import net from "node:net";
 import https from "node:https";
 import * as config from "../core/config";
@@ -35,7 +47,7 @@ class LLMService {
     }
 
     try {
-      this.client = new GoogleGenAI({ apiKey });
+      this.client = new (getGoogleGenAI())({ apiKey });
       this.model = config.get("llm.gemini.model");
       this.isInitialized = true;
     } catch (error) {

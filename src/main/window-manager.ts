@@ -1,4 +1,4 @@
-import { BrowserWindow, desktopCapturer, screen, shell } from "electron";
+import { BrowserWindow, screen, shell } from "electron";
 import {
   delay,
   setAlwaysOnTopSafe,
@@ -19,15 +19,12 @@ class WindowManager {
   screenWatcher: any = null;
   desktopWatcher: any = null;
   lastActiveSpace: any = null;
-  screenCaptureAvailabilityWatcher: any = null;
   isScreenBeingShared: boolean = false;
-  wasVisibleBeforeSharing: boolean = false;
   screenCaptureStatus: { available: any; lastError: any; lastCheckedAt: any } = {
     available: null,
     lastError: null,
     lastCheckedAt: null,
   };
-  isCheckingScreenCaptureStatus: boolean = false;
   isInitialized: boolean = false;
   isInitializing: boolean = false;
   isRecording: boolean = false;
@@ -50,15 +47,12 @@ class WindowManager {
     this.screenWatcher = null;
     this.desktopWatcher = null;
     this.lastActiveSpace = null;
-    this.screenCaptureAvailabilityWatcher = null;
     this.isScreenBeingShared = false;
-    this.wasVisibleBeforeSharing = false;
     this.screenCaptureStatus = {
       available: null,
       lastError: null,
       lastCheckedAt: null,
     };
-    this.isCheckingScreenCaptureStatus = false;
     this.isInitialized = false;
     this.isInitializing = false;
     this.isRecording = false;
@@ -153,7 +147,6 @@ class WindowManager {
 
       this.setupWindowEventHandlers();
       this.setupScreenTracking();
-      this.setupScreenCaptureAvailabilityWatcher();
 
       // Keep main toolbar interactive (buttons, drag).
       // Apply stealth (cursor:none + click-through) only to overlay windows.
@@ -623,14 +616,20 @@ class WindowManager {
       });
     }
 
-    // Periodic enforcement every 3 seconds (more frequent)
-    const periodicEnforcement = setInterval(() => {
-      if (window.isDestroyed()) {
-        clearInterval(periodicEnforcement);
-        return;
-      }
-      enforceAlwaysOnTop();
-    }, 3000);
+    // Periodic enforcement. macOS can silently drop the always-on-top level,
+    // so it keeps a tight 3s re-assertion. Windows/Linux honour the flag,
+    // so a slow 30s sanity net is enough — event-driven re-assertions
+    // (blur/show/focus/restore above) handle the rest.
+    const periodicEnforcement = setInterval(
+      () => {
+        if (window.isDestroyed()) {
+          clearInterval(periodicEnforcement);
+          return;
+        }
+        enforceAlwaysOnTop();
+      },
+      process.platform === "darwin" ? 3000 : 30000,
+    );
   }
 
   /** macOS cascade or plain always-on-top enforcement, whichever the platform supports. */
@@ -905,84 +904,6 @@ class WindowManager {
         // Simplified restore handling
       });
     });
-  }
-
-  setupScreenCaptureAvailabilityWatcher() {
-    // Avoid screencast portal errors on Linux/Wayland by disabling periodic detection
-    if (process.platform === "linux") {
-      return;
-    }
-
-    if (this.screenCaptureAvailabilityWatcher) {
-      clearInterval(this.screenCaptureAvailabilityWatcher);
-    }
-
-    // This is only a capture availability probe. desktopCapturer.getSources()
-    // cannot tell whether another app is currently sharing the screen.
-    this.screenCaptureAvailabilityWatcher = setInterval(async () => {
-      await this.checkScreenCaptureAvailability();
-    }, 5000); // Check every 5 seconds instead of 1
-  }
-
-  async checkScreenCaptureAvailability() {
-    if (this.isCheckingScreenCaptureStatus) {
-      return;
-    }
-
-    this.isCheckingScreenCaptureStatus = true;
-    const checkedAt = new Date().toISOString();
-
-    try {
-      await desktopCapturer.getSources({
-        types: ["screen", "window"],
-        thumbnailSize: { width: 1, height: 1 },
-      });
-
-      this.screenCaptureStatus = {
-        available: true,
-        lastError: null,
-        lastCheckedAt: checkedAt,
-      };
-    } catch (error) {
-      this.screenCaptureStatus = {
-        available: false,
-        lastError: error.message,
-        lastCheckedAt: checkedAt,
-      };
-    } finally {
-      this.isCheckingScreenCaptureStatus = false;
-    }
-  }
-
-  startScreenSharingMode() {
-    if (!this.isScreenBeingShared) {
-      this.isScreenBeingShared = true;
-      this.wasVisibleBeforeSharing = this.isVisible;
-      this.handleScreenSharingStarted();
-    }
-  }
-
-  stopScreenSharingMode() {
-    if (this.isScreenBeingShared) {
-      this.isScreenBeingShared = false;
-      this.handleScreenSharingStopped();
-    }
-  }
-
-  handleScreenSharingStarted() {
-    this.windows.forEach((window: any, _type: string) => {
-      if (!window.isDestroyed()) {
-        window.hide();
-        window.setPosition(-10000, -10000);
-      }
-    });
-  }
-
-  handleScreenSharingStopped() {
-    if (this.wasVisibleBeforeSharing) {
-      this.moveWindowsToActiveScreen();
-      this.showAllWindows();
-    }
   }
 
   switchToWindow(windowType: string) {
@@ -1407,11 +1328,6 @@ class WindowManager {
       clearInterval(this.desktopWatcher);
       this.desktopWatcher = null;
     }
-
-    if (this.screenCaptureAvailabilityWatcher) {
-      clearInterval(this.screenCaptureAvailabilityWatcher);
-      this.screenCaptureAvailabilityWatcher = null;
-    }
   }
 
   setupScreenTracking() {
@@ -1431,10 +1347,10 @@ class WindowManager {
       this.handleDisplayChange();
     });
 
-    // More frequent tracking during initialization
+    // Poll cursor → display mapping; a no-op unless the display changed.
     this.screenWatcher = setInterval(() => {
       this.trackActiveScreen();
-    }, 2000);
+    }, 5000);
 
     // SIMPLIFIED desktop tracking
     this.setupDesktopTracking();
@@ -1530,7 +1446,12 @@ class WindowManager {
   }
 
   setupDesktopTracking() {
-    // MUCH less aggressive desktop tracking
+    // trackDesktopChanges() is macOS-only (it feeds the space/cascade
+    // logic); on other platforms this loop would be a pure no-op.
+    if (process.platform !== "darwin") {
+      return;
+    }
+
     this.desktopWatcher = setInterval(() => {
       this.trackDesktopChanges();
     }, 10000); // Changed from 1500ms to 10000ms (10 seconds)
