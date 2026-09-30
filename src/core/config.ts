@@ -27,7 +27,9 @@ function loadConfiguration(): void {
       gemini: {
         model: "gemini-3.8-flash",
         idleTimeoutMs: 60000,
-        fallbackModels: ["gemini-3.7-flash", "gemini-2.5-flash"],
+        // gemini-2.5-flash now 404s on generateContent (retired); the
+        // evergreen alias always points at a servable flash model.
+        fallbackModels: ["gemini-3.7-flash", "gemini-flash-latest"],
         maxRetries: 1,
         fallbackEnabled: true,
         enableFallbackMethod: true,

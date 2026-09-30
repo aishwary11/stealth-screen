@@ -22,6 +22,11 @@ function getGoogleGenAI() {
   return GoogleGenAI;
 }
 
+/** One SDK client bound to one key; rotation rebuilds this. */
+function buildClient(apiKey: string) {
+  return new (getGoogleGenAI())({ apiKey });
+}
+
 import net from "node:net";
 import https from "node:https";
 import * as config from "../core/config";
@@ -40,14 +45,14 @@ class LLMService {
   }
 
   initializeClient() {
-    const apiKey = config.getApiKey("GEMINI");
+    const apiKey = config.getApiKeyForRequest("GEMINI");
 
     if (!apiKey || apiKey === "your-api-key-here") {
       return;
     }
 
     try {
-      this.client = new (getGoogleGenAI())({ apiKey });
+      this.client = buildClient(apiKey);
       this.model = config.get("llm.gemini.model");
       this.isInitialized = true;
     } catch (error) {
@@ -229,7 +234,7 @@ class LLMService {
       process.stderr.write("[LLM] processImageWithSkill error: " + (error.message || error) + "\n");
 
       if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
-        return this.generateFallbackResponse("[image]", activeSkill);
+        return this.generateFallbackResponse("[image]", activeSkill, error);
       }
       throw error;
     }
@@ -313,7 +318,7 @@ class LLMService {
       process.stderr.write("[LLM] Image analysis failed: " + (error.message || error) + "\n");
       this.errorCount++;
       if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
-        return this.generateFallbackResponse("[image]", activeSkill);
+        return this.generateFallbackResponse("[image]", activeSkill, error);
       }
       throw error;
     }
@@ -390,7 +395,7 @@ class LLMService {
       this.errorCount++;
 
       if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
-        return this.generateFallbackResponse(text, activeSkill);
+        return this.generateFallbackResponse(text, activeSkill, error);
       }
 
       throw error;
@@ -792,6 +797,7 @@ class LLMService {
   /* eslint-disable sonarjs/cognitive-complexity */
   async executeRequest(geminiRequest) {
     const maxRetries = config.get("llm.gemini.maxRetries");
+    let apiKey = config.getApiKeyForRequest("GEMINI");
     const primaryModel = this.model;
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
@@ -846,6 +852,18 @@ class LLMService {
             error.message.includes("503") ||
             error.message.includes("UNAVAILABLE") ||
             error.message.includes(ERROR_HIGH_DEMAND);
+
+          // Rate limit means THIS key is exhausted (for now): rotate to the
+          // next one and rebuild the SDK client so every later attempt in
+          // this request — and every future request — uses the fresh key.
+          if (
+            errorInfo.type === RATE_LIMIT_ERROR ||
+            error.message.includes("429") ||
+            error.message.includes("RESOURCE_EXHAUSTED")
+          ) {
+            apiKey = config.rotateApiKey("GEMINI") || apiKey;
+            this.client = buildClient(apiKey);
+          }
 
           if (isModelUnavailable && modelName !== modelsToTry[modelsToTry.length - 1]) {
             break; // exit retry loop for this model and try next model
@@ -1012,6 +1030,16 @@ class LLMService {
               apiKey = config.rotateApiKey("GEMINI") || apiKey;
             }
             break; // try next fallback model
+          }
+
+          // The last model rate-limited too: persist the rotation so the
+          // next request starts on the fresh key instead of the exhausted one.
+          if (
+            isModelUnavailable &&
+            modelName === modelsToTry.at(-1) &&
+            (error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED"))
+          ) {
+            config.rotateApiKey("GEMINI");
           }
 
           if (attempt === maxRetries) {
@@ -1233,12 +1261,23 @@ class LLMService {
     });
   }
 
-  generateFallbackResponse(text, activeSkill) {
+  generateFallbackResponse(text, activeSkill, error = null) {
+    // Name the real failure class instead of blaming quota for everything:
+    // a 503 outage or a dead network is not "rate limited", and the old
+    // catch-all made every total failure look like an exhausted key.
+    const analysis = error ? this.analyzeError(error) : null;
+    const reason =
+      {
+        NETWORK_ERROR: "Network error. Check your connection.",
+        AUTH_ERROR: "Gemini API key invalid. Update it in Settings.",
+        RATE_LIMIT_ERROR: API_RATE_LIMITED_MSG,
+      }[analysis?.type] || "Gemini is temporarily unavailable. Try again.";
+
     const fallbackResponses = {
-      dsa: `${API_RATE_LIMITED_MSG} or use Ctrl+Shift+S.`,
-      "system-design": API_RATE_LIMITED_MSG,
-      programming: API_RATE_LIMITED_MSG,
-      default: API_RATE_LIMITED_MSG,
+      dsa: `${reason} or use Ctrl+Shift+S.`,
+      "system-design": reason,
+      programming: reason,
+      default: reason,
     };
 
     const response = fallbackResponses[activeSkill] || fallbackResponses.default;
@@ -1463,7 +1502,7 @@ class LLMService {
   }
 
   async executeAlternativeRequest(geminiRequest) {
-    const apiKey = config.getApiKey("GEMINI");
+    let apiKey = config.getApiKeyForRequest("GEMINI");
     const primaryModel = config.get("llm.gemini.model");
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
     const modelsToTry = [primaryModel, ...fallbackModels];
@@ -1481,6 +1520,10 @@ class LLMService {
           error.message.includes("503") ||
           error.message.includes("UNAVAILABLE") ||
           error.message.includes(ERROR_HIGH_DEMAND);
+
+        if (error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED")) {
+          apiKey = config.rotateApiKey("GEMINI") || apiKey;
+        }
 
         if (!isModelUnavailable && modelName === primaryModel) {
           break;

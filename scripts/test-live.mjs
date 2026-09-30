@@ -311,12 +311,26 @@ async function main() {
         `${fullText.length} chars${looksError(fullText) ? " [ERROR-TEXT]" : ""} — "${fullText.slice(0, 90)}${fullText.length > 90 ? "…" : ""}"`,
       );
 
-      // ── 8. Code area stays flat (single surface, no .code-block chrome) ─
-      const codeBlocks = await llmPage.$$eval(".code-block", (els) => els.length).catch(() => 0);
+      // ── 8. Code area stays flat: .code-block may exist structurally for
+      // split layouts, but no block may carry chrome (borders, opaque box
+      // backgrounds) — the design is one flat surface.
+      const chromed = await llmPage
+        .evaluate(
+          () =>
+            [...document.querySelectorAll(".code-block")].filter((el) => {
+              const cs = getComputedStyle(el);
+              return (
+                parseFloat(cs.borderTopWidth) > 0 ||
+                parseFloat(cs.borderLeftWidth) > 0 ||
+                (cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent")
+              );
+            }).length,
+        )
+        .catch(() => -1);
       record(
         "flat code area (no .code-block chrome)",
-        codeBlocks === 0,
-        `${codeBlocks} legacy blocks`,
+        chromed === 0,
+        chromed < 0 ? "evaluate failed" : `${chromed} chromed block(s)`,
       );
 
       // Screenshot the response — only with real, non-error content.

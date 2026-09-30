@@ -1298,6 +1298,14 @@ class ApplicationController {
 
       const persistedKeys = this.persistEnvUpdates(envUpdates);
 
+      // The settings UI holds one key, but rotation may have advanced
+      // GEMINI_API_KEY past a rate-limited one. Persisting the live value
+      // on every save keeps the multi-key pipe list rotation depends on:
+      // a stale single key from the UI can never overwrite it.
+      if (process.env.GEMINI_API_KEY) {
+        this.persistEnvUpdates({ GEMINI_API_KEY: process.env.GEMINI_API_KEY });
+      }
+
       // If the Gemini key was just saved, reinitialize the LLM service
       // so the new client picks up the key. Without this, the test-
       // connection button in the onboarding wizard fails with
