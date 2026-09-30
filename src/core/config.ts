@@ -25,11 +25,13 @@ function loadConfiguration(): void {
 
     llm: {
       gemini: {
-        model: "gemini-3.8-flash",
+        // The evergreen alias always points at Google's newest servable
+        // Flash release (free-tier eligible), so the app tracks the latest
+        // model automatically instead of needing updates when models age
+        // out. Pinned versions below are the stable fallback chain.
+        model: "gemini-flash-latest",
         idleTimeoutMs: 60000,
-        // gemini-2.5-flash now 404s on generateContent (retired); the
-        // evergreen alias always points at a servable flash model.
-        fallbackModels: ["gemini-3.7-flash", "gemini-flash-latest"],
+        fallbackModels: ["gemini-3.8-flash", "gemini-3.7-flash"],
         maxRetries: 1,
         fallbackEnabled: true,
         enableFallbackMethod: true,

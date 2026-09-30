@@ -378,7 +378,10 @@ async function main() {
       }
       if (!relaunchedPage) throw new Error("Main window never reappeared after relaunch");
       mainPage = relaunchedPage;
-      await new Promise((r) => setTimeout(r, 3000));
+      // A fresh boot's compositor needs a moment before a protection
+      // measurement is meaningful — 3s here produced false "unprotected"
+      // reads on good boots.
+      await new Promise((r) => setTimeout(r, 10000));
       stealth = await runStealth(mainPage);
     }
     if (!stealth) {
