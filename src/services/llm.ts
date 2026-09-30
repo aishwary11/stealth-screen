@@ -315,6 +315,20 @@ class LLMService {
         },
       };
     } catch (error) {
+      // OpenCluely-style envelope: before showing any static fallback,
+      // give the full non-streaming pipeline one whole attempt - it
+      // retries models with backoff and uses the alternate HTTP method.
+      try {
+        return await this.processImageWithSkill(
+          imageBuffer,
+          mimeType,
+          activeSkill,
+          sessionMemory,
+          programmingLanguage,
+        );
+      } catch (_envelopeError) {
+        // fall through to the static fallback below
+      }
       process.stderr.write("[LLM] Image analysis failed: " + (error.message || error) + "\n");
       this.errorCount++;
       if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
@@ -509,6 +523,19 @@ class LLMService {
     } catch (error) {
       this.errorCount++;
 
+      // OpenCluely-style envelope: before showing any static fallback,
+      // give the full non-streaming pipeline one whole attempt - it
+      // retries models with backoff and uses the alternate HTTP method.
+      try {
+        return await this.processTranscriptionWithIntelligentResponse(
+          text,
+          activeSkill,
+          sessionMemory,
+          programmingLanguage,
+        );
+      } catch (_envelopeError) {
+        // fall through to the static fallback below
+      }
       if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
         return this.generateIntelligentFallbackResponse(text, activeSkill);
       }
@@ -797,6 +824,9 @@ class LLMService {
   /* eslint-disable sonarjs/cognitive-complexity */
   async executeRequest(geminiRequest) {
     const maxRetries = config.get("llm.gemini.maxRetries");
+    // A 503 is momentary serving-plane capacity loss, not a quota or key
+    // problem — retrying the SAME model after a short wait usually wins.
+    const unavailableRetries = 3;
     let apiKey = config.getApiKeyForRequest("GEMINI");
     const primaryModel = this.model;
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
@@ -805,7 +835,7 @@ class LLMService {
     let lastError = null;
 
     for (const modelName of modelsToTry) {
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      for (let attempt = 1; attempt <= Math.max(maxRetries, unavailableRetries); attempt++) {
         try {
           const stallMs = config.get(LLM_IDLE_TIMEOUT_MS) * 3;
           const stallGuard = new Promise((_, reject) =>
@@ -856,6 +886,17 @@ class LLMService {
           // Rate limit means THIS key is exhausted (for now): rotate to the
           // next one and rebuild the SDK client so every later attempt in
           // this request — and every future request — uses the fresh key.
+          const isUnavailable =
+            error.message.includes("503") ||
+            error.message.includes("UNAVAILABLE") ||
+            error.message.includes(ERROR_HIGH_DEMAND);
+
+          // Same-model retry with backoff while capacity blips last.
+          if (isUnavailable && attempt < unavailableRetries) {
+            await delay(2000 * attempt);
+            continue;
+          }
+
           if (
             errorInfo.type === RATE_LIMIT_ERROR ||
             error.message.includes("429") ||
@@ -992,6 +1033,9 @@ class LLMService {
   /* eslint-disable sonarjs/cognitive-complexity */
   async executeStreamingRequest(geminiRequest, onDelta) {
     const maxRetries = config.get("llm.gemini.maxRetries");
+    // Same rationale as executeRequest: 503s are momentary capacity
+    // loss on the serving plane; a short same-model wait usually wins.
+    const unavailableRetries = 3;
     let apiKey = config.getApiKeyForRequest("GEMINI");
     const primaryModel = this.model;
     const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
@@ -1000,7 +1044,7 @@ class LLMService {
     let lastError = null;
 
     for (const modelName of modelsToTry) {
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      for (let attempt = 1; attempt <= Math.max(maxRetries, unavailableRetries); attempt++) {
         try {
           const fullText = await this._streamRequestForModel(
             geminiRequest,
@@ -1023,6 +1067,11 @@ class LLMService {
             error.message.includes("503") ||
             error.message.includes("UNAVAILABLE") ||
             error.message.includes(ERROR_HIGH_DEMAND);
+          // Same-model retry with backoff while the capacity blip lasts.
+          if (isModelUnavailable && attempt < unavailableRetries) {
+            await delay(2000 * attempt);
+            continue;
+          }
 
           if (isModelUnavailable && modelName !== modelsToTry.at(-1)) {
             // Rotate API key on rate limit before trying next model
@@ -1411,13 +1460,6 @@ class LLMService {
           };
         } catch (error) {
           lastError = error;
-
-          const isModelUnavailable =
-            error.message.includes("503") ||
-            error.message.includes("UNAVAILABLE") ||
-            error.message.includes(ERROR_HIGH_DEMAND) ||
-            error.message.includes("quota") ||
-            error.message.includes("rate limit");
 
           if (!isModelUnavailable && modelName === this.model) {
             // Primary model failed for a non-availability reason; don't hide it

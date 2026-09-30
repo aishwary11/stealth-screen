@@ -276,35 +276,6 @@ async function main() {
       const looksError = (t) =>
         /failed|error|unavailable|rate limit|not initialized/i.test(t.slice(0, 80));
 
-      // A terminal ERROR message (e.g. a genuine Gemini 429 after repeated
-      // captures) still proves the pipeline works, but the docs screenshot
-      // deserves a real answer — retry once after a cool-off.
-      if (hasContent && looksError(fullText)) {
-        console.log("[retry] terminal message was an error — retrying capture once");
-        await new Promise((r) => setTimeout(r, 20000));
-        await mainPage
-          .locator("#skillIndicator")
-          .click()
-          .catch(() => {});
-        const retried = await llmPage
-          .waitForFunction(
-            () => {
-              const el = document.getElementById("response-content");
-              return (
-                el && !el.classList.contains("hidden") && (el.textContent || "").trim().length > 40
-              );
-            },
-            { timeout: 360000 },
-          )
-          .then(() => true)
-          .catch(() => false);
-        if (retried) {
-          const t = await llmPage.evaluate(() =>
-            (document.getElementById("response-content").textContent || "").trim(),
-          );
-          if (!looksError(t)) fullText = t;
-        }
-      }
       record(
         "LLM pipeline produced its terminal message",
         hasContent,
