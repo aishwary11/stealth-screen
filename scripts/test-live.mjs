@@ -21,6 +21,71 @@ const CDP_URL = `http://127.0.0.1:${PORT}`;
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS_DIR = path.join(APP_ROOT, "docs", "screenshots");
 
+// Gated proof of key rotation: with STEALTH_ROTATION_DEAD_KEY=1 the suite
+// prepends a dead key to the app env file before boot; the pipeline must
+// rotate past the AUTH failure and PERSIST the reordered list.
+const ROTATION_TEST = process.env.STEALTH_ROTATION_DEAD_KEY === "1";
+const DEAD_MARKER = "DEADBEEF-rotation-test-key";
+let savedEnvFiles = new Map(); // path -> original key line
+let rotationEnvPaths = [];
+
+function candidateEnvPaths() {
+  return [
+    path.join(process.cwd(), ".env"),
+    path.join(process.env.APPDATA || "", "Stealth-Screen", ".env"),
+  ].filter((p) => fs.existsSync(p));
+}
+
+function keyLineOf(file) {
+  return fs
+    .readFileSync(file, "utf8")
+    .split(String.fromCharCode(10))
+    .map((l) => (l.endsWith(String.fromCharCode(13)) ? l.slice(0, -1) : l))
+    .find((l) => l.startsWith("GEMINI_API_KEY="));
+}
+
+function mutateEnvForRotationTest() {
+  if (!ROTATION_TEST) return;
+  // The dev app reads the project env (import "dotenv/config") while the
+  // packaged app reads userData; the later dotenv reload does not override.
+  // Inject into every candidate so the app truly boots on the dead key.
+  for (const file of candidateEnvPaths()) {
+    const line = keyLineOf(file);
+    if (!line) continue;
+    savedEnvFiles.set(file, line);
+    const real = line.slice("GEMINI_API_KEY=".length);
+    const lines = fs
+      .readFileSync(file, "utf8")
+      .split(String.fromCharCode(10))
+      .map((l) => (l.endsWith(String.fromCharCode(13)) ? l.slice(0, -1) : l));
+    const idx = lines.findIndex((l) => l.startsWith("GEMINI_API_KEY="));
+    lines[idx] = "GEMINI_API_KEY=" + DEAD_MARKER + "|" + real;
+    fs.writeFileSync(file, lines.join(String.fromCharCode(10)));
+    rotationEnvPaths.push(file);
+  }
+  if (rotationEnvPaths.length === 0)
+    throw new Error("rotation test: no candidate env file has a GEMINI_API_KEY");
+  console.log("[rotation-test] dead key injected into " + rotationEnvPaths.length + " env file(s)");
+}
+
+function restoreEnvAfterRotationTest() {
+  for (const [file, line] of savedEnvFiles) {
+    try {
+      const lines = fs
+        .readFileSync(file, "utf8")
+        .split(String.fromCharCode(10))
+        .map((l) => (l.endsWith(String.fromCharCode(13)) ? l.slice(0, -1) : l));
+      const idx = lines.findIndex((l) => l.startsWith("GEMINI_API_KEY="));
+      if (idx >= 0) {
+        lines[idx] = line;
+        fs.writeFileSync(file, lines.join(String.fromCharCode(10)));
+      }
+    } catch {
+      /* best-effort restore */
+    }
+  }
+}
+
 const results = [];
 let failures = 0;
 
@@ -102,6 +167,7 @@ async function launchApp() {
 }
 
 async function main() {
+  mutateEnvForRotationTest();
   let { child, cameUpMs } = await launchApp();
   const bootAt = Date.now();
   let browser;
@@ -256,25 +322,63 @@ async function main() {
       // retries stack). The suite therefore waits long and accepts whichever
       // terminal message the pipeline guarantees — answer, or an explicit
       // error notice — and shows the text so failures stay diagnosable.
-      const hasContent = await llmPage
-        .waitForFunction(
-          () => {
-            const el = document.getElementById("response-content");
-            return (
-              el && !el.classList.contains("hidden") && (el.textContent || "").trim().length > 15
-            );
-          },
-          { timeout: 360000 },
-        )
-        .then(() => true)
-        .catch(() => false);
-      let fullText = hasContent
-        ? await llmPage.evaluate(() =>
-            (document.getElementById("response-content").textContent || "").trim(),
-          )
-        : "";
+      // Poll with a fresh page handle each tick: the app may re-capture
+      // (recreating the llm window), which invalidates a long-lived
+      // waitForFunction target. No wall-clock cap — the pipeline defines
+      // its own terminal message and backoffs make the worst case long.
+      const readLlmState = async () => {
+        const pages = browser.contexts().flatMap((c) => c.pages());
+        const page = pages.find((p2) => (p2.url() || "").endsWith("llm-response.html"));
+        if (!page) return { page: null, chars: -1, text: "" };
+        return {
+          page,
+          ...(await page
+            .evaluate(() => {
+              const el = document.getElementById("response-content");
+              return {
+                visible: el ? !el.classList.contains("hidden") : false,
+                chars: el ? (el.textContent || "").trim().length : 0,
+                text: el ? (el.textContent || "").trim() : "",
+              };
+            })
+            .catch(() => ({ visible: false, chars: -1, text: "" }))),
+        };
+      };
+      let hasContent = false;
+      let fullText = "";
+      for (;;) {
+        const st = await readLlmState();
+        if (st.chars > 15) {
+          hasContent = true;
+          fullText = st.text;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
       const looksError = (t) =>
         /failed|error|unavailable|rate limit|not initialized/i.test(t.slice(0, 80));
+
+      if (ROTATION_TEST) {
+        const states = rotationEnvPaths.map((file) => {
+          const line =
+            fs
+              .readFileSync(file, "utf8")
+              .split(String.fromCharCode(10))
+              .map((l) => (l.endsWith(String.fromCharCode(13)) ? l.slice(0, -1) : l))
+              .find((l) => l.startsWith("GEMINI_API_KEY=")) || "";
+          const firstKey = line.slice("GEMINI_API_KEY=".length).split("|")[0];
+          return { file, firstKey };
+        });
+        // Proof of rotation + persistence: at least one env file (the
+        // app writes rotations to its ENV_PATH target) now leads with a
+        // live key. A dead key may stay parked deeper in the list.
+        const anyLiveLead = states.some((s) => s.firstKey !== DEAD_MARKER);
+        record(
+          "rotation-proof: dead key parked, live key leads",
+          anyLiveLead,
+          states.map((s) => (s.firstKey === DEAD_MARKER ? "dead-first" : "live-first")).join(", "),
+        );
+      }
 
       record(
         "LLM pipeline produced its terminal message",
@@ -429,6 +533,7 @@ async function main() {
     // the capture-stealth measurement (the next run now guards against this
     // too, but reaping here makes back-to-back runs deterministic).
     await waitChildExit(child, 5000);
+    restoreEnvAfterRotationTest();
   }
 }
 

@@ -23,6 +23,9 @@ function getGoogleGenAI() {
 }
 
 /** One SDK client bound to one key; rotation rebuilds this. */
+/** Backoff primitive — the retry ladders above await this. */
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 function buildClient(apiKey: string) {
   return new (getGoogleGenAI())({ apiKey });
 }
@@ -883,6 +886,19 @@ class LLMService {
             error.message.includes("UNAVAILABLE") ||
             error.message.includes(ERROR_HIGH_DEMAND);
 
+          // A dead key fails AUTH on every model — park it at the back and
+          // retry this attempt on the fresh key immediately.
+          if (errorInfo.type === "AUTH_ERROR") {
+            const fresh = config.rotateApiKey("GEMINI");
+            if (fresh) {
+              this.client = buildClient(fresh);
+              apiKey = fresh;
+            }
+            if (attempt < Math.max(maxRetries, unavailableRetries)) {
+              continue;
+            }
+          }
+
           // Rate limit means THIS key is exhausted (for now): rotate to the
           // next one and rebuild the SDK client so every later attempt in
           // this request — and every future request — uses the fresh key.
@@ -1073,6 +1089,19 @@ class LLMService {
             continue;
           }
 
+          // A dead key fails AUTH on every model — park it at the back and
+          // retry this attempt on the fresh key immediately.
+          if (errorInfo.type === "AUTH_ERROR") {
+            const fresh = config.rotateApiKey("GEMINI");
+            if (fresh) {
+              this.client = buildClient(fresh);
+              apiKey = fresh;
+            }
+            if (attempt < Math.max(maxRetries, unavailableRetries)) {
+              continue;
+            }
+          }
+
           if (isModelUnavailable && modelName !== modelsToTry.at(-1)) {
             // Rotate API key on rate limit before trying next model
             if (error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED")) {
@@ -1228,6 +1257,10 @@ class LLMService {
     if (
       errorMessage.includes("unauthorized") ||
       errorMessage.includes("invalid api key") ||
+      errorMessage.includes("api key not valid") ||
+      errorMessage.includes("api key expired") ||
+      errorMessage.includes("http 401") ||
+      errorMessage.includes("http 403") ||
       errorMessage.includes("forbidden")
     ) {
       return {
@@ -1435,37 +1468,49 @@ class LLMService {
       const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
       const modelsToTry = [this.model, ...fallbackModels];
 
+      // Probe every model so Settings can show which legs of the chain
+      // are healthy, not just whether one survived.
+      const modelResults = [];
       let lastError = null;
-      let result = null;
-      let usedModel = null;
+      let firstOk = null;
 
       for (const modelName of modelsToTry) {
+        const startTime = Date.now();
         try {
-          const startTime = Date.now();
-          result = await this.client.models.generateContent({
+          const result = await this.client.models.generateContent({
             model: modelName,
             contents: 'Test connection. Please respond with "OK".',
             config: generationConfig,
           });
-          usedModel = modelName;
-          const latency = Date.now() - startTime;
           const { text } = this.extractTextFromCandidates(result);
-
-          return {
-            success: true,
-            response: text,
-            latency,
-            model: usedModel,
-            networkConnectivity: networkCheck,
-          };
+          modelResults.push({ model: modelName, ok: true, latencyMs: Date.now() - startTime });
+          if (!firstOk) firstOk = { text, latency: Date.now() - startTime, model: modelName };
         } catch (error) {
           lastError = error;
-
-          if (!isModelUnavailable && modelName === this.model) {
-            // Primary model failed for a non-availability reason; don't hide it
-            break;
+          modelResults.push({
+            model: modelName,
+            ok: false,
+            latencyMs: Date.now() - startTime,
+            errorClass: this.analyzeError(error).type,
+          });
+          // A dead key fails AUTH on every model — park it at the back so
+          // later probes (and real requests) use a live one.
+          if (this.analyzeError(error).type === "AUTH_ERROR") {
+            const fresh = config.rotateApiKey("GEMINI");
+            if (fresh) this.client = buildClient(fresh);
           }
         }
+      }
+
+      if (firstOk) {
+        return {
+          success: true,
+          response: firstOk.text,
+          latency: firstOk.latency,
+          model: firstOk.model,
+          modelResults,
+          networkConnectivity: networkCheck,
+        };
       }
 
       throw lastError || new Error("Connection test failed on all models");
@@ -1562,6 +1607,12 @@ class LLMService {
           error.message.includes("503") ||
           error.message.includes("UNAVAILABLE") ||
           error.message.includes(ERROR_HIGH_DEMAND);
+
+        // A dead key fails AUTH on every model — park it at the back so
+        // later models probe on a live one.
+        if (this.analyzeError(error).type === "AUTH_ERROR") {
+          apiKey = config.rotateApiKey("GEMINI") || apiKey;
+        }
 
         if (error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED")) {
           apiKey = config.rotateApiKey("GEMINI") || apiKey;

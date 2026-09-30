@@ -897,7 +897,14 @@ class MainWindowUI {
     try {
       const result = await window.electronAPI.testGeminiConnection();
       if (result.success) {
-        this.showNotification("Gemini connection test successful!", "success");
+        // Per-model health: show which legs of the fallback chain answered.
+        const health = (result.modelResults || [])
+          .map((m) => m.model.replace("gemini-", "") + (m.ok ? " ✓" : " ✗"))
+          .join("  ");
+        this.showNotification(
+          health ? "Gemini OK — " + health : "Gemini connection test successful!",
+          "success",
+        );
       } else {
         this.showNotification(`Connection test failed: ${result.error}`, "error");
       }

@@ -106,6 +106,14 @@ class ApplicationController {
 
   constructor() {
     this.isReady = false;
+
+    // Rotation must survive restarts: when the key cursor advances,
+    // rewrite GEMINI_API_KEY rotated-to-front in the .env this app loads.
+    config.setKeyRotationListener((service, reordered) => {
+      if (service !== "GEMINI") return;
+      process.env.GEMINI_API_KEY = reordered;
+      this.persistEnvUpdates({ GEMINI_API_KEY: reordered });
+    });
     this.starting = false;
     this.activeSkill = "capture";
     // Default to the configured language so the app opens with the expected language

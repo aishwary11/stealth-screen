@@ -18,7 +18,6 @@ function loadConfiguration(): void {
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
-        enableRemoteModule: false,
         preload: path.join(__dirname, "../main/preload.js"),
       },
     },
@@ -120,6 +119,14 @@ export function getApiKeyForRequest(service: string): string | undefined {
   return keys[_currentKeyIndex % keys.length];
 }
 
+// Hook the host app installs so rotation state survives restarts:
+// the current cursor is written to .env as a rotated-to-front key list.
+let _onKeyRotated: ((service: string, reordered: string) => void) | null = null;
+
+export function setKeyRotationListener(fn: (service: string, reordered: string) => void): void {
+  _onKeyRotated = fn;
+}
+
 export function rotateApiKey(service: string): string | undefined {
   const keys = getApiKeys(service);
   if (keys.length <= 1) return keys[0];
@@ -131,6 +138,15 @@ export function rotateApiKey(service: string): string | undefined {
       keys.length +
       String.fromCodePoint(10),
   );
+  // Park the exhausted key at the back: the env var itself is rewritten
+  // rotated-to-front, so a restart resumes on the healthy key and a
+  // healthy key is never retried first while a quota window is open.
+  const reordered = [...keys.slice(_currentKeyIndex), ...keys.slice(0, _currentKeyIndex)].join("|");
+  try {
+    _onKeyRotated?.(service, reordered);
+  } catch {
+    /* persistence hook must never break rotation */
+  }
   return keys[_currentKeyIndex];
 }
 

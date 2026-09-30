@@ -233,7 +233,15 @@ interface ElectronAPI {
   // Gemini
   setGeminiApiKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
   getGeminiStatus: () => Promise<GeminiStatus>;
-  testGeminiConnection: () => Promise<{ success: boolean; error?: string }>;
+  testGeminiConnection: () => Promise<{
+    success: boolean;
+    error?: string;
+    response?: string;
+    latency?: number;
+    model?: string;
+    /** Per-model probe matrix: which legs of the fallback chain are healthy. */
+    modelResults?: Array<{ model: string; ok: boolean; latencyMs: number; errorClass?: string }>;
+  }>;
 
   // Settings
   showSettings: () => Promise<void>;
