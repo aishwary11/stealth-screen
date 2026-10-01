@@ -7,6 +7,7 @@ dist/
 bin/
 .DS_Store
 *.log
+logs/
 .tokensave
 
 # TypeScript build output — compiled .js emitted alongside .ts in src/

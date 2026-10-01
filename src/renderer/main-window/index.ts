@@ -15,6 +15,8 @@ class MainWindowUI {
   isRecording = false;
   speechAvailable = false;
   _popoverHideTimeout: ReturnType<typeof setTimeout> | null = null;
+  /** Currently open settings menu (created by showSettingsMenu), if any. */
+  _settingsMenu: HTMLElement | null = null;
   _audioContext: AudioContext | null = null;
   _mediaStream: MediaStream | null = null;
   _scriptNode: ScriptProcessorNode | null = null;
@@ -232,8 +234,10 @@ class MainWindowUI {
 
     // Check for required elements (settingsIndicator is optional)
     if (this.settingsIndicator) {
-      this.settingsIndicator.addEventListener("click", () => {
+      this.settingsIndicator.addEventListener("click", (e) => {
+        e.stopPropagation();
         if (this.isInteractive) {
+          this.hideShortcutsPopover();
           this.showSettingsMenu();
         }
       });
@@ -304,8 +308,10 @@ class MainWindowUI {
         this.toggleShortcutsPopover();
       });
 
-      // Hover to show
+      // Hover to show — and dismiss the settings menu so the two
+      // overlays can never stack.
       this.infoButton.addEventListener("mouseenter", () => {
+        this.hideSettingsMenu();
         this.showShortcutsPopover();
       });
       // Queue hide when leaving the button
@@ -947,6 +953,12 @@ class MainWindowUI {
   }
 
   showSettingsMenu() {
+    // Mutually exclusive menus: opening one must dismiss the other, and a
+    // stale menu must never survive a window resize (it would otherwise
+    // float over whatever the resized window shows next).
+    this.hideShortcutsPopover();
+    this.hideSettingsMenu();
+
     const menu = document.createElement("div");
     menu.className = "settings-menu";
     menu.style.cssText = `
@@ -979,13 +991,24 @@ class MainWindowUI {
 
     const closeMenu = (e: MouseEvent) => {
       if (!menu.contains(e.target as Node) && !this.settingsIndicator?.contains(e.target as Node)) {
-        menu.remove();
+        this.hideSettingsMenu();
         document.removeEventListener("click", closeMenu);
       }
     };
     document.addEventListener("click", closeMenu);
 
     document.body.appendChild(menu);
+    this._settingsMenu = menu;
+  }
+
+  /** Remove the settings menu (and any stale duplicate) from the DOM. */
+  hideSettingsMenu() {
+    if (this._settingsMenu) {
+      this._settingsMenu.remove();
+      this._settingsMenu = null;
+    }
+    // Safety net: drop any menu div that lost its tracking reference.
+    document.querySelectorAll(".settings-menu").forEach((el) => el.remove());
   }
 
   createMenuItem(text: string, iconClass: string, onClick: () => void) {
@@ -1046,6 +1069,8 @@ class MainWindowUI {
     this.shortcutsPopover.classList.remove("is-open");
     // Shrink the window back to the toolbar.
     this.resizeWindowToContent();
+    // A window resize invalidates the absolutely-positioned settings menu.
+    this.hideSettingsMenu();
   }
 
   queueHideShortcutsPopover() {
