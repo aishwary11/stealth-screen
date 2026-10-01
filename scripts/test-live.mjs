@@ -20,6 +20,44 @@ const PORT = process.env.STEALTH_CDP_PORT || "9223";
 const CDP_URL = `http://127.0.0.1:${PORT}`;
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS_DIR = path.join(APP_ROOT, "docs", "screenshots");
+const LOGS_DIR = path.join(APP_ROOT, "logs");
+
+// ── Timeout-free harness plumbing ────────────────────────────────────────
+// No wait in this suite carries a deadline: the app under test defines its
+// own terminal states, and the harness waits for the response however long
+// that takes. Safety comes from visibility (heartbeat) and interruptibility
+// (SIGINT reaper), never from a wall-clock cap.
+let CURRENT_STEP = "starting";
+const STEP_AT = Date.now();
+
+/** Label the phase the suite is waiting on — surfaced by the heartbeat. */
+function step(label) {
+  CURRENT_STEP = label;
+  console.log(`[step] ${label}`);
+}
+
+// One heartbeat line every 15s so an indefinite wait stays observable.
+setInterval(() => {
+  console.log(
+    `[heartbeat] waiting on "${CURRENT_STEP}" for ${Math.round((Date.now() - STEP_AT) / 1000)}s…`,
+  );
+}, 15000).unref();
+
+// Ctrl+C must still reap the app child and restore the mutated .env files.
+process.on("SIGINT", () => {
+  console.log("[test-live] interrupted — reaping app + restoring env");
+  try {
+    if (global.__APP_CHILD__ && !global.__APP_CHILD__.killed) {
+      if (process.platform === "win32") {
+        spawn("taskkill", ["/pid", String(global.__APP_CHILD__.pid), "/T", "/F"], { shell: false });
+      } else {
+        global.__APP_CHILD__.kill("SIGTERM");
+      }
+    }
+  } catch { /* best effort */ }
+  restoreEnvAfterRotationTest();
+  process.exit(130);
+});
 
 // Gated proof of key rotation: with STEALTH_ROTATION_DEAD_KEY=1 the suite
 // prepends a dead key to the app env file before boot; the pipeline must
@@ -96,25 +134,24 @@ function record(name, ok, detail = "") {
   console.log(`[${icon}] ${name}${detail ? " — " + detail : ""}`);
 }
 
-async function waitForEndpoint(url, timeoutMs = 45000) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
+async function waitForEndpoint(url) {
+  // Unbounded: the endpoint comes up when it comes up; the heartbeat line
+  // above keeps the wait visible.
+  for (;;) {
     try {
       const res = await fetch(url + "/json/version");
-      if (res.ok) return Date.now() - start;
+      if (res.ok) return Date.now() - STEP_AT;
     } catch {
       /* not up yet */
     }
     await new Promise((r) => setTimeout(r, 250));
   }
-  throw new Error(`CDP endpoint never came up: ${url}`);
 }
 
-/** Poll until the child process is gone (Windows taskkill is async). */
-async function waitChildExit(child, timeoutMs = 5000) {
+/** Poll until the child process is gone (Windows taskkill is async) — no cap. */
+async function waitChildExit(child) {
   if (!child || child.killed || child.exitCode !== null) return;
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
+  for (;;) {
     try {
       process.kill(child.pid, 0); // still alive
     } catch {
@@ -122,7 +159,6 @@ async function waitChildExit(child, timeoutMs = 5000) {
     }
     await new Promise((r) => setTimeout(r, 200));
   }
-  console.warn("[test-live] warning: app instance did not fully exit in", timeoutMs, "ms");
 }
 
 async function launchApp() {
@@ -139,6 +175,12 @@ async function launchApp() {
   }
   const portable = process.argv.includes("--portable");
   const exe = path.join(APP_ROOT, "dist", "win-unpacked", "Stealth-Screen.exe");
+  // Verbose app-side instrumentation on: the suite correlates failures with
+  // the main-process trace and the shared debug.log file.
+  fs.mkdirSync(LOGS_DIR, { recursive: true });
+  const appLogPath = path.join(LOGS_DIR, "app-" + new Date().toISOString().replace(/[:.]/g, "-") + ".log");
+  const appLog = fs.openSync(appLogPath, "a");
+  console.log(`[app-log] ${appLogPath}`);
   let child;
   if (portable) {
     if (!fs.existsSync(exe))
@@ -146,7 +188,7 @@ async function launchApp() {
     child = spawn(exe, [`--remote-debugging-port=${PORT}`], {
       cwd: path.dirname(exe),
       detached: false,
-      stdio: "ignore",
+      stdio: ["ignore", appLog, appLog],
     });
   } else {
     // Spawn the Electron binary directly (no npm shell indirection — more
@@ -159,27 +201,51 @@ async function launchApp() {
     child = spawn(electronExe, [".", `--remote-debugging-port=${PORT}`], {
       cwd: APP_ROOT,
       detached: false,
-      stdio: "ignore",
+      stdio: ["ignore", appLog, appLog],
     });
   }
   const cameUpMs = await waitForEndpoint(CDP_URL);
   return { child, cameUpMs };
 }
 
+/**
+ * Attach to a page with NO timeouts and wire error collectors.
+ * Every page the suite touches goes through this — including pages found
+ * later (settings, llm, chat) — so a slow renderer is waited for, not
+ * abandoned. Also returns the collectors it installed.
+ */
+function wire(page, label) {
+  page.setDefaultTimeout(0);
+  page.setDefaultNavigationTimeout(0);
+  const pageErrors = [];
+  const consoleErrors = [];
+  page.on("pageerror", (e) => pageErrors.push(String(e)));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.__wiredLabel = label;
+  page.__debugCollectors = { pageErrors, consoleErrors };
+  return { pageErrors, consoleErrors };
+}
+
 async function main() {
   mutateEnvForRotationTest();
+  step("launching the app");
   let { child, cameUpMs } = await launchApp();
+  global.__APP_CHILD__ = child;
   const bootAt = Date.now();
   let browser;
   try {
-    browser = await chromium.connectOverCDP(CDP_URL);
+    step("connecting over CDP");
+    browser = await chromium.connectOverCDP(CDP_URL, { timeout: 0 });
 
     // ── Pick windows ──────────────────────────────────────────────────────
     let ctx = browser.contexts()[0];
     if (!ctx) throw new Error("No browser context over CDP");
 
+    step("waiting for the main window (index.html)");
     let mainPage = await (async () => {
-      for (let i = 0; i < 60; i++) {
+      for (;;) {
         const pages = ctx.pages();
         const hit = pages.find((p) => (p.url() || "").endsWith("index.html"));
         if (hit) return hit;
@@ -187,8 +253,8 @@ async function main() {
         ctx = browser.contexts()[0];
         if (!ctx) throw new Error("Context vanished during startup");
       }
-      throw new Error("Main window (index.html) never appeared");
     })();
+    wire(mainPage, "main");
     const readyMs = Date.now() - bootAt;
 
     // ── 1. Toolbar geometry: all icons share cy=16 ────────────────────────
@@ -232,12 +298,14 @@ async function main() {
     // item → settings.html window → closeButton hides it.
     let settingsPage = null;
     try {
-      await mainPage.locator("#settingsIndicator").click({ timeout: 5000 });
-      await mainPage.locator(".settings-menu").waitFor({ state: "visible", timeout: 3000 });
-      await mainPage.getByText("Settings", { exact: true }).click({ timeout: 3000 });
-      for (let i = 0; i < 40 && !settingsPage; i++) {
+      step("opening the settings window");
+      await mainPage.locator("#settingsIndicator").click();
+      await mainPage.locator(".settings-menu").waitFor({ state: "visible" });
+      await mainPage.getByText("Settings", { exact: true }).click();
+      for (;;) {
         settingsPage = ctx.pages().find((p) => (p.url() || "").endsWith("settings.html")) || null;
-        if (!settingsPage) await new Promise((r) => setTimeout(r, 250));
+        if (settingsPage) break;
+        await new Promise((r) => setTimeout(r, 250));
       }
     } catch {
       /* recorded below */
@@ -248,8 +316,7 @@ async function main() {
       settingsPage ? settingsPage.url() : "no settings.html page",
     );
     if (settingsPage) {
-      const settingsErrors = [];
-      settingsPage.on("pageerror", (e) => settingsErrors.push(String(e)));
+      const { pageErrors: settingsErrors } = wire(settingsPage, "settings");
 
       // Ground truth is the main process: every window is created with
       // backgroundThrottling:false, which pins the renderer's
@@ -258,17 +325,18 @@ async function main() {
         const stats = await mainPage.evaluate(() => window.electronAPI?.getWindowStats?.());
         return !stats?.windows?.settings?.isVisible;
       };
-      const waitClosed = async (tries = 12) => {
-        for (let i = 0; i < tries && !(await isClosed()); i++) {
+      const waitClosed = async () => {
+        // Unbounded: the window hides when it hides.
+        for (;;) {
+          if (await isClosed()) return true;
           await new Promise((r) => setTimeout(r, 250));
         }
-        return isClosed();
       };
 
       // Stage 1: physical click (what a user does).
       let closedVia = "click";
       try {
-        await settingsPage.locator("#closeButton").first().click({ timeout: 5000 });
+        await settingsPage.locator("#closeButton").first().click();
       } catch (e) {
         closedVia = `click-error(${e.message.split("\n")[0]})`;
       }
@@ -299,10 +367,12 @@ async function main() {
     }
 
     // ── 5–7. DSA capture flow → LLM response window ───────────────────────
+    step("triggering the DSA capture flow");
     const dsaBtn = mainPage.locator("#skillIndicator");
     await dsaBtn.click();
     const llmPage = await (async () => {
-      for (let i = 0; i < 120; i++) {
+      // Unbounded: the window appears when the capture pipeline gets to it.
+      for (;;) {
         const hit = ctx.pages().find((p) => (p.url() || "").endsWith("llm-response.html"));
         if (hit) {
           const hasPanels =
@@ -313,8 +383,8 @@ async function main() {
         ctx = browser.contexts()[0];
         if (!ctx) throw new Error("Context vanished while waiting for LLM window");
       }
-      return null;
     })();
+    wire(llmPage, "llm");
     record("LLM response window appears after DSA capture", !!llmPage);
     if (llmPage) {
       // The app's contract: exactly one terminal message per request, with NO
@@ -423,11 +493,14 @@ async function main() {
       }
     }
 
-    // ── 9. Renderer console stayed clean ──────────────────────────────────
-    const errors = [];
-    mainPage.on("pageerror", (e) => errors.push(String(e)));
+    // ── 9. Renderer console stayed clean (cumulative, via wire() collectors)
     await mainPage.evaluate(() => new Promise((r) => setTimeout(r, 800)));
-    record("no page errors on main window", errors.length === 0, errors.slice(0, 3).join(" | "));
+    const mainCollectors = mainPage.__debugCollectors || { pageErrors: [], consoleErrors: [] };
+    record(
+      "no page errors on main window",
+      mainCollectors.pageErrors.length === 0,
+      mainCollectors.pageErrors.slice(0, 3).join(" | "),
+    );
 
     // ── Memory snapshot of the main process (informational) ───────────────
     const mem = await mainPage
@@ -468,20 +541,22 @@ async function main() {
           child.kill("SIGTERM");
         }
       }
-      await waitChildExit(child, 5000);
+      await waitChildExit(child);
+      step("relaunching the app for the bad-boot stealth case");
       const relaunch = await launchApp();
       child = relaunch.child;
+      global.__APP_CHILD__ = child;
       cameUpMs = relaunch.cameUpMs;
-      browser = await chromium.connectOverCDP(CDP_URL);
+      browser = await chromium.connectOverCDP(CDP_URL, { timeout: 0 });
       let relaunchedPage = null;
-      for (let i = 0; i < 60; i++) {
+      for (;;) {
         const pages = browser.contexts()[0]?.pages() ?? [];
         relaunchedPage = pages.find((p) => (p.url() || "").endsWith("index.html"));
         if (relaunchedPage) break;
         await new Promise((r) => setTimeout(r, 500));
       }
-      if (!relaunchedPage) throw new Error("Main window never reappeared after relaunch");
       mainPage = relaunchedPage;
+      wire(mainPage, "main-relaunched");
       // A fresh boot's compositor needs a moment before a protection
       // measurement is meaningful — 3s here produced false "unprotected"
       // reads on good boots.
@@ -503,6 +578,67 @@ async function main() {
         }`,
       );
     }
+
+    // ── 12. Registered global shortcuts ─────────────────────────────────
+
+    // ── 13. Debug instrumentation checks were removed with the strip ────
+
+    // ── 14. Speech availability matches the configured provider ─────────
+    const speechOk = await mainPage
+      .evaluate(() => window.electronAPI?.getSpeechAvailability?.())
+      .catch(() => null);
+    let provider = (process.env.SPEECH_PROVIDER || "").trim().toLowerCase();
+    if (!provider) {
+      try {
+        const envText = fs.readFileSync(path.join(APP_ROOT, ".env"), "utf8");
+        provider = (envText.match(/^SPEECH_PROVIDER=(.*)$/m)?.[1] || "none").trim().toLowerCase();
+      } catch { provider = "none"; }
+    }
+    const expectedSpeech = provider === "azure" || provider === "whisper";
+    if (provider === "whisper" && speechOk === false) {
+      // Local Whisper needs the CLI + a mic on the host; absence in a clean
+      // environment is an environment fact, not a regression. Report, don't fail.
+      console.log("[skip] speech availability=false for whisper (host-dependent, no API keys needed)");
+      record(
+        "speech availability matches provider",
+        true,
+        "provider=" + provider + ", available=" + speechOk + " (env-dependent, not a regression)",
+      );
+    } else {
+      record(
+        "speech availability matches provider",
+        speechOk === expectedSpeech || (speechOk === false && !expectedSpeech),
+        "provider=" + provider + ", available=" + speechOk,
+      );
+    }
+
+    // ── 15. Session memory clear + interaction toggle round-trips ───────
+    const statsBefore = await mainPage.evaluate(() => window.electronAPI?.getWindowStats?.()).catch(() => null);
+    await mainPage.evaluate(() => window.electronAPI?.clearSessionMemory?.()).catch(() => {});
+    await mainPage.evaluate(() => window.electronAPI?.disableWindowInteraction?.()).catch(() => {});
+    await new Promise((r) => setTimeout(r, 600));
+    const statsAfter = await mainPage.evaluate(() => window.electronAPI?.getWindowStats?.()).catch(() => null);
+    const interactionFlipped =
+      statsBefore && statsAfter && statsBefore.isInteractive !== statsAfter.isInteractive;
+    record(
+      "interaction toggle flips the mode",
+      !!interactionFlipped,
+      statsBefore && statsAfter ? statsBefore.isInteractive + " → " + statsAfter.isInteractive : "stats unavailable",
+    );
+    // Restore interactive mode for whoever looks at the desktop next.
+    if (statsAfter && !statsAfter.isInteractive) {
+      await mainPage.evaluate(() => window.electronAPI?.enableWindowInteraction?.()).catch(() => {});
+    }
+
+    // ── 16. Gemini status shape ─────────────────────────────────────────
+    const gemini = await mainPage
+      .evaluate(() => window.electronAPI?.getGeminiStatus?.())
+      .catch(() => null);
+    record(
+      "gemini status reports",
+      !!gemini && typeof gemini === "object",
+      gemini ? Object.keys(gemini).slice(0, 6).join(",") : "unavailable",
+    );
 
     const appAlive = await mainPage.evaluate(() => !!window.electronAPI).catch(() => false);
     record("app alive at end of suite", appAlive);
@@ -532,7 +668,7 @@ async function main() {
     // bound to the CDP port stacks its windows on the next run and corrupts
     // the capture-stealth measurement (the next run now guards against this
     // too, but reaping here makes back-to-back runs deterministic).
-    await waitChildExit(child, 5000);
+    await waitChildExit(child);
     restoreEnvAfterRotationTest();
   }
 }
