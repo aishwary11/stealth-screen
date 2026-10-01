@@ -85,6 +85,9 @@ class WindowManager {
       llmResponse: {
         width: 840,
         height: 480,
+        // setSize() height then maps 1:1 to the renderer's content height,
+        // which is what makes content-driven auto-fit exact.
+        useContentSize: true,
         file: "llm-response.html",
         title: "AI Response",
         alwaysOnTop: true,
@@ -801,7 +804,7 @@ class WindowManager {
     const positions = {
       main: { x: displayX + 50, y: displayY + topMargin },
       chat: { x: displayX + screenWidth - windowWidth - 50, y: displayY + topMargin },
-      llmResponse: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin },
+      llmResponse: { x: displayX + screenWidth - windowWidth - 20, y: displayY + topMargin },
       settings: { x: displayX + (screenWidth - windowWidth) / 2, y: displayY + topMargin },
     };
 
@@ -826,18 +829,14 @@ class WindowManager {
     const topMargin = 20;
     const startY = displayY + topMargin;
 
-    // Use the wider window for horizontal centering
-    const maxWidth = Math.max(mainWidth, llmWidth);
+    // Right-aligned stack: both windows hug the top-right corner so the
+    // coding answer sits where the eye already is, leaving the center of
+    // the screen to the app being used.
+    const rightMargin = 20;
+    const rightEdge = displayX + screenWidth - rightMargin;
 
-    // Center horizontally on the display
-    const xPosition = displayX + Math.round((screenWidth - maxWidth) / 2);
-
-    // Ensure windows don't go outside screen bounds horizontally
-    const adjustedMainX = Math.max(
-      displayX,
-      Math.min(displayX + screenWidth - mainWidth, xPosition),
-    );
-    const adjustedLlmX = Math.max(displayX, Math.min(displayX + screenWidth - llmWidth, xPosition));
+    const adjustedMainX = Math.max(displayX, rightEdge - mainWidth);
+    const adjustedLlmX = Math.max(displayX, rightEdge - llmWidth);
 
     // Position main window (top)
     const mainX = adjustedMainX;
@@ -1262,7 +1261,19 @@ class WindowManager {
     if (this.bindWindows) {
       this.positionBoundWindows();
     } else {
-      this.centerWindow(llmWindow);
+      // Keep the answer window pinned to the top-right edge (matches the
+      // unbound position policy) instead of re-centering after a resize.
+      const display = this.currentDisplay || screen.getPrimaryDisplay();
+      const {
+        x: displayX,
+        y: displayY,
+        width: screenWidth,
+      } = display.workArea || display.workAreaSize;
+      const [llmWidth] = llmWindow.getSize();
+      llmWindow.setPosition(
+        Math.max(displayX, displayX + screenWidth - llmWidth - 20),
+        displayY + 20,
+      );
     }
   }
 
@@ -1277,12 +1288,13 @@ class WindowManager {
     if (contentMetrics && typeof contentMetrics === "object") {
       // Prefer the real rendered content height (auto-fit, grows and shrinks);
       // fall back to the line-count estimate when not provided.
+      // +12 covers the layout's outer p-1.5 padding; +4 slack for rounding.
       const contentHeight = Number(contentMetrics.contentHeight);
       const lineCount = Number(contentMetrics.lineCount) || 20;
       if (contentHeight > 0) {
-        height = Math.min(Math.max(contentHeight + 40, 260), screenHeight * 0.8);
+        height = Math.min(Math.max(contentHeight + 16, 200), screenHeight * 0.8);
       } else {
-        height = Math.min(Math.max(lineCount * 22 + 80, 300), screenHeight * 0.8);
+        height = Math.min(Math.max(lineCount * 22 + 56, 240), screenHeight * 0.8);
       }
     }
 
@@ -1471,6 +1483,9 @@ class WindowManager {
             newY = displayY + topMargin + 100; // Slightly lower to avoid overlap
             break;
           case "llmResponse":
+            newX = displayX + displayWidth - windowWidth - 20;
+            newY = displayY + topMargin;
+            break;
           case "settings":
             newX = displayX + (displayWidth - windowWidth) / 2;
             newY = displayY + topMargin;

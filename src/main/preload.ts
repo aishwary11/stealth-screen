@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer } from "electron";
 // the ipcRenderer without exposing the entire object
 const RECEIVE_CHANNELS = [
   "load-settings",
+  "settings-window-shown",
   "recording-state-changed",
   "interaction-mode-changed",
   "skill-updated",

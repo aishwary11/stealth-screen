@@ -449,16 +449,18 @@
       }
 
       function measureContentHeight() {
+        // Measure the scrollHeight of the content element itself, NOT the
+        // fixed-height (h-full) wrapper: wrappers clamp to the current window
+        // height, which would freeze auto-fit at whatever size we had before.
         const split = document.getElementById("split-layout");
-        const full = document.getElementById("full-content");
         if (split && !split.classList.contains("hidden")) {
           const panels = [
-            document.querySelector(".code-panel .panel-content"),
-            document.querySelector(".text-panel .panel-content"),
+            document.getElementById("code-content"),
+            document.getElementById("text-content"),
           ].filter((el) => el !== null);
           return panels.reduce((max, el) => Math.max(max, el.scrollHeight), 0);
         }
-        const inner = document.querySelector(".full-content-inner");
+        const inner = document.getElementById("full-markdown");
         return inner ? inner.scrollHeight : 0;
       }
 

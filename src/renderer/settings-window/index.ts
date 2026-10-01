@@ -387,8 +387,14 @@ document.addEventListener("DOMContentLoaded", () => {
         // Add selection to clicked icon
         iconElement.classList.add("selected");
 
-        // Save the selection - this should trigger the app icon change
-        window.api.send("save-settings", { selectedIcon: icon.key });
+        // Save the selection - this should trigger the app icon change.
+        // Invoke path (not the legacy send) so the update actually reaches
+        // main and the disguise icon switches immediately.
+        if (window.electronAPI?.saveSettings) {
+          window.electronAPI.saveSettings({ selectedIcon: icon.key });
+        } else {
+          window.api.send("save-settings", { selectedIcon: icon.key });
+        }
 
         // Show visual feedback - one-shot pulse, no timers
         iconElement.animate(

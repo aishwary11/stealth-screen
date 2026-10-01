@@ -819,6 +819,14 @@ class ApplicationController {
       return this.saveSettings(settings);
     });
 
+    // Legacy fire-and-forget path: the settings window (and icon grid) save
+    // through window.api.send("save-settings"), which cannot invoke a
+    // handle. Without this listener every settings change was silently
+    // dropped — only the coding-language select ever persisted.
+    ipcMain.on("save-settings", (_event, settings) => {
+      this.saveSettings(settings);
+    });
+
     ipcMain.handle("update-app-icon", (_event, iconKey) => {
       return this.updateAppIcon(iconKey);
     });
@@ -827,6 +835,10 @@ class ApplicationController {
       this.activeSkill = skill;
       windowManager.broadcastToAllWindows("skill-changed", { skill });
       return { success: true };
+    });
+
+    ipcMain.handle("update-selected-icon", (_event, iconKey) => {
+      return this.saveSettings({ selectedIcon: iconKey });
     });
 
     ipcMain.handle("restart-app-for-stealth", () => {
