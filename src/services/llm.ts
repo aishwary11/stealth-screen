@@ -1,5 +1,7 @@
 // @ts-nocheck
 
+import { randomInt } from "node:crypto";
+
 const ERR_LLM_NOT_INITIALIZED = "ERR_LLM_NOT_INITIALIZED";
 const LLM_GEMINI_ENABLE_FALLBACK = "llm.gemini.enableFallbackMethod";
 const LLM_GEMINI_FALLBACK_ENABLED = "llm.gemini.fallbackEnabled";
@@ -7,7 +9,14 @@ const LLM_GEMINI_FALLBACK_MODELS = "llm.gemini.fallbackModels";
 const LLM_IDLE_TIMEOUT_MS = "llm.gemini.idleTimeoutMs";
 const ERROR_HIGH_DEMAND = "high demand";
 const RATE_LIMIT_ERROR = "RATE_LIMIT_ERROR";
-const API_RATE_LIMITED_MSG = "API rate limited. Try again shortly.";
+const LLM_GEMINI_MAX_RETRIES = "llm.gemini.maxRetries";
+
+// Retry-ladder outcomes, returned by _retryDecision below.
+const DECISION_SAME_MODEL = "same-model";
+const DECISION_CAPACITY_WAIT = "capacity-wait";
+const DECISION_NEXT_MODEL = "next-model";
+const DECISION_BACKOFF = "backoff";
+const DECISION_ABORT = "abort";
 
 // The Gemini SDK (plus its google-auth dependency tree) is lazy-required on
 // first client creation instead of imported at module load — the raw-HTTPS
@@ -26,6 +35,32 @@ function getGoogleGenAI() {
 /** Backoff primitive — the retry ladders above await this. */
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const QUOTA_WAIT_MAX_MS = 95000;
+// Free-tier daily caps name the quota metric (…PerDayPerProjectPerModel), and
+// no wait will clear them — the user has to change keys or wait for the reset.
+const QUOTA_DAILY_PATTERN = /perday|per\s+day/i;
+
+/**
+ * Google 429 bodies state exactly when the next request will be admitted
+ * ("Please retry in 51.86s", from the RPC RetryInfo). If that wait is short
+ * enough to honor inside one user-triggered request, return it in ms so the
+ * ladder can wait and retry instead of surrendering; else 0.
+ */
+function parseQuotaRetryDelayMs(message) {
+  try {
+    const match = /retry in ([0-9.]+)s/i.exec(String(message || ""));
+    if (match) {
+      const seconds = parseFloat(match[1]);
+      if (Number.isFinite(seconds) && seconds > 0 && seconds <= QUOTA_WAIT_MAX_MS / 1000) {
+        return Math.ceil(seconds * 1000);
+      }
+    }
+  } catch (_error) {
+    /* fall through */
+  }
+  return 0;
+}
+
 function buildClient(apiKey: string) {
   return new (getGoogleGenAI())({ apiKey });
 }
@@ -38,6 +73,8 @@ import sessionManager from "../main/session-manager";
 
 class LLMService {
   private client: any = null;
+  /** Key the current SDK client was built from, so rotation can rebind it. */
+  private _clientApiKey: string | null = null;
   private model: string | null = null;
   private isInitialized = false;
   private requestCount = 0;
@@ -56,6 +93,7 @@ class LLMService {
 
     try {
       this.client = buildClient(apiKey);
+      this._clientApiKey = apiKey;
       this.model = config.get("llm.gemini.model");
       this.isInitialized = true;
     } catch (error) {
@@ -88,6 +126,13 @@ class LLMService {
     return request;
   }
 
+  /** Accept both the SDK shape (candidates) and the legacy bare-array shape. */
+  _normalizeCandidates(response) {
+    if (Array.isArray(response?.candidates)) return response.candidates;
+    if (Array.isArray(response)) return response;
+    return [];
+  }
+
   extractTextFromCandidates(response) {
     // New @google/genai SDK exposes response.text as a convenience getter.
     if (response && typeof response.text === "string" && response.text.trim().length > 0) {
@@ -98,11 +143,7 @@ class LLMService {
       };
     }
 
-    const candidates = Array.isArray(response?.candidates)
-      ? response.candidates
-      : Array.isArray(response)
-        ? response
-        : [];
+    const candidates = this._normalizeCandidates(response);
 
     if (!candidates.length) {
       throw new Error("No candidates in Gemini response");
@@ -195,25 +236,7 @@ class LLMService {
       }
 
       // Execute with retries/timeout - try alternative method first for network reliability
-      let responseText;
-      const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
-      try {
-        if (preferAlternative) {
-          responseText = await this.executeAlternativeRequest(request);
-        } else {
-          responseText = await this.executeRequest(request);
-        }
-      } catch (_error) {
-        const secondaryFn = preferAlternative
-          ? this.executeRequest.bind(this)
-          : this.executeAlternativeRequest.bind(this);
-
-        try {
-          responseText = await secondaryFn(request);
-        } catch (secondaryError) {
-          throw secondaryError;
-        }
-      }
+      const responseText = await this._executeWithAlternateTransport(request);
 
       // Enforce language in code fences if provided
       const finalResponse = programmingLanguage
@@ -374,24 +397,7 @@ class LLMService {
         programmingLanguage,
       );
 
-      const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
-      let response;
-      try {
-        if (preferAlternative) {
-          response = await this.executeAlternativeRequest(geminiRequest);
-        } else {
-          response = await this.executeRequest(geminiRequest);
-        }
-      } catch (_error) {
-        const secondaryFn = preferAlternative
-          ? this.executeRequest.bind(this)
-          : this.executeAlternativeRequest.bind(this);
-        try {
-          response = await secondaryFn(geminiRequest);
-        } catch (secondaryError) {
-          throw secondaryError;
-        }
-      }
+      const response = await this._executeWithAlternateTransport(geminiRequest);
 
       // Enforce language in code fences if programmingLanguage specified
       const finalResponse = programmingLanguage
@@ -462,7 +468,10 @@ class LLMService {
           streamed: true,
         },
       };
-    } catch (_error) {
+    } catch (error) {
+      // Streaming failed (transport or model). The non-streaming path returns
+      // the same shape, so the caller still renders one final response.
+      console.error("[LLM] text stream failed, using the non-streaming path:", error);
       return this.processTextWithSkill(text, activeSkill, sessionMemory, programmingLanguage);
     }
   }
@@ -472,6 +481,7 @@ class LLMService {
     activeSkill,
     sessionMemory = [],
     programmingLanguage = null,
+    envelopeAttempted = false,
   ) {
     if (!this.isInitialized) {
       throw new Error(ERR_LLM_NOT_INITIALIZED);
@@ -488,24 +498,7 @@ class LLMService {
         programmingLanguage,
       );
 
-      const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
-      let response;
-      try {
-        if (preferAlternative) {
-          response = await this.executeAlternativeRequest(geminiRequest);
-        } else {
-          response = await this.executeRequest(geminiRequest);
-        }
-      } catch (_error) {
-        const secondaryFn = preferAlternative
-          ? this.executeRequest.bind(this)
-          : this.executeAlternativeRequest.bind(this);
-        try {
-          response = await secondaryFn(geminiRequest);
-        } catch (secondaryError) {
-          throw secondaryError;
-        }
-      }
+      const response = await this._executeWithAlternateTransport(geminiRequest);
 
       // Enforce language in code fences if programmingLanguage specified
       const finalResponse = programmingLanguage
@@ -529,15 +522,19 @@ class LLMService {
       // OpenCluely-style envelope: before showing any static fallback,
       // give the full non-streaming pipeline one whole attempt - it
       // retries models with backoff and uses the alternate HTTP method.
-      try {
-        return await this.processTranscriptionWithIntelligentResponse(
-          text,
-          activeSkill,
-          sessionMemory,
-          programmingLanguage,
-        );
-      } catch (_envelopeError) {
-        // fall through to the static fallback below
+      // Bounded to one extra attempt so a long outage cannot recurse.
+      if (!envelopeAttempted) {
+        try {
+          return await this.processTranscriptionWithIntelligentResponse(
+            text,
+            activeSkill,
+            sessionMemory,
+            programmingLanguage,
+            true,
+          );
+        } catch (_envelopeError) {
+          // fall through to the static fallback below
+        }
       }
       if (config.get(LLM_GEMINI_FALLBACK_ENABLED)) {
         return this.generateIntelligentFallbackResponse(text, activeSkill);
@@ -557,17 +554,20 @@ class LLMService {
       const languageMeta = getProgrammingLanguageMeta(programmingLanguage);
       const fenceTag = languageMeta.fenceTag || "text";
 
-      // Replace all triple-backtick fences' language token with the selected tag
-      const replacedBackticks = text.replace(/```([^\n]*)\n/g, (match, info) => {
+      // Rewrite each opening fence's language token to the selected tag, one
+      // line at a time. Matching the line without its newline keeps the regex
+      // linear — the newline stays in the text and is never backtracked over.
+      const replacedBackticks = text.replace(/```([^\n]*)/g, (match, info) => {
         const current = (info || "").trim();
         // If already the desired fenceTag as the first token, keep as is
         if (current.split(/\s+/)[0].toLowerCase() === fenceTag) return match;
-        return "```" + fenceTag + "\n";
+        return "```" + fenceTag;
       });
 
       // Optionally normalize tildes fences to backticks with correct tag
-      return replacedBackticks.replace(/~~~([^\n]*)\n/g, () => "```" + fenceTag + "\n");
-    } catch (_error) {
+      return replacedBackticks.replace(/~~~([^\n]*)/g, () => "```" + fenceTag);
+    } catch (error) {
+      console.error("[LLM] fence-language normalization skipped:", error);
       return text;
     }
   }
@@ -824,130 +824,231 @@ class LLMService {
     return `Context: ${activeSkill.toUpperCase()} analysis request\n\nText to analyze:\n${text}`;
   }
 
-  /* eslint-disable sonarjs/cognitive-complexity */
-  async executeRequest(geminiRequest) {
-    const maxRetries = config.get("llm.gemini.maxRetries");
-    // A 503 is momentary serving-plane capacity loss, not a quota or key
-    // problem — retrying the SAME model after a short wait usually wins.
-    const unavailableRetries = 3;
-    let apiKey = config.getApiKeyForRequest("GEMINI");
-    const primaryModel = this.model;
-    const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
-    const modelsToTry = [primaryModel, ...fallbackModels];
-
+  /**
+   * Shared model-fallback policy behind every Gemini call: walk the primary
+   * model then the configured fallbacks, retry capacity blips on the same
+   * model, rotate dead or exhausted keys, and honour Google's short
+   * "retry in Xs" quota hint once per request.
+   */
+  async _runWithModelFallback(attemptFn, policy = {}) {
+    const models = [
+      this.model || config.get("llm.gemini.model"),
+      ...(config.get(LLM_GEMINI_FALLBACK_MODELS) || []),
+    ];
+    const state = { apiKey: config.getApiKeyForRequest("GEMINI"), quotaWaitUsed: false };
     let lastError = null;
 
-    for (const modelName of modelsToTry) {
-      for (let attempt = 1; attempt <= Math.max(maxRetries, unavailableRetries); attempt++) {
-        try {
-          const stallMs = config.get(LLM_IDLE_TIMEOUT_MS) * 3;
-          const stallGuard = new Promise((_, reject) =>
-            setTimeout(
-              () =>
-                reject(new Error("SDK request stalled: no completion for " + stallMs / 1000 + "s")),
-              stallMs,
-            ),
-          );
-          const result = await Promise.race([
-            this.client.models.generateContent({
-              model: modelName,
-              contents: geminiRequest.contents,
-              config: {
-                ...geminiRequest.generationConfig,
-                systemInstruction: geminiRequest.systemInstruction,
-              },
-            }),
-            stallGuard,
-          ]);
-
-          if (!result) {
-            throw new Error("Empty response from Gemini API");
-          }
-
-          const { text, finishReason } = this.extractTextFromCandidates(result);
-
-          if (finishReason === "MAX_TOKENS") {
-          }
-
-          return text;
-        } catch (error) {
-          const errorInfo = this.analyzeError(error);
-          lastError = error;
-
-          // Enhanced error logging for fetch failures
-          if (errorInfo.type === "NETWORK_ERROR") {
-          }
-
-          // For model-unavailable / overloaded / rate-limit errors, move to
-          // the next fallback model immediately instead of burning all retries.
-          const isModelUnavailable =
-            errorInfo.type === RATE_LIMIT_ERROR ||
-            error.message.includes("503") ||
-            error.message.includes("UNAVAILABLE") ||
-            error.message.includes(ERROR_HIGH_DEMAND);
-
-          // A dead key fails AUTH on every model — park it at the back and
-          // retry this attempt on the fresh key immediately.
-          if (errorInfo.type === "AUTH_ERROR") {
-            const fresh = config.rotateApiKey("GEMINI");
-            if (fresh) {
-              this.client = buildClient(fresh);
-              apiKey = fresh;
-            }
-            if (attempt < Math.max(maxRetries, unavailableRetries)) {
-              continue;
-            }
-          }
-
-          // Rate limit means THIS key is exhausted (for now): rotate to the
-          // next one and rebuild the SDK client so every later attempt in
-          // this request — and every future request — uses the fresh key.
-          const isUnavailable =
-            error.message.includes("503") ||
-            error.message.includes("UNAVAILABLE") ||
-            error.message.includes(ERROR_HIGH_DEMAND);
-
-          // Same-model retry with backoff while capacity blips last.
-          if (isUnavailable && attempt < unavailableRetries) {
-            await delay(2000 * attempt);
-            continue;
-          }
-
-          if (
-            errorInfo.type === RATE_LIMIT_ERROR ||
-            error.message.includes("429") ||
-            error.message.includes("RESOURCE_EXHAUSTED")
-          ) {
-            apiKey = config.rotateApiKey("GEMINI") || apiKey;
-            this.client = buildClient(apiKey);
-          }
-
-          if (isModelUnavailable && modelName !== modelsToTry[modelsToTry.length - 1]) {
-            break; // exit retry loop for this model and try next model
-          }
-
-          if (attempt === maxRetries) {
-            break; // exit retry loop for this model and try next model
-          }
-
-          // Use exponential backoff with jitter for network errors
-          const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
-          const retryMs = baseDelay * attempt + Math.random() * 1000;
-
-          await delay(retryMs);
-        }
-      }
+    for (const modelName of models) {
+      const position = this._modelPosition(modelName, models, policy);
+      const result = await this._runModelAttempts(attemptFn, position, state);
+      if (result.ok) return result.value;
+      lastError = result.error;
+      if (result.abort) break;
     }
 
-    const finalErrorInfo = this.analyzeError(lastError);
-    const finalError = new Error(
-      `Gemini API failed after trying ${modelsToTry.join(", ")}: ${lastError?.message}`,
-    );
-    finalError.errorAnalysis = finalErrorInfo;
-    finalError.originalError = lastError;
-    throw finalError;
+    throw this._ladderFailure(lastError, models);
   }
-  /* eslint-enable sonarjs/cognitive-complexity */
+
+  /** Retry budget and identity of one model's turn in the fallback ladder. */
+  _modelPosition(modelName, models, policy) {
+    const hardAttempts = Math.max(1, policy.hardAttempts || 1);
+    // A 503 is momentary serving-plane capacity loss, not a quota or key
+    // problem — retrying the SAME model after a short wait usually wins.
+    const capacityAttempts = policy.capacityAttempts || 3;
+    return {
+      modelName,
+      isPrimaryModel: modelName === models[0],
+      isLastModel: modelName === models.at(-1),
+      hardAttempts,
+      capacityAttempts,
+      maxAttempts: Math.max(hardAttempts, capacityAttempts),
+      giveUpOnPrimaryModel: !!policy.giveUpOnPrimaryModel,
+    };
+  }
+
+  /**
+   * Run one model's retry budget. Returns the value on success, or the last
+   * failure plus whether the whole ladder should stop.
+   */
+  async _runModelAttempts(attemptFn, position, state) {
+    let lastError = null;
+    for (let attempt = 1; attempt <= position.maxAttempts; attempt++) {
+      try {
+        return { ok: true, value: await attemptFn(position.modelName, state.apiKey, attempt) };
+      } catch (error) {
+        lastError = error;
+        const decision = await this._handleFailedAttempt(error, { ...position, attempt }, state);
+        if (decision === DECISION_ABORT) return { ok: false, error: lastError, abort: true };
+        if (decision === DECISION_NEXT_MODEL) return { ok: false, error: lastError };
+        // SAME_MODEL / CAPACITY_WAIT / BACKOFF: retry this model.
+      }
+    }
+    return { ok: false, error: lastError };
+  }
+
+  /**
+   * One failed attempt: park a dead or exhausted key, wait when the failure is
+   * worth retrying, and report where the ladder goes next.
+   */
+  async _handleFailedAttempt(error, position, state) {
+    const failure = this._classifyFailure(error);
+    const decision = this._retryDecision(failure, position);
+    // Key health is a per-attempt concern: a dead or exhausted key is parked
+    // so the retry (or the next request) probes a live one.
+    if (failure.isAuth || failure.isRateLimit) this._rotateKeyPersisted(state);
+    if (decision === DECISION_CAPACITY_WAIT) {
+      await this._waitBeforeCapacityRetry(state, error, position.attempt);
+      this._rotateKeyInMemory(state);
+    } else if (decision === DECISION_BACKOFF) {
+      await delay(this._backoffMs(failure, position.attempt));
+    }
+    return decision;
+  }
+
+  /** Flags the retry policy needs out of one failed attempt. */
+  _classifyFailure(error) {
+    const info = this.analyzeError(error);
+    const message = String(error?.message || "");
+    return {
+      info,
+      isNetworkError: !!info.isNetworkError,
+      isAuth: info.type === "AUTH_ERROR",
+      isRateLimit:
+        info.type === RATE_LIMIT_ERROR ||
+        message.includes("429") ||
+        message.includes("RESOURCE_EXHAUSTED"),
+      isCapacity:
+        message.includes("503") ||
+        message.includes("UNAVAILABLE") ||
+        message.includes(ERROR_HIGH_DEMAND),
+    };
+  }
+
+  /**
+   * What happens after a failed attempt. Rotation side effects stay in the
+   * loop, so this only answers where the current model goes next.
+   */
+  _retryDecision(failure, position) {
+    if (failure.isAuth && position.attempt < position.maxAttempts) return DECISION_SAME_MODEL;
+    if (failure.isCapacity && position.attempt < position.capacityAttempts) {
+      return DECISION_CAPACITY_WAIT;
+    }
+    if (position.isLastModel) return DECISION_NEXT_MODEL;
+    if (failure.isAuth || failure.isCapacity || failure.isRateLimit) return DECISION_NEXT_MODEL;
+    if (position.giveUpOnPrimaryModel && position.isPrimaryModel) return DECISION_ABORT;
+    if (position.attempt >= position.hardAttempts) return DECISION_NEXT_MODEL;
+    return DECISION_BACKOFF;
+  }
+
+  /**
+   * Backoff before a capacity retry: Google's exact wait when the hint is
+   * short enough to honour, else linear backoff that grows per attempt.
+   */
+  async _waitBeforeCapacityRetry(state, error, attempt) {
+    const quotaMs = state.quotaWaitUsed ? 0 : parseQuotaRetryDelayMs(error.message);
+    if (quotaMs > 0) {
+      state.quotaWaitUsed = true;
+      await delay(Math.min(quotaMs + 2000, QUOTA_WAIT_MAX_MS));
+      return;
+    }
+    await delay(2000 * attempt);
+  }
+
+  /** Jittered backoff for hard errors that are worth one more try. */
+  _backoffMs(failure, attempt) {
+    const baseDelay = failure.isNetworkError ? 2500 : 1500;
+    return baseDelay * attempt + randomInt(0, 1000);
+  }
+
+  /** Park an exhausted or dead key at the back (persisted) and move the client over. */
+  _rotateKeyPersisted(state) {
+    const fresh = config.rotateApiKey("GEMINI");
+    if (fresh) state.apiKey = fresh;
+    this._ensureSdkClient(state.apiKey);
+  }
+
+  /** Probe the next key without touching the persisted rotation cursor. */
+  _rotateKeyInMemory(state) {
+    const fresh = config.rotateApiKeyInMemory("GEMINI");
+    if (fresh && fresh !== state.apiKey) state.apiKey = fresh;
+    this._ensureSdkClient(state.apiKey);
+  }
+
+  /** Rebuild the SDK client only when it is bound to a different key. */
+  _ensureSdkClient(apiKey) {
+    if (!apiKey || apiKey === this._clientApiKey) return;
+    try {
+      this.client = buildClient(apiKey);
+      this._clientApiKey = apiKey;
+    } catch (_error) {
+      /* rotation must never break an in-flight request */
+    }
+  }
+
+  /** Wrap the last failure with its analysis so callers can classify it. */
+  _ladderFailure(lastError, models) {
+    const error = new Error(
+      `Gemini API failed after trying ${models.join(", ")}: ${lastError?.message}`,
+    );
+    error.errorAnalysis = this.analyzeError(lastError);
+    error.originalError = lastError;
+    return error;
+  }
+
+  /**
+   * Run a request on the configured transport, then once more on the other
+   * one if it fails. Both transports share the same fallback ladder, so a
+   * transport-level failure still gets one shot at the alternate path.
+   */
+  async _executeWithAlternateTransport(request) {
+    const preferAlternative = !!config.get(LLM_GEMINI_ENABLE_FALLBACK);
+    const primary = preferAlternative ? this.executeAlternativeRequest : this.executeRequest;
+    const alternate = preferAlternative ? this.executeRequest : this.executeAlternativeRequest;
+    try {
+      return await primary.call(this, request);
+    } catch (primaryError) {
+      console.error("[LLM] primary transport failed, trying the alternate path:", primaryError);
+      return await alternate.call(this, request);
+    }
+  }
+
+  /** Non-streaming SDK call behind the shared fallback policy. */
+  async executeRequest(geminiRequest) {
+    return this._runWithModelFallback(
+      (modelName, apiKey) => this._sdkRequestForModel(geminiRequest, modelName, apiKey),
+      { hardAttempts: config.get(LLM_GEMINI_MAX_RETRIES) },
+    );
+  }
+
+  /** One SDK attempt, race-guarded so a stall can never hang a whole request. */
+  async _sdkRequestForModel(geminiRequest, modelName, apiKey) {
+    this._ensureSdkClient(apiKey);
+    const stallMs = config.get(LLM_IDLE_TIMEOUT_MS) * 3;
+    const stallGuard = new Promise((_, reject) =>
+      setTimeout(
+        () => reject(new Error("SDK request stalled: no completion for " + stallMs / 1000 + "s")),
+        stallMs,
+      ),
+    );
+
+    const result = await Promise.race([
+      this.client.models.generateContent({
+        model: modelName,
+        contents: geminiRequest.contents,
+        config: {
+          ...geminiRequest.generationConfig,
+          systemInstruction: geminiRequest.systemInstruction,
+        },
+      }),
+      stallGuard,
+    ]);
+
+    if (!result) {
+      throw new Error("Empty response from Gemini API");
+    }
+
+    return this.extractTextFromCandidates(result).text;
+  }
 
   /**
    * Streaming sibling of processTranscriptionWithIntelligentResponse. Emits
@@ -1000,9 +1101,13 @@ class LLMService {
           isTranscriptionResponse: true,
         },
       };
-    } catch (_error) {
+    } catch (streamError) {
       // Non-streaming path returns the same shape; the caller renders it as a
       // single final response.
+      console.error(
+        "[LLM] transcription stream failed, using the non-streaming path:",
+        streamError,
+      );
       return this.processTranscriptionWithIntelligentResponse(
         text,
         activeSkill,
@@ -1042,98 +1147,26 @@ class LLMService {
   }
 
   /**
-   * Run a streaming Gemini request with the same model-fallback + retry policy
-   * as executeRequest. Accumulates and returns the full text; invokes onDelta
-   * for each chunk.
+   * Run a streaming Gemini request with the shared model-fallback policy.
+   * Accumulates and returns the full text; invokes onDelta for each chunk.
    */
-  /* eslint-disable sonarjs/cognitive-complexity */
   async executeStreamingRequest(geminiRequest, onDelta) {
-    const maxRetries = config.get("llm.gemini.maxRetries");
-    // Same rationale as executeRequest: 503s are momentary capacity
-    // loss on the serving plane; a short same-model wait usually wins.
-    const unavailableRetries = 3;
-    let apiKey = config.getApiKeyForRequest("GEMINI");
-    const primaryModel = this.model;
-    const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
-    const modelsToTry = [primaryModel, ...fallbackModels];
-
-    let lastError = null;
-
-    for (const modelName of modelsToTry) {
-      for (let attempt = 1; attempt <= Math.max(maxRetries, unavailableRetries); attempt++) {
-        try {
-          const fullText = await this._streamRequestForModel(
-            geminiRequest,
-            modelName,
-            apiKey,
-            onDelta,
-          );
-
-          if (!fullText) {
-            throw new Error("Empty streamed response from Gemini API");
-          }
-
-          return fullText;
-        } catch (error) {
-          const errorInfo = this.analyzeError(error);
-          lastError = error;
-
-          const isModelUnavailable =
-            errorInfo.type === RATE_LIMIT_ERROR ||
-            error.message.includes("503") ||
-            error.message.includes("UNAVAILABLE") ||
-            error.message.includes(ERROR_HIGH_DEMAND);
-          // Same-model retry with backoff while the capacity blip lasts.
-          if (isModelUnavailable && attempt < unavailableRetries) {
-            await delay(2000 * attempt);
-            continue;
-          }
-
-          // A dead key fails AUTH on every model — park it at the back and
-          // retry this attempt on the fresh key immediately.
-          if (errorInfo.type === "AUTH_ERROR") {
-            const fresh = config.rotateApiKey("GEMINI");
-            if (fresh) {
-              this.client = buildClient(fresh);
-              apiKey = fresh;
-            }
-            if (attempt < Math.max(maxRetries, unavailableRetries)) {
-              continue;
-            }
-          }
-
-          if (isModelUnavailable && modelName !== modelsToTry.at(-1)) {
-            // Rotate API key on rate limit before trying next model
-            if (error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED")) {
-              apiKey = config.rotateApiKey("GEMINI") || apiKey;
-            }
-            break; // try next fallback model
-          }
-
-          // The last model rate-limited too: persist the rotation so the
-          // next request starts on the fresh key instead of the exhausted one.
-          if (
-            isModelUnavailable &&
-            modelName === modelsToTry.at(-1) &&
-            (error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED"))
-          ) {
-            config.rotateApiKey("GEMINI");
-          }
-
-          if (attempt === maxRetries) {
-            break;
-          }
-
-          const baseDelay = errorInfo.isNetworkError ? 2500 : 1500;
-          const retryMs = baseDelay * attempt + Math.random() * 1000;
-          await delay(retryMs);
+    return this._runWithModelFallback(
+      async (modelName, apiKey) => {
+        const fullText = await this._streamRequestForModel(
+          geminiRequest,
+          modelName,
+          apiKey,
+          onDelta,
+        );
+        if (!fullText) {
+          throw new Error("Empty streamed response from Gemini API");
         }
-      }
-    }
-
-    throw lastError || new Error("Gemini streaming request failed");
+        return fullText;
+      },
+      { hardAttempts: config.get(LLM_GEMINI_MAX_RETRIES) },
+    );
   }
-  /* eslint-enable sonarjs/cognitive-complexity */
 
   _streamRequestForModel(geminiRequest, modelName, apiKey, onDelta) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse`;
@@ -1152,19 +1185,54 @@ class LLMService {
       agent,
     };
 
+    // The socket `timeout` event alone cannot keep this stream honest: any
+    // SSE keepalive comment or byte trickle resets it, so a zombie stream
+    // could hang forever. A watchdog that only resets on REAL `data:`
+    // payloads plus a hard total budget guarantees every attempt ends.
     return new Promise((resolve, reject) => {
+      const idleMs = config.get(LLM_IDLE_TIMEOUT_MS);
+      const totalMs = idleMs * 3;
+      const startedAt = Date.now();
+      let lastDataAt = startedAt;
+      let settled = false;
+      let watchdog = null;
+
+      const settle = (fn, error) => {
+        if (settled) return;
+        settled = true;
+        if (watchdog) clearInterval(watchdog);
+        try {
+          req.destroy();
+        } catch (_error) {
+          /* socket already gone */
+        }
+        fn(error);
+      };
+
+      watchdog = setInterval(() => {
+        const now = Date.now();
+        if (now - startedAt > totalMs) {
+          settle(reject, new Error("Streaming exceeded total budget of " + totalMs / 1000 + "s"));
+          return;
+        }
+        if (now - lastDataAt > idleMs) {
+          settle(reject, new Error("Streaming stalled: no Gemini data for " + idleMs / 1000 + "s"));
+        }
+      }, 5000);
+
       const req = https.request(url, options, (res) => {
         if (res.statusCode !== 200) {
           let errBody = "";
           res.on("data", (c) => {
             errBody += c;
           });
-          res.on("end", () => reject(new Error(`HTTP ${res.statusCode}: ${errBody}`)));
+          res.on("end", () => settle(reject, new Error(`HTTP ${res.statusCode}: ${errBody}`)));
           return;
         }
 
         let fullText = "";
         let buffer = "";
+        let chunks = 0;
 
         res.setEncoding("utf8");
         res.on("data", (chunk) => {
@@ -1173,9 +1241,11 @@ class LLMService {
           while ((idx = buffer.indexOf("\n")) !== -1) {
             const line = buffer.slice(0, idx).trim();
             buffer = buffer.slice(idx + 1);
+            // Keepalive comments must not reset the idle clock.
             if (!line.startsWith("data:")) {
               continue;
             }
+            lastDataAt = Date.now();
             const payload = line.slice(5).trim();
             if (!payload || payload === "[DONE]") {
               continue;
@@ -1185,6 +1255,9 @@ class LLMService {
               const piece = this._extractChunkText(json);
               if (piece) {
                 fullText += piece;
+                chunks++;
+                if (chunks === 1) {
+                }
                 if (typeof onDelta === "function") {
                   onDelta(piece);
                 }
@@ -1197,24 +1270,20 @@ class LLMService {
         });
 
         res.on("end", () => {
-          resolve(fullText.trim());
+          settle(resolve, fullText.trim());
         });
         res.on("error", (error) => {
-          reject(new Error(`Streaming response error: ${error.message}`));
+          settle(reject, new Error(`Streaming response error: ${error.message}`));
         });
       });
 
       req.on("error", (error) => {
-        reject(new Error(`Streaming request failed: ${error.message}`));
+        settle(reject, new Error(`Streaming request failed: ${error.message}`));
       });
       req.on("timeout", () => {
-        req.destroy();
-        reject(
-          new Error(
-            "Streaming stalled: no data from Gemini for " +
-              config.get(LLM_IDLE_TIMEOUT_MS) / 1000 +
-              "s",
-          ),
+        settle(
+          reject,
+          new Error("Streaming stalled: no data from Gemini for " + idleMs / 1000 + "s"),
         );
       });
 
@@ -1230,7 +1299,8 @@ class LLMService {
         return navigator.userAgent;
       }
       return `Node.js/${process.version} (${process.platform}; ${process.arch})`;
-    } catch (_error) {
+    } catch (error) {
+      console.error("[LLM] user-agent lookup failed:", error);
       return "Unknown";
     }
   }
@@ -1343,6 +1413,22 @@ class LLMService {
     });
   }
 
+  /**
+   * Best available reason for a quota/rate-limit fallback. A stated wait beats
+   * "try again shortly": Google reports when the quota window reopens, and a
+   * per-key truth is more useful than a generic shrug.
+   */
+  _rateLimitReason(error) {
+    if (error && QUOTA_DAILY_PATTERN.test(String(error.message || ""))) {
+      return "Gemini daily free-tier limit reached for this model — add a key from another project, or wait for the quota reset.";
+    }
+    const retrySeconds = error ? Math.ceil(parseQuotaRetryDelayMs(error.message) / 1000) : 0;
+    if (retrySeconds > 0) {
+      return `Gemini quota exhausted — retry in ${retrySeconds}s, or add another key in Settings.`;
+    }
+    return "Gemini quota exhausted for this key — add another key in Settings, or retry later.";
+  }
+
   generateFallbackResponse(text, activeSkill, error = null) {
     // Name the real failure class instead of blaming quota for everything:
     // a 503 outage or a dead network is not "rate limited", and the old
@@ -1352,7 +1438,7 @@ class LLMService {
       {
         NETWORK_ERROR: "Network error. Check your connection.",
         AUTH_ERROR: "Gemini API key invalid. Update it in Settings.",
-        RATE_LIMIT_ERROR: API_RATE_LIMITED_MSG,
+        RATE_LIMIT_ERROR: this._rateLimitReason(error),
       }[analysis?.type] || "Gemini is temporarily unavailable. Try again.";
 
     const fallbackResponses = {
@@ -1451,6 +1537,35 @@ class LLMService {
     };
   }
 
+  /**
+   * One connection probe. Never throws: the caller needs the health of every
+   * leg of the chain, so failures come back as data (and a dead key is parked).
+   */
+  async _probeModel(modelName, generationConfig) {
+    const startTime = Date.now();
+    try {
+      const response = await this.client.models.generateContent({
+        model: modelName,
+        contents: 'Test connection. Please respond with "OK".',
+        config: generationConfig,
+      });
+      const { text } = this.extractTextFromCandidates(response);
+      return { result: { model: modelName, ok: true, latencyMs: Date.now() - startTime }, text };
+    } catch (error) {
+      // A dead key fails AUTH on every model — park it at the back so later
+      // probes (and real requests) use a live one.
+      const errorClass = this.analyzeError(error).type;
+      if (errorClass === "AUTH_ERROR") {
+        const fresh = config.rotateApiKey("GEMINI");
+        if (fresh) this.client = buildClient(fresh);
+      }
+      return {
+        result: { model: modelName, ok: false, latencyMs: Date.now() - startTime, errorClass },
+        error,
+      };
+    }
+  }
+
   async testConnection() {
     if (!this.isInitialized) {
       return { success: false, error: "Service not initialized" };
@@ -1459,14 +1574,8 @@ class LLMService {
     try {
       // First check network connectivity
       const networkCheck = await this.checkNetworkConnectivity();
-      const hasNetworkIssues = networkCheck.tests.some((test) => !test.success);
-
-      if (hasNetworkIssues) {
-      }
-
       const generationConfig = this.getGenerationConfig({ temperature: 0, maxOutputTokens: 64 });
       const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
-      const modelsToTry = [this.model, ...fallbackModels];
 
       // Probe every model so Settings can show which legs of the chain
       // are healthy, not just whether one survived.
@@ -1474,31 +1583,13 @@ class LLMService {
       let lastError = null;
       let firstOk = null;
 
-      for (const modelName of modelsToTry) {
-        const startTime = Date.now();
-        try {
-          const result = await this.client.models.generateContent({
-            model: modelName,
-            contents: 'Test connection. Please respond with "OK".',
-            config: generationConfig,
-          });
-          const { text } = this.extractTextFromCandidates(result);
-          modelResults.push({ model: modelName, ok: true, latencyMs: Date.now() - startTime });
-          if (!firstOk) firstOk = { text, latency: Date.now() - startTime, model: modelName };
-        } catch (error) {
-          lastError = error;
-          modelResults.push({
-            model: modelName,
-            ok: false,
-            latencyMs: Date.now() - startTime,
-            errorClass: this.analyzeError(error).type,
-          });
-          // A dead key fails AUTH on every model — park it at the back so
-          // later probes (and real requests) use a live one.
-          if (this.analyzeError(error).type === "AUTH_ERROR") {
-            const fresh = config.rotateApiKey("GEMINI");
-            if (fresh) this.client = buildClient(fresh);
-          }
+      for (const modelName of [this.model, ...fallbackModels]) {
+        const probe = await this._probeModel(modelName, generationConfig);
+        modelResults.push(probe.result);
+        if (!probe.result.ok) {
+          lastError = probe.error;
+        } else if (!firstOk) {
+          firstOk = { text: probe.text, latency: probe.result.latencyMs, model: modelName };
         }
       }
 
@@ -1550,6 +1641,9 @@ class LLMService {
     ) {
       return "Invalid API key or insufficient permissions. Double-check the key at aistudio.google.com/apikey.";
     }
+    if (/perday|per\s+day/.test(raw)) {
+      return "Daily free-tier quota reached for this model. Wait for the reset, or add a key from another project.";
+    }
     if (type === RATE_LIMIT_ERROR || raw.includes("429") || raw.includes("quota")) {
       return "Rate limit or quota exceeded. Wait a moment or check your Google Cloud billing.";
     }
@@ -1588,43 +1682,17 @@ class LLMService {
     };
   }
 
+  /**
+   * Raw HTTPS fallback for when the SDK misbehaves: one hard attempt per model
+   * (a hard error on the primary model aborts instead of burning fallbacks),
+   * but the same capacity tolerance and key rotation as the other paths.
+   */
   async executeAlternativeRequest(geminiRequest) {
-    let apiKey = config.getApiKeyForRequest("GEMINI");
-    const primaryModel = config.get("llm.gemini.model");
-    const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
-    const modelsToTry = [primaryModel, ...fallbackModels];
-    let lastError = null;
-
-    for (const modelName of modelsToTry) {
-      try {
-        return this._executeAlternativeRequestForModel(geminiRequest, modelName, apiKey);
-      } catch (error) {
-        lastError = error;
-
-        const isModelUnavailable =
-          error.message.includes("429") ||
-          error.message.includes("RESOURCE_EXHAUSTED") ||
-          error.message.includes("503") ||
-          error.message.includes("UNAVAILABLE") ||
-          error.message.includes(ERROR_HIGH_DEMAND);
-
-        // A dead key fails AUTH on every model — park it at the back so
-        // later models probe on a live one.
-        if (this.analyzeError(error).type === "AUTH_ERROR") {
-          apiKey = config.rotateApiKey("GEMINI") || apiKey;
-        }
-
-        if (error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED")) {
-          apiKey = config.rotateApiKey("GEMINI") || apiKey;
-        }
-
-        if (!isModelUnavailable && modelName === primaryModel) {
-          break;
-        }
-      }
-    }
-
-    throw lastError || new Error("Alternative HTTPS request failed for all models");
+    return this._runWithModelFallback(
+      (modelName, apiKey) =>
+        this._executeAlternativeRequestForModel(geminiRequest, modelName, apiKey),
+      { hardAttempts: 1, giveUpOnPrimaryModel: true },
+    );
   }
 
   async _executeAlternativeRequestForModel(geminiRequest, modelName, apiKey) {
@@ -1673,10 +1741,7 @@ class LLMService {
 
             const response = JSON.parse(data);
 
-            const { text, finishReason } = this.extractTextFromCandidates(response);
-
-            if (finishReason === "MAX_TOKENS") {
-            }
+            const { text } = this.extractTextFromCandidates(response);
 
             resolve(text.trim());
           } catch (parseError) {

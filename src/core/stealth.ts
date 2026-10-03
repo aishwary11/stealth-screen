@@ -359,10 +359,13 @@ async function rescueUncertainVerdict(
 export async function runStealthCheck(
   getWindow: (type: string) => Electron.BrowserWindow | undefined,
 ): Promise<StealthCheckResult> {
+  // Only on-screen overlays are worth verifying: a hidden window is not
+  // leaking anything, and forcing one visible for the measurement would
+  // flash a window the user never asked to see.
   const windows: Array<{ type: string; win: Electron.BrowserWindow }> = [];
   for (const type of CHECKED_WINDOW_TYPES) {
     const win = getWindow(type);
-    if (win && !win.isDestroyed()) {
+    if (win && !win.isDestroyed() && win.isVisible()) {
       windows.push({ type, win });
     }
   }
@@ -370,7 +373,7 @@ export async function runStealthCheck(
   if (windows.length === 0) {
     return {
       verdict: VERDICT.UNKNOWN,
-      reason: "No app windows exist to verify.",
+      reason: "No overlay window was on screen to verify.",
       worstWindow: null,
       windows: [],
     };

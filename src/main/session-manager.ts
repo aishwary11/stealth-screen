@@ -1,10 +1,14 @@
 import * as config from "../core/config";
+import { randomUUID } from "node:crypto";
 import { promptLoader } from "./prompt-loader";
+
+/** Who produced a conversation event. */
+type ConversationRole = "user" | "model" | "system";
 
 interface ConversationEvent {
   id: string;
   timestamp: string;
-  role: "user" | "model" | "system";
+  role: ConversationRole;
   content: string;
   skill: string;
   action: string | null;
@@ -87,8 +91,6 @@ class SessionManager {
     this.compressionThreshold = config.get("session.compressionThreshold");
     this.currentSkill = "dsa";
     this.isInitialized = false;
-
-    this.initializeWithSkillPrompts();
   }
 
   async initializeWithSkillPrompts(): Promise<void> {
@@ -321,7 +323,7 @@ class SessionManager {
   }
 
   generateEventId(): string {
-    return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+    return `${Date.now()}-${randomUUID().slice(0, 9)}`;
   }
 
   categorizeAction(action: string | null): string {
@@ -607,4 +609,10 @@ class SessionManager {
   }
 }
 
-export default new SessionManager();
+const sessionManager = new SessionManager();
+
+// Skill prompts load asynchronously, so their kickoff lives out here rather
+// than inside the constructor.
+sessionManager.initializeWithSkillPrompts();
+
+export default sessionManager;

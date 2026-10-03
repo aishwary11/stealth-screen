@@ -16,15 +16,18 @@ interface VoiceWindowManager {
   getWindow(type: string): WindowLike | null;
 }
 
+/** Where a voice answer should be shown. */
+export type VoiceResponseTarget = "chat" | "overlay" | "both";
+
 /**
  * Determine the voice response target from environment configuration.
  */
-export function getVoiceResponseTarget(): "chat" | "overlay" | "both" {
+export function getVoiceResponseTarget(): VoiceResponseTarget {
   const configured = String(process.env.WHISPER_RESPONSE_TARGET || "both")
     .trim()
     .toLowerCase();
-  return (["chat", "overlay", "both"] as const).includes(configured as "chat" | "overlay" | "both")
-    ? (configured as "chat" | "overlay" | "both")
+  return (["chat", "overlay", "both"] as const).includes(configured as VoiceResponseTarget)
+    ? (configured as VoiceResponseTarget)
     : "both";
 }
 

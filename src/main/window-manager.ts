@@ -9,6 +9,25 @@ import {
 } from "../utils";
 import * as config from "../core/config";
 
+// macOS-only chrome fragments. Keeping the platform checks here means the
+// per-window option objects stay declaration-only, with no nested branches.
+const macAlwaysOnTopLevel = () =>
+  process.platform === "darwin" ? { level: "floating" } : ({} as { level?: string });
+const macWindowLevel = () => (process.platform === "darwin" ? "floating" : undefined);
+const macPanelChrome = () =>
+  process.platform === "darwin"
+    ? { type: "panel", acceptFirstMouse: true, disableAutoHideCursor: true }
+    : {};
+const macInsetChrome = (extra: Record<string, unknown> = {}) =>
+  process.platform === "darwin"
+    ? {
+        titleBarStyle: "hiddenInset",
+        trafficLightPosition: { x: -100, y: -100 },
+        acceptFirstMouse: true,
+        ...extra,
+      }
+    : {};
+
 class WindowManager {
   private readonly delay = delay;
   windows: Map<string, any> = new Map();
@@ -144,9 +163,10 @@ class WindowManager {
     this.isInitializing = true;
 
     try {
-      // Pass autoShow so the main window doesn't flash visible during
-      // first-run onboarding before the user has configured API keys.
-      await this.createMainWindow({ autoShow: showMainWindow });
+      // Never auto-show during creation: `showMainWindow()` below is the
+      // single show path, so the overlay can't flash twice at boot or
+      // appear before first-run onboarding has finished.
+      await this.createMainWindow();
       await this.createLLMResponseWindow();
 
       this.setupWindowEventHandlers();
@@ -195,42 +215,23 @@ class WindowManager {
     // Immediate always-on-top enforcement for main window
     this.setAlwaysOnTopEffective(mainWindow);
 
-    // Wait for app to fully initialize and detect current desktop
-    await this.delay(100);
+    // macOS resolves the active space asynchronously, so give it a beat
+    // before asking the window to appear. Other platforms show right away.
+    if (process.platform === "darwin") await this.delay(100);
     this.showOnCurrentDesktop(mainWindow);
-
-    // Additional enforcement after showing
-    await this.delay(200);
-    if (!mainWindow.isDestroyed()) {
-      this.setAlwaysOnTopEffective(mainWindow);
-    }
 
     this.isVisible = true;
     // Notify renderer to refresh speech availability
     mainWindow.webContents.send("main-window-shown", {});
   }
 
-  async createMainWindow(options: { autoShow?: boolean } = {}) {
-    const { autoShow = true } = options;
+  async createMainWindow() {
     if (this.windows.has("main")) {
       return this.windows.get("main");
     }
     const window = await this.createWindow("main", false); // Don't show during creation
     this.windows.set("main", window);
     this.setAlwaysOnTopEffective(window);
-
-    // Only auto-show when explicitly allowed (e.g. not during first-run
-    // onboarding). The single entry point for showing the overlay is
-    // `showMainWindow()` — callers control timing via the flag below.
-    if (autoShow) {
-      // Wait for app to fully initialize and detect current desktop
-      await this.delay(100);
-      this.showOnCurrentDesktop(window);
-      await this.delay(200);
-      if (!window.isDestroyed()) {
-        this.setAlwaysOnTopEffective(window);
-      }
-    }
 
     return window;
   }
@@ -285,9 +286,22 @@ class WindowManager {
     return creator();
   }
 
-  // eslint-disable-next-line sonarjs/cognitive-complexity
   async createWindow(type: string, showOnCreate = false) {
     const windowConfig = (this.windowConfigs as any)[type];
+    const browserWindowOptions = this._buildWindowOptions(type, windowConfig);
+
+    const window = new BrowserWindow(
+      browserWindowOptions as unknown as Electron.BrowserWindowConstructorOptions,
+    );
+    await this._finishWindowSetup(window, type, windowConfig, showOnCreate);
+    return window;
+  }
+
+  /**
+   * Assemble the Electron constructor options for a window type: the shared
+   * base options plus the per-type chrome and Windows-specific tweaks.
+   */
+  _buildWindowOptions(type: string, windowConfig: any) {
     if (!windowConfig) {
       throw new Error(`Unknown window type: ${type}`);
     }
@@ -311,9 +325,7 @@ class WindowManager {
       visibleOnAllWorkspaces: true,
       fullscreenable: false,
       // Platform-specific always-on-top settings
-      ...(process.platform === "darwin" && {
-        level: "floating", // Start with floating level for macOS
-      }),
+      ...macAlwaysOnTopLevel(),
     };
 
     // Type-specific window configurations
@@ -332,13 +344,9 @@ class WindowManager {
         closable: false,
         hasShadow: false,
         backgroundColor: COLOR_TRANSPARENT,
-        level: process.platform === "darwin" ? "floating" : undefined,
+        level: macWindowLevel(),
         // Additional macOS flags for better always-on-top behavior
-        ...(process.platform === "darwin" && {
-          type: "panel",
-          acceptFirstMouse: true,
-          disableAutoHideCursor: true,
-        }),
+        ...macPanelChrome(),
       };
     } else if (type === "onboarding") {
       // First-run onboarding wizard — same frameless/panel style as
@@ -354,12 +362,8 @@ class WindowManager {
         closable: true,
         hasShadow: true,
         backgroundColor: COLOR_TRANSPARENT,
-        level: process.platform === "darwin" ? "floating" : undefined,
-        ...(process.platform === "darwin" && {
-          type: "panel",
-          acceptFirstMouse: true,
-          disableAutoHideCursor: true,
-        }),
+        level: macWindowLevel(),
+        ...macPanelChrome(),
       };
     } else if (type === "main") {
       // Main window configuration - fit to content, completely frameless
@@ -382,13 +386,8 @@ class WindowManager {
         useContentSize: windowConfig.useContentSize || false,
         thickFrame: false,
         focusable: true,
-        ...(process.platform === "darwin" && {
-          titleBarStyle: "hiddenInset",
-          trafficLightPosition: { x: -100, y: -100 },
-          acceptFirstMouse: true,
-          disableAutoHideCursor: true,
-        }),
-        level: process.platform === "darwin" ? "floating" : undefined,
+        ...macInsetChrome({ disableAutoHideCursor: true }),
+        level: macWindowLevel(),
       };
     } else if (type === "llmResponse") {
       // LLM Response window - completely frameless, just content
@@ -404,12 +403,8 @@ class WindowManager {
         closable: false,
         hasShadow: false,
         thickFrame: false,
-        ...(process.platform === "darwin" && {
-          titleBarStyle: "hiddenInset",
-          trafficLightPosition: { x: -100, y: -100 },
-          acceptFirstMouse: true,
-        }),
-        level: process.platform === "darwin" ? "floating" : undefined,
+        ...macInsetChrome(),
+        level: macWindowLevel(),
       };
     } else if (type === "chat") {
       // Chat window - frameless without window controls
@@ -427,12 +422,8 @@ class WindowManager {
         maximizable: false,
         closable: false,
         hasShadow: true,
-        ...(process.platform === "darwin" && {
-          titleBarStyle: "hiddenInset",
-          trafficLightPosition: { x: -100, y: -100 },
-          acceptFirstMouse: true,
-        }),
-        level: process.platform === "darwin" ? "floating" : undefined,
+        ...macInsetChrome(),
+        level: macWindowLevel(),
       };
     } else {
       // Other windows (skills)
@@ -450,7 +441,7 @@ class WindowManager {
         maximizable: true,
         closable: true,
         hasShadow: true,
-        level: process.platform === "darwin" ? "floating" : undefined,
+        level: macWindowLevel(),
       };
     }
 
@@ -467,10 +458,16 @@ class WindowManager {
     (browserWindowOptions as any).kiosk = false;
     (browserWindowOptions as any).simpleFullscreen = false;
 
-    const window = new BrowserWindow(
-      browserWindowOptions as unknown as Electron.BrowserWindowConstructorOptions,
-    );
+    return browserWindowOptions;
+  }
 
+  /** Post-construction wiring shared by every window type. */
+  async _finishWindowSetup(
+    window: Electron.BrowserWindow,
+    type: string,
+    windowConfig: any,
+    showOnCreate: boolean,
+  ) {
     // Mute all audio output from every window
     window.webContents.setAudioMuted(true);
 
@@ -502,69 +499,86 @@ class WindowManager {
 
     // Main toolbar always interactive. Overlay windows start stealth
     // (cursor:none + click-through) so cursor stays relative to underlying app.
-    if (type === "main") {
-      window.setIgnoreMouseEvents(false);
-    } else if (this._isOverlayType(type)) {
-      window.setIgnoreMouseEvents(true);
-      try {
-        await window.webContents.insertCSS(this._cursorCssNone);
-      } catch (error) {
-        console.error("Error:", error); /* logged */
-      }
-    } else {
-      window.setIgnoreMouseEvents(false);
-    }
+    await this._applyStealthInteraction(window, type);
 
     // Horizontal-only resize behavior for main overlay window
     if (type === "main") {
-      try {
-        // Small practical minimum width so it can collapse to roughly one icon width
-        // Height is managed dynamically; don't lock here to allow programmatic changes
-        if (typeof window.setMinimumSize === "function") {
-          // Set a conservative minimum width; height will be adjusted via IPC as needed
-          window.setMinimumSize(60, windowConfig.height);
-        }
-
-        window.on("will-resize", (event, newBounds) => {
-          try {
-            const [, currentContentHeight] = window.getContentSize();
-            event.preventDefault();
-            const minW = 60;
-            const maxW = this.windowConfigs.main.width;
-            const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
-            window.setContentSize(desiredW, Math.max(1, currentContentHeight));
-          } catch (error) {
-            console.error("Error resizing window by content size:", error);
-            try {
-              const [, currentWindowHeight] = window.getSize();
-              event.preventDefault();
-              const minW = 60;
-              const maxW = this.windowConfigs.main.width;
-              const desiredW = Math.max(minW, Math.min(maxW, Math.round(newBounds.width || minW)));
-              window.setSize(desiredW, Math.max(1, currentWindowHeight));
-            } catch (fallbackError) {
-              console.error("Error resizing window during fallback:", fallbackError);
-            }
-          }
-        });
-
-        // When resized (by user or programmatically), keep bound windows aligned at top
-        (window as any).on("resize", (_event: any) => {
-          if (this.bindWindows) {
-            this.positionBoundWindows();
-          }
-        });
-      } catch (_error) {
-        /* ignore */
-      }
+      this._wireMainWindowResize(window, windowConfig);
     }
 
     // Show window on current desktop if requested
     if (showOnCreate) {
       this.showOnCurrentDesktop(window);
     }
+  }
 
-    return window;
+  /**
+   * The toolbar stays interactive; overlay windows start click-through with a
+   * hidden cursor so the pointer stays relative to the app underneath.
+   */
+  async _applyStealthInteraction(window: any, type: string) {
+    if (type === "main" || !this._isOverlayType(type)) {
+      window.setIgnoreMouseEvents(false);
+      return;
+    }
+    window.setIgnoreMouseEvents(true);
+    try {
+      await window.webContents.insertCSS(this._cursorCssNone);
+    } catch (error) {
+      console.error("Error:", error); /* logged */
+    }
+  }
+
+  /**
+   * Main toolbar resizes horizontally only. Height is managed dynamically, so
+   * every user resize clamps the width and keeps the current content height.
+   */
+  _wireMainWindowResize(window: any, windowConfig: any) {
+    try {
+      // Small practical minimum width so it can collapse to roughly one icon width
+      if (typeof window.setMinimumSize === "function") {
+        // Set a conservative minimum width; height will be adjusted via IPC as needed
+        window.setMinimumSize(60, windowConfig.height);
+      }
+
+      window.on("will-resize", (event: any, newBounds: any) =>
+        this._clampMainWindowWidth(window, event, newBounds),
+      );
+
+      // When resized (by user or programmatically), keep bound windows aligned at top
+      window.on("resize", () => {
+        if (this.bindWindows) {
+          this.positionBoundWindows();
+        }
+      });
+    } catch (_error) {
+      /* ignore — the window is being torn down */
+    }
+  }
+
+  /** Clamp a main-window resize to the allowed width range, preserving height. */
+  _clampMainWindowWidth(window: any, event: any, newBounds: any) {
+    try {
+      const [, currentContentHeight] = window.getContentSize();
+      event.preventDefault();
+      window.setContentSize(this._mainWidth(newBounds.width), Math.max(1, currentContentHeight));
+    } catch (error) {
+      console.error("Error resizing window by content size:", error);
+      try {
+        const [, currentWindowHeight] = window.getSize();
+        event.preventDefault();
+        window.setSize(this._mainWidth(newBounds.width), Math.max(1, currentWindowHeight));
+      } catch (fallbackError) {
+        console.error("Error resizing window during fallback:", fallbackError);
+      }
+    }
+  }
+
+  /** Desired width for a main-window resize, clamped to the configured range. */
+  _mainWidth(width: any) {
+    const minW = 60;
+    const maxW = this.windowConfigs.main.width;
+    return Math.max(minW, Math.min(maxW, Math.round(width || minW)));
   }
 
   async applyStealthMeasures(window: Electron.BrowserWindow) {
@@ -676,48 +690,52 @@ class WindowManager {
     }
   }
 
+  /** macOS: take the strongest level the OS accepts, then settle it. */
+  async _enforceMacAotLevel(window: Electron.BrowserWindow) {
+    // Try the most aggressive levels first
+    const levels = [
+      SCREEN_SAVER_LEVEL, // Highest level
+      POPUP_MENU_LEVEL, // Menu level
+      "modal-panel", // Modal panel level
+      "floating", // Floating level
+      "normal", // Fallback to normal with alwaysOnTop
+    ];
+    for (const level of levels) {
+      try {
+        window.setAlwaysOnTop(true, level as any, 1);
+        await this.delay(200);
+        if (!window.isDestroyed()) await this._settleAotLevel(window);
+        return;
+      } catch (error) {
+        console.error("Error", error);
+      }
+    }
+    window.setAlwaysOnTop(true);
+    await this.delay(200);
+    if (!window.isDestroyed()) await this._settleAotLevel(window);
+  }
+
+  /** macOS can drop a freshly-set level; toggling it once makes the OS re-apply it. */
+  async _settleAotLevel(window: Electron.BrowserWindow) {
+    try {
+      window.setAlwaysOnTop(false);
+      await this.delay(50);
+      if (!window.isDestroyed()) window.setAlwaysOnTop(true, "floating", 1);
+    } catch (error) {
+      console.error("Error", error);
+    }
+  }
+
   /** macOS cascade or plain always-on-top enforcement, whichever the platform supports. */
   async _enforceInitialAotLevel(window: Electron.BrowserWindow) {
-    // Enhanced always-on-top enforcement for all platforms
-    if (process.platform === "darwin") {
-      // macOS: Use native window level constants for maximum effectiveness
-      try {
-        // Try the most aggressive levels first
-        const levels = [
-          SCREEN_SAVER_LEVEL, // Highest level
-          POPUP_MENU_LEVEL, // Menu level
-          "modal-panel", // Modal panel level
-          "floating", // Floating level
-          "normal", // Fallback to normal with alwaysOnTop
-        ];
-        let levelSet = false;
-        for (const level of levels) {
-          try {
-            window.setAlwaysOnTop(true, level as any, 1);
-            levelSet = true;
-            break;
-          } catch (error) {
-            console.error("Error", error);
-          }
-        }
-        if (!levelSet) {
-          window.setAlwaysOnTop(true);
-        }
-        await this.delay(200);
-        if (!window.isDestroyed()) {
-          try {
-            window.setAlwaysOnTop(false);
-            await this.delay(50);
-            if (!window.isDestroyed()) window.setAlwaysOnTop(true, "floating", 1);
-          } catch (error) {
-            console.error("Error", error);
-          }
-        }
-      } catch (error) {
-        console.error("Error setting always-on-top level:", error);
-        window.setAlwaysOnTop(true);
-      }
-    } else {
+    if (process.platform !== "darwin") {
+      window.setAlwaysOnTop(true);
+      return;
+    }
+    try {
+      await this._enforceMacAotLevel(window);
+    } catch (error) {
+      console.error("Error setting always-on-top level:", error);
       window.setAlwaysOnTop(true);
     }
   }
@@ -932,10 +950,13 @@ class WindowManager {
       win.focus();
       win.setSkipTaskbar(true);
 
-      await this.delay(500);
-      if (win.isDestroyed()) return;
-      if (!isLLM) win.setVisibleOnAllWorkspaces(false);
-      win.setAlwaysOnTop(true);
+      // Post-show re-assert for Windows/Linux: the flag sticks immediately,
+      // so it runs off the caller's path instead of blocking every show.
+      setTimeout(() => {
+        if (win.isDestroyed()) return;
+        if (!isLLM) win.setVisibleOnAllWorkspaces(false);
+        win.setAlwaysOnTop(true);
+      }, 500);
     }
   }
 
@@ -1172,6 +1193,10 @@ class WindowManager {
 
     const llmWindow = this.windows.get("llmResponse");
     if (llmWindow) {
+      // While the model is thinking the window is just an "Analyzing" chip:
+      // a compact pane reads better than a large empty panel, and the answer
+      // grows the window back to full width when it arrives.
+      this.resizeLLMLoadingWindow();
       llmWindow.webContents.send("show-loading");
       this.showOnCurrentDesktop(llmWindow);
 
@@ -1180,6 +1205,15 @@ class WindowManager {
         this.positionBoundWindows();
       }
     }
+  }
+
+  /** Compact "Analyzing" size; the answer's auto-fit replaces it. */
+  resizeLLMLoadingWindow(): void {
+    const llmWindow = this.windows.get("llmResponse");
+    if (!llmWindow || llmWindow.isDestroyed() || this.isScreenBeingShared) return;
+    const display = this.currentDisplay || screen.getPrimaryDisplay();
+    const { width: screenWidth } = display.workArea || display.workAreaSize;
+    llmWindow.setSize(Math.min(420, Math.round(screenWidth * 0.4)), 120);
   }
 
   hideLLMResponse(): void {
@@ -1287,12 +1321,12 @@ class WindowManager {
 
     if (contentMetrics && typeof contentMetrics === "object") {
       // Prefer the real rendered content height (auto-fit, grows and shrinks);
-      // fall back to the line-count estimate when not provided.
-      // +12 covers the layout's outer p-1.5 padding; +4 slack for rounding.
+      // fall back to the line-count estimate when not provided. The renderer
+      // already includes the panel and layout padding, so this is only slack.
       const contentHeight = Number(contentMetrics.contentHeight);
       const lineCount = Number(contentMetrics.lineCount) || 20;
       if (contentHeight > 0) {
-        height = Math.min(Math.max(contentHeight + 16, 200), screenHeight * 0.8);
+        height = Math.min(Math.max(contentHeight + 4, 200), screenHeight * 0.8);
       } else {
         height = Math.min(Math.max(lineCount * 22 + 56, 240), screenHeight * 0.8);
       }

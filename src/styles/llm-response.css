@@ -64,7 +64,8 @@
 /* === Dynamically injected markdown === */
 .markdown-content {
   line-height: 1.5;
-  color: #e2e8f0;
+  /* Answer text dimmed to 70% alpha (discreet reading surface). */
+  color: rgba(226, 232, 240, 0.7);
   font-size: 0.6875rem;
 }
 .markdown-content h1,
@@ -73,7 +74,7 @@
   text-wrap: balance;
   margin-block: 0.9rem 0.5rem;
   font-weight: 600;
-  color: #f1f5f9;
+  color: rgba(241, 245, 249, 0.7);
   letter-spacing: -0.02em;
 }
 .markdown-content h1 {
@@ -103,7 +104,8 @@
   padding: 0.1rem 0.35rem;
   border-radius: 3px;
   font-family: "JetBrains Mono", ui-monospace, monospace;
-  color: #a7f3d0;
+  /* Slightly above the 0.6 body dim so chips stay legible on their tint. */
+  color: rgba(167, 243, 208, 0.8);
   font-size: 1.05em;
 }
 .markdown-content pre {
@@ -117,7 +119,7 @@
 .markdown-content pre code {
   background: transparent;
   padding: 0;
-  color: #f1f5f9;
+  color: rgba(241, 245, 249, 0.7);
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
@@ -125,7 +127,7 @@
   border-inline-start: 2px solid rgba(16, 185, 129, 0.4);
   margin-block: 0.6rem;
   font-style: italic;
-  color: #6ee7b7;
+  color: rgba(110, 231, 183, 0.7);
   background: rgba(16, 185, 129, 0.06);
   padding: 0.4rem 0.75rem;
   border-radius: 0 5px 5px 0;
@@ -159,7 +161,7 @@
 .code-content pre,
 .code-content code {
   background: transparent;
-  color: #f1f5f9;
+  color: rgba(241, 245, 249, 0.7);
   border: none;
   margin: 0;
   padding: 0;

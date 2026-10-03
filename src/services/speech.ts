@@ -1,7 +1,15 @@
 // @ts-nocheck
 
 import * as config from "../core/config";
+import { randomFillSync } from "node:crypto";
 const EVT_RECORDING_STOPPED = "recording-stopped";
+
+// Platform-specific one-liner shown when no microphone capture binary exists.
+const MIC_CAPTURE_HINT: Record<string, string> = {
+  darwin: "Install one with `brew install sox`.",
+  linux: "Install one with `sudo apt install alsa-utils` (arecord) or `sudo apt install sox`.",
+};
+const MIC_CAPTURE_HINT_FALLBACK = "No supported microphone capture tool was found.";
 // Enhanced polyfills for Azure Speech SDK in Node.js environment
 // Minimal ReadableStream stub for Node environments that lack the Web Streams
 // API (Node < 18 or Electron builds without the flag). The Blob/File shims
@@ -23,6 +31,94 @@ if (typeof ReadableStream === "undefined") {
     }
   };
 }
+
+// The speech SDK only checks that AudioContext exists and exposes the standard
+// audio-graph methods, so one mock serves both the standard global and the
+// webkit-prefixed alias instead of two byte-identical classes.
+const MockAudioContext = class AudioContext {
+  constructor() {
+    this.listener = {
+      setPosition: () => {},
+      setOrientation: () => {},
+    };
+    this.destination = {
+      connect: () => {},
+      disconnect: () => {},
+      channelCount: 2,
+      channelCountMode: "explicit",
+      channelInterpretation: "speakers",
+    };
+  }
+  createMediaStreamSource(stream) {
+    return {
+      connect: () => {},
+      disconnect: () => {},
+      mediaStream: stream,
+    };
+  }
+  createGain() {
+    return {
+      connect: () => {},
+      disconnect: () => {},
+      gain: {
+        value: 1,
+        setValueAtTime: () => {},
+        linearRampToValueAtTime: () => {},
+        exponentialRampToValueAtTime: () => {},
+      },
+    };
+  }
+  createScriptProcessor(bufferSize = 4096, inputChannels = 1, outputChannels = 1) {
+    return {
+      connect: () => {},
+      disconnect: () => {},
+      onaudioprocess: null,
+      bufferSize,
+      numberOfInputs: inputChannels,
+      numberOfOutputs: outputChannels,
+    };
+  }
+  createAnalyser() {
+    return {
+      connect: () => {},
+      disconnect: () => {},
+      fftSize: 2048,
+      frequencyBinCount: 1024,
+      minDecibels: -100,
+      maxDecibels: -30,
+      smoothingTimeConstant: 0.8,
+      getByteFrequencyData: () => {},
+      getByteTimeDomainData: () => {},
+      getFloatFrequencyData: () => {},
+      getFloatTimeDomainData: () => {},
+    };
+  }
+  decodeAudioData() {
+    return Promise.resolve({
+      length: 44100,
+      sampleRate: 44100,
+      numberOfChannels: 1,
+      duration: 1,
+      getChannelData: () => new Float32Array(44100),
+    });
+  }
+  suspend() {
+    this.state = "suspended";
+    return Promise.resolve();
+  }
+  resume() {
+    this.state = "running";
+    return Promise.resolve();
+  }
+  close() {
+    this.state = "closed";
+    return Promise.resolve();
+  }
+
+  state = "running";
+  sampleRate = 16000;
+  currentTime = 0;
+};
 
 if (typeof window === "undefined") {
   global.window = {
@@ -151,176 +247,8 @@ if (typeof window === "undefined") {
       info: () => {},
       debug: () => {},
     },
-    /* eslint-disable sonarjs/no-identical-functions */
-    AudioContext: class AudioContext {
-      constructor() {
-        this.listener = {
-          setPosition: () => {},
-          setOrientation: () => {},
-        };
-        this.destination = {
-          connect: () => {},
-          disconnect: () => {},
-          channelCount: 2,
-          channelCountMode: "explicit",
-          channelInterpretation: "speakers",
-        };
-      }
-      createMediaStreamSource(stream) {
-        return {
-          connect: () => {},
-          disconnect: () => {},
-          mediaStream: stream,
-        };
-      }
-      createGain() {
-        return {
-          connect: () => {},
-          disconnect: () => {},
-          gain: {
-            value: 1,
-            setValueAtTime: () => {},
-            linearRampToValueAtTime: () => {},
-            exponentialRampToValueAtTime: () => {},
-          },
-        };
-      }
-      createScriptProcessor(bufferSize = 4096, inputChannels = 1, outputChannels = 1) {
-        return {
-          connect: () => {},
-          disconnect: () => {},
-          onaudioprocess: null,
-          bufferSize,
-          numberOfInputs: inputChannels,
-          numberOfOutputs: outputChannels,
-        };
-      }
-      createAnalyser() {
-        return {
-          connect: () => {},
-          disconnect: () => {},
-          fftSize: 2048,
-          frequencyBinCount: 1024,
-          minDecibels: -100,
-          maxDecibels: -30,
-          smoothingTimeConstant: 0.8,
-          getByteFrequencyData: () => {},
-          getByteTimeDomainData: () => {},
-          getFloatFrequencyData: () => {},
-          getFloatTimeDomainData: () => {},
-        };
-      }
-      decodeAudioData() {
-        return Promise.resolve({
-          length: 44100,
-          sampleRate: 44100,
-          numberOfChannels: 1,
-          duration: 1,
-          getChannelData: () => new Float32Array(44100),
-        });
-      }
-      suspend() {
-        this.state = "suspended";
-        return Promise.resolve();
-      }
-      resume() {
-        this.state = "running";
-        return Promise.resolve();
-      }
-      close() {
-        this.state = "closed";
-        return Promise.resolve();
-      }
-
-      state = "running";
-      sampleRate = 16000;
-      currentTime = 0;
-    },
-    webkitAudioContext: class webkitAudioContext {
-      constructor() {
-        this.listener = {
-          setPosition: () => {},
-          setOrientation: () => {},
-        };
-        this.destination = {
-          connect: () => {},
-          disconnect: () => {},
-          channelCount: 2,
-          channelCountMode: "explicit",
-          channelInterpretation: "speakers",
-        };
-      }
-      createMediaStreamSource(stream) {
-        return {
-          connect: () => {},
-          disconnect: () => {},
-          mediaStream: stream,
-        };
-      }
-      createGain() {
-        return {
-          connect: () => {},
-          disconnect: () => {},
-          gain: {
-            value: 1,
-            setValueAtTime: () => {},
-            linearRampToValueAtTime: () => {},
-            exponentialRampToValueAtTime: () => {},
-          },
-        };
-      }
-      createScriptProcessor(bufferSize = 4096, inputChannels = 1, outputChannels = 1) {
-        return {
-          connect: () => {},
-          disconnect: () => {},
-          onaudioprocess: null,
-          bufferSize,
-          numberOfInputs: inputChannels,
-          numberOfOutputs: outputChannels,
-        };
-      }
-      createAnalyser() {
-        return {
-          connect: () => {},
-          disconnect: () => {},
-          fftSize: 2048,
-          frequencyBinCount: 1024,
-          minDecibels: -100,
-          maxDecibels: -30,
-          smoothingTimeConstant: 0.8,
-          getByteFrequencyData: () => {},
-          getByteTimeDomainData: () => {},
-          getFloatFrequencyData: () => {},
-          getFloatTimeDomainData: () => {},
-        };
-      }
-      decodeAudioData() {
-        return Promise.resolve({
-          length: 44100,
-          sampleRate: 44100,
-          numberOfChannels: 1,
-          duration: 1,
-          getChannelData: () => new Float32Array(44100),
-        });
-      }
-      suspend() {
-        this.state = "suspended";
-        return Promise.resolve();
-      }
-      resume() {
-        this.state = "running";
-        return Promise.resolve();
-      }
-      close() {
-        this.state = "closed";
-        return Promise.resolve();
-      }
-
-      state = "running";
-      sampleRate = 16000;
-      currentTime = 0;
-    },
-    /* eslint-enable sonarjs/no-identical-functions */
+    AudioContext: MockAudioContext,
+    webkitAudioContext: MockAudioContext,
     URL: class URL {
       constructor(url) {
         this.href = url;
@@ -416,12 +344,9 @@ if (typeof window === "undefined") {
 
   if (!global.crypto) {
     global.crypto = {
-      getRandomValues: (arr) => {
-        for (let i = 0; i < arr.length; i++) {
-          arr[i] = Math.floor(Math.random() * 256);
-        }
-        return arr;
-      },
+      // Cryptographic randomness via Node, never Math.random: even a polyfilled
+      // crypto surface is expected to be unpredictable.
+      getRandomValues: (arr) => randomFillSync(arr),
     };
   }
 }
@@ -494,6 +419,7 @@ class SpeechService extends EventEmitter {
     this.whisperWorker = new WhisperWorkerService();
     this.isProcessingAudio = false;
     this.manualStopRequested = false;
+    this._audioChunkLogged = false;
     this._resetVadState();
 
     this.initializeClient();
@@ -570,7 +496,8 @@ class SpeechService extends EventEmitter {
       this.available = true;
 
       this.emit("status", "Azure Speech Services ready");
-    } catch (_error) {
+    } catch (error) {
+      console.error("[Speech] Azure init failed:", error);
       this.available = false;
       this.emit("status", "Azure speech unavailable");
     }
@@ -589,7 +516,8 @@ class SpeechService extends EventEmitter {
       this.available = true;
       this._configureWhisperWorker();
       this.emit("status", "Local Whisper ready");
-    } catch (_error) {
+    } catch (error) {
+      console.error("[Speech] Whisper init failed:", error);
       this.available = false;
       this.emit("status", "Local Whisper unavailable");
     }
@@ -838,6 +766,9 @@ class SpeechService extends EventEmitter {
    * the current Whisper segment buffer.
    */
   handleAudioChunkFromRenderer(chunk) {
+    if (!this._audioChunkLogged) {
+      this._audioChunkLogged = true;
+    }
     if (!this.isRecording || this.provider !== PROVIDER_WHISPER || !this.useRendererCapture) {
       return;
     }
@@ -871,87 +802,118 @@ class SpeechService extends EventEmitter {
    * once a natural pause (trailing silence) is detected. Falls back to plain
    * buffering when VAD is disabled.
    */
-  /* eslint-disable sonarjs/cognitive-complexity */
   _ingestWhisperAudio(buffer) {
-    if (!buffer || !buffer.length) {
-      return;
-    }
-
+    if (!buffer || !buffer.length) return;
     if (this._isManualCaptureMode()) {
-      this.segmentBuffers.push(buffer);
-      this.segmentBytes += buffer.length;
-      this.vadLastChunkAt = Date.now();
-
-      const capturedMs = this.segmentBytes / 32;
-      if (!this.manualStopRequested && capturedMs >= this._getManualCaptureMaxMs()) {
-        this.manualStopRequested = true;
-        this.emit("status", "Maximum recording duration reached; processing audio");
-        setImmediate(() => this.stopRecording());
-      }
+      this._ingestManualChunk(buffer);
       return;
     }
-
     if (!this._isVadEnabled()) {
-      // Legacy behaviour: the watchdog/max-utterance cap drives flushing.
-      this.segmentBuffers.push(buffer);
-      this.segmentBytes += buffer.length;
-      this.vadSpeaking = true;
-      this.vadSpeechMs += this._chunkDurationMs(buffer);
-      this.vadLastChunkAt = Date.now();
+      this._ingestWithoutVad(buffer);
       return;
     }
+    this._ingestVadChunk(buffer);
+  }
 
+  /** Manual capture: buffer every chunk until the user (or the cap) stops. */
+  _ingestManualChunk(buffer) {
+    this.segmentBuffers.push(buffer);
+    this.segmentBytes += buffer.length;
+    this.vadLastChunkAt = Date.now();
+    const capturedMs = this.segmentBytes / 32;
+    if (this.manualStopRequested || capturedMs < this._getManualCaptureMaxMs()) return;
+    this.manualStopRequested = true;
+    this.emit("status", "Maximum recording duration reached; processing audio");
+    setImmediate(() => this.stopRecording());
+  }
+
+  /** VAD disabled: the watchdog and max-utterance caps drive flushing. */
+  _ingestWithoutVad(buffer) {
+    this.segmentBuffers.push(buffer);
+    this.segmentBytes += buffer.length;
+    this.vadSpeaking = true;
+    this.vadSpeechMs += this._chunkDurationMs(buffer);
+    this.vadLastChunkAt = Date.now();
+  }
+
+  /**
+   * VAD state machine for one chunk: accumulate while the user speaks and
+   * flush the segment once a natural pause (trailing silence) is detected.
+   */
+  _ingestVadChunk(buffer) {
     this.vadLastChunkAt = Date.now();
     const chunkMs = this._chunkDurationMs(buffer);
     const energy = this._chunkRmsEnergy(buffer);
-
     const floor = this._getVadEnergyFloor();
-    // Seed / adapt the background noise floor while not actively speaking so
-    // the threshold tracks the room rather than a hard-coded constant. Seed
-    // conservatively: if the very first chunk is already loud (the user started
-    // talking immediately), clamp to the configured floor so a high seed can't
-    // push the enter-threshold out of reach and stall VAD for the whole session.
-    if (!this.vadNoiseInit) {
-      this.vadNoiseFloor = Math.min(energy, floor);
-      this.vadNoiseInit = true;
-    }
-    // Hysteresis: it takes more energy to *start* an utterance than to keep
-    // one going, so a brief dip mid-sentence doesn't end it prematurely.
-    const enterThreshold = Math.max(floor, this.vadNoiseFloor * 2.5);
-    const exitThreshold = Math.max(floor * 0.7, this.vadNoiseFloor * 1.6);
-    const isVoiced = this.vadSpeaking ? energy >= exitThreshold : energy >= enterThreshold;
-
-    if (!this.vadSpeaking) {
-      if (isVoiced) {
-        // Speech onset: prepend the pre-roll so the first syllable survives.
-        this.vadSpeaking = true;
-        this.vadSpeechMs = 0;
-        this.vadSilenceMs = 0;
-        for (const pre of this.vadPreRoll) {
-          this.segmentBuffers.push(pre);
-          this.segmentBytes += pre.length;
-        }
-        this.vadPreRoll = [];
-        this.vadPreRollMs = 0;
-        this.segmentBuffers.push(buffer);
-        this.segmentBytes += buffer.length;
-        this.vadSpeechMs += chunkMs;
-      } else {
-        // Background: adapt the noise floor and keep a short pre-roll ring.
-        this.vadNoiseFloor = this.vadNoiseFloor * 0.95 + energy * 0.05;
-        this.vadPreRoll.push(buffer);
-        this.vadPreRollMs += chunkMs;
-        const preRollLimit = this._getPreRollMs();
-        while (this.vadPreRollMs > preRollLimit && this.vadPreRoll.length > 1) {
-          const dropped = this.vadPreRoll.shift();
-          this.vadPreRollMs -= this._chunkDurationMs(dropped);
-        }
-      }
+    this._seedNoiseFloor(energy, floor);
+    const isVoiced = this._isChunkVoiced(energy, floor);
+    if (this.vadSpeaking) {
+      this._handleSpeakingPhase(buffer, chunkMs, isVoiced);
       return;
     }
+    this._handleSilentPhase(buffer, chunkMs, energy, isVoiced);
+  }
 
-    // Already speaking: keep capturing (including trailing silence so word
-    // endings aren't clipped) and watch for a pause that ends the utterance.
+  /**
+   * Seed the background noise floor once, conservatively: if the very first
+   * chunk is already loud (the user started talking immediately), clamp to the
+   * configured floor so a high seed cannot push the enter-threshold out of
+   * reach and stall VAD for the whole session.
+   */
+  _seedNoiseFloor(energy, floor) {
+    if (this.vadNoiseInit) return;
+    this.vadNoiseFloor = Math.min(energy, floor);
+    this.vadNoiseInit = true;
+  }
+
+  /**
+   * Hysteresis: it takes more energy to *start* an utterance than to keep one
+   * going, so a brief dip mid-sentence doesn't end it prematurely.
+   */
+  _isChunkVoiced(energy, floor) {
+    const enterThreshold = Math.max(floor, this.vadNoiseFloor * 2.5);
+    const exitThreshold = Math.max(floor * 0.7, this.vadNoiseFloor * 1.6);
+    return this.vadSpeaking ? energy >= exitThreshold : energy >= enterThreshold;
+  }
+
+  /** Not speaking yet: start an utterance, or adapt the floor and keep pre-roll. */
+  _handleSilentPhase(buffer, chunkMs, energy, isVoiced) {
+    if (isVoiced) {
+      this._beginUtterance(buffer, chunkMs);
+      return;
+    }
+    // Background: adapt the noise floor and keep a short pre-roll ring.
+    this.vadNoiseFloor = this.vadNoiseFloor * 0.95 + energy * 0.05;
+    this.vadPreRoll.push(buffer);
+    this.vadPreRollMs += chunkMs;
+    const preRollLimit = this._getPreRollMs();
+    while (this.vadPreRollMs > preRollLimit && this.vadPreRoll.length > 1) {
+      const dropped = this.vadPreRoll.shift();
+      this.vadPreRollMs -= this._chunkDurationMs(dropped);
+    }
+  }
+
+  /** Speech onset: prepend the pre-roll so the first syllable survives. */
+  _beginUtterance(buffer, chunkMs) {
+    this.vadSpeaking = true;
+    this.vadSpeechMs = 0;
+    this.vadSilenceMs = 0;
+    for (const pre of this.vadPreRoll) {
+      this.segmentBuffers.push(pre);
+      this.segmentBytes += pre.length;
+    }
+    this.vadPreRoll = [];
+    this.vadPreRollMs = 0;
+    this.segmentBuffers.push(buffer);
+    this.segmentBytes += buffer.length;
+    this.vadSpeechMs += chunkMs;
+  }
+
+  /**
+   * Already speaking: keep capturing (including trailing silence so word
+   * endings aren't clipped) and watch for the pause that ends the utterance.
+   */
+  _handleSpeakingPhase(buffer, chunkMs, isVoiced) {
     this.segmentBuffers.push(buffer);
     this.segmentBytes += buffer.length;
     if (isVoiced) {
@@ -960,22 +922,26 @@ class SpeechService extends EventEmitter {
     } else {
       this.vadSilenceMs += chunkMs;
     }
-
     const pausedLongEnough = this.vadSilenceMs >= this._getSilenceHangoverMs();
     const haveRealSpeech = this.vadSpeechMs >= this._getMinUtteranceMs();
     const tooLong = this.vadSpeechMs >= this._getMaxUtteranceMs();
-
     if ((pausedLongEnough && haveRealSpeech) || tooLong) {
       this._endUtteranceFlush();
-    } else if (pausedLongEnough && !haveRealSpeech) {
-      // Just noise (cough/click) with no real speech — discard, don't waste a
-      // Whisper spawn or risk a hallucinated transcript.
-      this.segmentBuffers = [];
-      this.segmentBytes = 0;
-      this.vadSpeaking = false;
-      this.vadSpeechMs = 0;
-      this.vadSilenceMs = 0;
+    } else if (pausedLongEnough) {
+      this._discardNoiseOnlySegment();
     }
+  }
+
+  /**
+   * Just noise (cough/click) with no real speech — discard, don't waste a
+   * Whisper spawn or risk a hallucinated transcript.
+   */
+  _discardNoiseOnlySegment() {
+    this.segmentBuffers = [];
+    this.segmentBytes = 0;
+    this.vadSpeaking = false;
+    this.vadSpeechMs = 0;
+    this.vadSilenceMs = 0;
   }
 
   /** Flush the accumulated utterance and reset VAD for the next one. */
@@ -1070,45 +1036,14 @@ class SpeechService extends EventEmitter {
       this.segmentTimer = null;
     }
 
-    if (this.recognizer) {
-      try {
-        this.recognizer.close();
-      } catch (error) {
-        console.error("Error:", error);
-      }
-      this.recognizer = null;
-    }
-
-    if (this.audioConfig) {
-      try {
-        if (typeof this.audioConfig.close === "function") {
-          this.audioConfig.close();
-        }
-      } catch (error) {
-        console.error("Error:", error);
-      }
-      this.audioConfig = null;
-    }
-
-    if (this.recording) {
-      try {
-        this.recording.stop();
-      } catch (error) {
-        console.error("Error:", error);
-      }
-      this.recording = null;
-    }
-
-    if (this.pushStream) {
-      try {
-        if (typeof this.pushStream.close === "function") {
-          this.pushStream.close();
-        }
-      } catch (error) {
-        console.error("Error:", error);
-      }
-      this.pushStream = null;
-    }
+    this._dispose(this.recognizer, "recognizer");
+    this.recognizer = null;
+    this._dispose(this.audioConfig, "audio config");
+    this.audioConfig = null;
+    this._dispose(this.recording, "recording", "stop");
+    this.recording = null;
+    this._dispose(this.pushStream, "push stream");
+    this.pushStream = null;
 
     this.segmentBuffers = [];
     this.segmentBytes = 0;
@@ -1120,70 +1055,96 @@ class SpeechService extends EventEmitter {
     this.useRendererCapture = false;
   }
 
-  /* eslint-disable sonarjs/cognitive-complexity */
+  /**
+   * Release one SDK resource without letting teardown throw: a half-closed
+   * recognizer must never stop the app from cleaning up everything else.
+   */
+  _dispose(resource, label, method = "close") {
+    if (!resource) return;
+    try {
+      if (typeof resource[method] === "function") resource[method]();
+    } catch (error) {
+      console.error(`[Speech] failed to release ${label}:`, error);
+    }
+  }
+
   async testConnection() {
     if (this.provider === PROVIDER_AZURE) {
-      if (!this.speechConfig) {
-        throw new Error(MSG_NOT_INITIALIZED);
-      }
-
-      try {
-        const sdk = getAzureSdk();
-        const audioConfig = sdk.AudioConfig.fromDefaultMicrophoneInput();
-        const recognizer = new sdk.SpeechRecognizer(this.speechConfig, audioConfig);
-        recognizer.close();
-        audioConfig.close();
-        return { success: true, message: "Azure connection test successful" };
-      } catch (error) {
-        return { success: false, message: error.message };
-      }
+      return this._testAzureConnection();
     }
-
     if (this.provider === PROVIDER_WHISPER) {
-      // --- persistent worker probe (preferred path) -------------------------
-      if (this.whisperWorker.isConfigured()) {
-        try {
-          await this.whisperWorker.warmup({
-            model: this._getWhisperModel(),
-            modelDir: this._getWhisperModelDir(),
-            device: this._getWhisperDevice(),
-          });
-          const info = this.whisperWorker.getWorkerInfo();
-          const gpu = info && info.gpu ? ` (GPU: ${info.gpu})` : "";
-          return {
-            success: true,
-            message: `Persistent Whisper worker ready${gpu}`,
-            workerInfo: info,
-          };
-        } catch (error) {
-          console.error("Error:", error);
-        }
-      }
+      return this._testWhisperConnection();
+    }
+    return { success: false, message: MSG_NOT_INITIALIZED };
+  }
 
-      // --- CLI fallback probe -----------------------------------------------
-      if (!this.whisperCommand) {
-        return { success: false, message: "Local Whisper CLI not found" };
-      }
-      // Actually probe the executable to confirm it works
-      const probe = spawnSync(
-        this.whisperCommand.command,
-        [...this.whisperCommand.baseArgs, "--help"],
-        { encoding: "utf8", timeout: 10000 },
-      );
-      if (probe.error || probe.status !== 0) {
-        const err = probe.error ? probe.error.message : `exit code ${probe.status}`;
-        return {
-          success: false,
-          message: `Local Whisper CLI detected but probe failed: ${err}`,
-        };
-      }
+  /** Azure probe: constructing a recognizer is the cheapest real check. */
+  _testAzureConnection() {
+    if (!this.speechConfig) {
+      throw new Error(MSG_NOT_INITIALIZED);
+    }
+    try {
+      const sdk = getAzureSdk();
+      const audioConfig = sdk.AudioConfig.fromDefaultMicrophoneInput();
+      const recognizer = new sdk.SpeechRecognizer(this.speechConfig, audioConfig);
+      recognizer.close();
+      audioConfig.close();
+      return { success: true, message: "Azure connection test successful" };
+    } catch (error) {
+      return { success: false, message: error.message };
+    }
+  }
+
+  /** Whisper probe: warm the persistent worker if configured, else probe the CLI. */
+  async _testWhisperConnection() {
+    const workerResult = await this._testWhisperWorker();
+    if (workerResult) return workerResult;
+    return this._testWhisperCli();
+  }
+
+  /** Warm the persistent worker; null means "no worker result, try the CLI". */
+  async _testWhisperWorker() {
+    if (!this.whisperWorker.isConfigured()) return null;
+    try {
+      await this.whisperWorker.warmup({
+        model: this._getWhisperModel(),
+        modelDir: this._getWhisperModelDir(),
+        device: this._getWhisperDevice(),
+      });
+      const info = this.whisperWorker.getWorkerInfo();
+      const gpu = info && info.gpu ? ` (GPU: ${info.gpu})` : "";
       return {
         success: true,
-        message: `Local Whisper CLI works: ${this.whisperCommand.command}`,
+        message: `Persistent Whisper worker ready${gpu}`,
+        workerInfo: info,
+      };
+    } catch (error) {
+      console.error("[Speech] Whisper worker warmup failed, probing the CLI:", error);
+      return null;
+    }
+  }
+
+  /** Probe the resolved CLI executable; report exactly why it failed. */
+  _testWhisperCli() {
+    if (!this.whisperCommand) {
+      return { success: false, message: "Local Whisper CLI not found" };
+    }
+    const probe = spawnSync(
+      this.whisperCommand.command,
+      [...this.whisperCommand.baseArgs, "--help"],
+      { encoding: "utf8", timeout: 10000 },
+    );
+    if (probe.error || probe.status !== 0) {
+      const err = probe.error ? probe.error.message : `exit code ${probe.status}`;
+      return {
+        success: false,
+        message: `Local Whisper CLI detected but probe failed: ${err}`,
       };
     }
-
-    return { success: false, message: MSG_NOT_INITIALIZED };
+    return {
+      success: true,
+      message: `Local Whisper CLI works: ${this.whisperCommand.command}`,
+    };
   }
 
   getStatus() {
@@ -1564,7 +1525,8 @@ class SpeechService extends EventEmitter {
       if (!probe.error && probe.status === 0) {
         return candidate;
       }
-    } catch (_error) {
+    } catch (error) {
+      console.error("[Speech] Whisper candidate probe failed:", error);
       return null;
     }
     return null;
@@ -1585,8 +1547,9 @@ class SpeechService extends EventEmitter {
         if (!fs.existsSync(normalized)) {
           return null;
         }
-      } catch (_error) {
+      } catch (error) {
         // fs.existsSync can throw on invalid paths; treat as missing
+        console.error("[Speech] invalid Whisper command path:", error);
         return null;
       }
     }
@@ -1772,7 +1735,8 @@ class SpeechService extends EventEmitter {
         timeout: 4000,
       });
       return r.status === 0;
-    } catch (_error) {
+    } catch (error) {
+      console.error("[Speech] audio program probe failed:", error);
       return false;
     }
   }
@@ -1781,12 +1745,7 @@ class SpeechService extends EventEmitter {
     const available = candidates.filter((c) => this._audioProgramExists(c.bin));
 
     if (available.length === 0) {
-      const hint =
-        process.platform === "darwin"
-          ? "Install one with `brew install sox`."
-          : process.platform === "linux"
-            ? "Install one with `sudo apt install alsa-utils` (arecord) or `sudo apt install sox`."
-            : "No supported microphone capture tool was found.";
+      const hint = MIC_CAPTURE_HINT[process.platform] || MIC_CAPTURE_HINT_FALLBACK;
       this.isRecording = false;
       this.emit("error", `Microphone capture needs sox or arecord, but none was found. ${hint}`);
       return;
@@ -1854,7 +1813,8 @@ class SpeechService extends EventEmitter {
         stream.on("data", (chunk) => {
           this._handleAudioChunk(chunk);
         });
-      } catch (_error) {
+      } catch (error) {
+        console.error("[Speech] microphone capture failed, trying the next program:", error);
         tryNextProgram();
       }
     };

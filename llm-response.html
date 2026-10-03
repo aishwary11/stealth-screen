@@ -45,7 +45,9 @@
       </div>
 
       <!-- Response Content -->
-      <div id="response-content" class="content-area hidden">
+      <!-- h-full keeps the height chain definite so each panel scrolls internally
+           instead of growing past the window and clipping the answer. -->
+      <div id="response-content" class="content-area hidden h-full">
         <!-- Split Layout -->
         <div
           id="split-layout"
@@ -53,7 +55,7 @@
         >
           <!-- Code Panel (left, wider) -->
           <section
-            class="code-panel relative min-h-0 overflow-hidden rounded-lg bg-surface/55"
+            class="code-panel relative min-h-0 overflow-hidden rounded-lg bg-surface/25"
             aria-label="Code"
           >
             <div class="panel-content h-full overflow-y-auto p-3" tabindex="0">
@@ -85,12 +87,13 @@
     </main>
     <script>
       // Global variables
-      let _currentLayout = "split";
       let hasCode = false;
       let currentSkill = "dsa";
+      // Gates wheel/keyboard scrolling — fed by the main process below.
       let isInteractive = false;
       let scrollableElements = [];
       let initialized = false;
+      let _lastUserScrollAt = 0;
 
       // Immediate logging to verify script execution
       console.log("[LLM-RESPONSE] Script tag executed");
@@ -244,6 +247,22 @@
             });
           }
 
+          // Interaction state gates scrolling: without it the answer window can
+          // never be scrolled by hand, so sync it now and on every toggle.
+          if (window.electronAPI.getWindowStats) {
+            window.electronAPI
+              .getWindowStats()
+              .then(function (stats) {
+                setInteraction(!!(stats && stats.isInteractive));
+              })
+              .catch(function () {});
+          }
+          if (window.electronAPI.onInteractionModeChanged) {
+            window.electronAPI.onInteractionModeChanged(function (_event, interactive) {
+              setInteraction(!!interactive);
+            });
+          }
+
           console.log("[LLM-RESPONSE] IPC listeners set up successfully");
         } else {
           console.error("[LLM-RESPONSE] electronAPI not available!");
@@ -313,33 +332,6 @@
         return escapeHtml(text).replaceAll("\n", "<br>");
       }
 
-      function calculateContentMetrics(response, codeBlocks) {
-        // Count lines in the response
-        const lineCount = response.split("\n").length;
-
-        // Check for long lines (over 80 characters)
-        const hasLongLines = response.split("\n").some((line) => line.length > 80);
-
-        // Count code blocks
-        const codeBlockCount = codeBlocks.length;
-
-        // Estimate content complexity
-        const hasCode = codeBlockCount > 0;
-        const isLongContent = lineCount > 30;
-        const hasMultipleCodeBlocks = codeBlockCount > 2;
-
-        return {
-          lineCount,
-          hasLongLines,
-          codeBlocks: codeBlockCount,
-          hasCode,
-          isLongContent,
-          hasMultipleCodeBlocks,
-          contentHeight: measureContentHeight(),
-          complexity: isLongContent || hasMultipleCodeBlocks ? "high" : hasCode ? "medium" : "low",
-        };
-      }
-
       function displayResponse(data) {
         // Show content
         const responseElement = document.getElementById("response-content");
@@ -364,9 +356,6 @@
         const codeBlocks = extractCodeBlocks(response);
         hasCode = codeBlocks.length > 0;
 
-        // Calculate content metrics for dynamic sizing
-        const contentMetrics = calculateContentMetrics(response, codeBlocks);
-
         if (hasCode) {
           // Split layout: code on left, text on right
           displaySplitLayout(response, codeBlocks);
@@ -378,6 +367,17 @@
         // Auto-fit the window to the rendered content height (grows and shrinks)
         // Double-rAF: waits for layout to settle after DOM writes without artificial delay
         requestAnimationFrame(() => requestAnimationFrame(() => fitWindowToContent()));
+      }
+
+      /** Apply an interaction-mode change: scrolling follows the toggle. */
+      function setInteraction(interactive) {
+        isInteractive = interactive;
+        setupScrolling();
+        if (isInteractive) {
+          enableScrolling();
+        } else {
+          disableScrolling();
+        }
       }
 
       function setupScrolling() {
@@ -416,9 +416,8 @@
             // Add mouse enter handler to ensure focus for scrolling
             element.addEventListener("mouseenter", handleMouseEnter, { passive: true });
             element.addEventListener("mouseleave", handleMouseLeave, { passive: true });
-
-            // Add wheel event for enhanced scrolling
-            element.addEventListener("wheel", handleWheelScroll, { passive: false });
+            // Track hand-scrolling so auto-fit cannot fight the user for the scrollbar.
+            element.addEventListener("wheel", noteUserScroll, { passive: true });
           }
         });
       }
@@ -428,7 +427,7 @@
           if (element) {
             element.removeEventListener("mouseenter", handleMouseEnter);
             element.removeEventListener("mouseleave", handleMouseLeave);
-            element.removeEventListener("wheel", handleWheelScroll);
+            element.removeEventListener("wheel", noteUserScroll);
           }
         });
       }
@@ -442,32 +441,63 @@
         // nothing to reset
       }
 
-      function handleWheelScroll(e) {
-        // Allow natural scrolling behavior
-        // Don't prevent default to maintain smooth native scrolling
-        console.log("Wheel scroll detected on element");
+      function noteUserScroll() {
+        _lastUserScrollAt = Date.now();
+      }
+
+      function contentExtent(inner) {
+        // `scrollHeight` leaves out the bottom margin of the last block, which
+        // is exactly enough to shave that line once the panels clamp to the
+        // window height.
+        const lastChild = inner.lastElementChild;
+        const trailingMargin = lastChild
+          ? parseFloat(getComputedStyle(lastChild).marginBlockEnd) || 0
+          : 0;
+        return inner.scrollHeight + trailingMargin;
+      }
+
+      function contentChromeHeight(inner) {
+        // The padding the content sits inside: the panel and the layout both
+        // inset it, and the window has to be tall enough for that whole box or
+        // the bottom line falls below the window edge.
+        const panel = inner.closest(".panel-content") || inner.closest(".full-content-inner");
+        const outer = inner.closest("#split-layout") || inner.closest("#full-content");
+        let chrome = 0;
+        for (const element of [panel, outer]) {
+          if (!element) continue;
+          const style = getComputedStyle(element);
+          chrome += parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        }
+        return chrome;
       }
 
       function measureContentHeight() {
         // Measure the scrollHeight of the content element itself, NOT the
         // fixed-height (h-full) wrapper: wrappers clamp to the current window
         // height, which would freeze auto-fit at whatever size we had before.
+        // The surrounding padding is added back so the window fits the tallest
+        // panel, whichever side — code or explanation — that turns out to be.
         const split = document.getElementById("split-layout");
         if (split && !split.classList.contains("hidden")) {
           const panels = [
             document.getElementById("code-content"),
             document.getElementById("text-content"),
           ].filter((el) => el !== null);
-          return panels.reduce((max, el) => Math.max(max, el.scrollHeight), 0);
+          return panels.reduce(
+            (max, el) => Math.max(max, contentExtent(el) + contentChromeHeight(el)),
+            0,
+          );
         }
         const inner = document.getElementById("full-markdown");
-        return inner ? inner.scrollHeight : 0;
+        return inner ? contentExtent(inner) + contentChromeHeight(inner) : 0;
       }
 
       function fitWindowToContent() {
         const loading = document.getElementById("loading");
         if (loading && !loading.classList.contains("hidden")) return;
         if (!window.electronAPI?.resizeLlmWindowForContent) return;
+        // Leave the window alone for a moment after a manual scroll.
+        if (Date.now() - _lastUserScrollAt < 1500) return;
         const metrics = {
           lineCount: (document.getElementById("text-content")?.innerText || "").split("\n").length,
           contentHeight: measureContentHeight(),
@@ -661,18 +691,6 @@
           }
         }
       }
-
-      // Add global debugging function
-      window.debugLLMWindow = function () {
-        console.log("=== LLM Window Debug Info ===");
-        console.log("Current layout:", currentLayout);
-        console.log("Has code:", hasCode);
-        console.log("Is interactive:", isInteractive);
-        console.log("Scrollable elements:", scrollableElements.length);
-
-        const loadingElement = document.getElementById("loading");
-        const responseElement = document.getElementById("response-content");
-      };
     </script>
   </body>
 </html>

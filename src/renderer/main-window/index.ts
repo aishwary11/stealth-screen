@@ -8,6 +8,11 @@ const STATUS_NON_INTERACTIVE = "non-interactive";
 const SKILL_DEVOPS_KEY = "devops";
 const SKILL_DEVOPS_LABEL = "DevOps";
 
+// Microphone capture runs through an AudioWorklet; the URL is resolved against
+// the renderer document, which sits at the app root.
+const PCM_CAPTURE_WORKLET_URL = "src/renderer/shared/pcm-capture-worklet.js";
+const PCM_CAPTURE_PROCESSOR = "pcm-capture";
+
 /** Main overlay toolbar — handles skill switching, mic recording, settings, and shortcuts display. */
 class MainWindowUI {
   skillIndicator: HTMLElement | null = null;
@@ -15,11 +20,9 @@ class MainWindowUI {
   isRecording = false;
   speechAvailable = false;
   _popoverHideTimeout: ReturnType<typeof setTimeout> | null = null;
-  /** Currently open settings menu (created by showSettingsMenu), if any. */
-  _settingsMenu: HTMLElement | null = null;
   _audioContext: AudioContext | null = null;
   _mediaStream: MediaStream | null = null;
-  _scriptNode: ScriptProcessorNode | null = null;
+  _workletNode: AudioWorkletNode | null = null;
   _captureInterval: ReturnType<typeof setInterval> | null = null;
   availableSkills: string[] = ["dsa"];
   isInteractive = true;
@@ -27,7 +30,6 @@ class MainWindowUI {
   statusDot: HTMLElement | null = null;
   screenshotButton: HTMLElement | null = null;
   languageSelect: HTMLSelectElement | null = null;
-  settingsIndicator: HTMLElement | null = null;
   infoButton: HTMLElement | null = null;
   shortcutsPopover: HTMLElement | null = null;
 
@@ -48,14 +50,18 @@ class MainWindowUI {
 
       this.updateSkillIndicator();
       this.updateAllElementStates(); // Update all elements with current state
-      // resizeWindowToContent disabled
+      // Fit the window to the bar so the buttons keep an even rhythm
+      // instead of leaving dead space on the right.
+      this.resizeWindowToContent();
 
       // Notify the main process that the overlay renderer is ready
       // so it can push the latest speech availability state.
       if (window.electronAPI?.notifyMainWindowReady) {
         window.electronAPI.notifyMainWindowReady();
       }
-    } catch (_error) {}
+    } catch (_error) {
+      /* the bar keeps its defaults if a lookup fails */
+    }
   }
 
   /** Load the currently active skill from settings and update the UI. @returns {Promise<void>} */
@@ -106,8 +112,9 @@ class MainWindowUI {
       } else {
         this.micButton.style.display = "none";
       }
-      // Resize to reflect layout change
-      // resizeWindowToContent disabled — window stays at fixed width
+      // The mic button is the only element that comes and goes, so the bar
+      // has to be re-measured when it does.
+      this.resizeWindowToContent();
     }
   }
 
@@ -116,7 +123,6 @@ class MainWindowUI {
     this.updateStatusDot();
     this.updateSkillIndicatorState();
     this.updateMicButtonState();
-    this.updateSettingsIndicatorState();
   }
 
   updateStatusDot() {
@@ -167,21 +173,6 @@ class MainWindowUI {
     }
   }
 
-  updateSettingsIndicatorState() {
-    if (this.settingsIndicator) {
-      // Remove both classes first
-      this.settingsIndicator.classList.remove(STATUS_INTERACTIVE, STATUS_NON_INTERACTIVE);
-
-      // Add the appropriate class
-      if (this.isInteractive) {
-        this.settingsIndicator.classList.add(STATUS_INTERACTIVE);
-      } else {
-        this.settingsIndicator.classList.add(STATUS_NON_INTERACTIVE);
-      }
-    } else {
-    }
-  }
-
   resizeWindowToContent() {
     // Wait for layout to settle before measuring (rAF fires after layout)
     requestAnimationFrame(() =>
@@ -189,7 +180,9 @@ class MainWindowUI {
         const commandTab = document.querySelector(".toolbar");
         if (commandTab && window.electronAPI?.resizeWindow) {
           const rect = commandTab.getBoundingClientRect();
-          const width = Math.ceil(rect.width);
+          // Floor keeps the shortcuts popover (min 300px, 8px inset) fully
+          // inside the window even when the bar itself is narrower.
+          const width = Math.max(320, Math.ceil(rect.width));
           let height = Math.ceil(rect.height);
 
           // If shortcuts popover is visible, extend height to fit it
@@ -208,7 +201,6 @@ class MainWindowUI {
   setupElements() {
     this.statusDot = document.getElementById("statusDot");
     this.skillIndicator = document.getElementById("skillIndicator");
-    this.settingsIndicator = document.getElementById("settingsIndicator"); // Optional
     this.micButton = document.getElementById("micButton") as HTMLButtonElement | null;
     this.infoButton = document.getElementById("infoButton");
     this.shortcutsPopover = document.getElementById("shortcutsPopover");
@@ -231,17 +223,6 @@ class MainWindowUI {
         window.electronAPI.takeScreenshot();
       }
     });
-
-    // Check for required elements (settingsIndicator is optional)
-    if (this.settingsIndicator) {
-      this.settingsIndicator.addEventListener("click", (e) => {
-        e.stopPropagation();
-        if (this.isInteractive) {
-          this.hideShortcutsPopover();
-          this.showSettingsMenu();
-        }
-      });
-    }
 
     // Add click handler for microphone
     this.micButton.addEventListener("click", async () => {
@@ -285,19 +266,14 @@ class MainWindowUI {
           });
       }
 
-      select.addEventListener("change", (e) => {
+      select.addEventListener("change", async (e) => {
         const lang = (e.target as HTMLSelectElement).value;
         if (window.electronAPI?.saveSettings) {
-          window.electronAPI.saveSettings({ codingLanguage: lang as CodingLanguage });
+          await window.electronAPI.saveSettings({ codingLanguage: lang as CodingLanguage });
         }
-        // Resize after the layout settles (rAF fires post-layout)
-        requestAnimationFrame(() => {
-          const commandTab = document.querySelector(".toolbar");
-          if (commandTab && window.electronAPI?.resizeWindow) {
-            const rect = commandTab.getBoundingClientRect();
-            window.electronAPI.resizeWindow(Math.ceil(rect.width), Math.ceil(rect.height));
-          }
-        });
+        // The longest language name sets the bar width, so re-fit after the
+        // select has repainted with its new value.
+        this.resizeWindowToContent();
       });
     }
 
@@ -308,10 +284,8 @@ class MainWindowUI {
         this.toggleShortcutsPopover();
       });
 
-      // Hover to show — and dismiss the settings menu so the two
-      // overlays can never stack.
+      // Hover to show the shortcuts popover.
       this.infoButton.addEventListener("mouseenter", () => {
-        this.hideSettingsMenu();
         this.showShortcutsPopover();
       });
       // Queue hide when leaving the button
@@ -394,8 +368,8 @@ class MainWindowUI {
       });
 
       // Listen for main window shown event to refresh speech availability
-      window.electronAPI.onMainWindowShown(() => {
-        this.loadSpeechAvailability();
+      window.electronAPI.onMainWindowShown(async () => {
+        await this.loadSpeechAvailability();
       });
 
       // Capture-stealth verdicts flash on the toolbar: red on bad verdicts,
@@ -405,14 +379,14 @@ class MainWindowUI {
       });
 
       // Global keyboard shortcuts
-      document.addEventListener("keydown", (e) => {
+      document.addEventListener("keydown", async (e) => {
         if (e.ctrlKey && e.shiftKey && e.key === "R" && this.isInteractive) {
           e.preventDefault();
           if (!this.speechAvailable) return; // guard when unavailable
           if (this.isRecording) {
-            window.electronAPI.stopSpeechRecognition();
+            await window.electronAPI.stopSpeechRecognition();
           } else {
-            window.electronAPI.startSpeechRecognition();
+            await window.electronAPI.startSpeechRecognition();
           }
         }
       });
@@ -431,6 +405,7 @@ class MainWindowUI {
           // Handle case where skill is passed directly as string
           this.handleSkillChanged({ skill: data });
         } else {
+          /* empty */
         }
       });
 
@@ -439,6 +414,7 @@ class MainWindowUI {
         this.handleSkillChanged({ skill: skill });
       });
     } else {
+      /* empty */
     }
 
     // Keyboard shortcuts
@@ -564,39 +540,39 @@ class MainWindowUI {
       this._audioContext = audioContext;
 
       const source = audioContext.createMediaStreamSource(stream);
-      const bufferSize = 4096;
-      const scriptNode = audioContext.createScriptProcessor(bufferSize, 1, 1);
-      this._scriptNode = scriptNode;
 
-      scriptNode.onaudioprocess = (event) => {
+      await audioContext.audioWorklet.addModule(PCM_CAPTURE_WORKLET_URL);
+
+      const workletNode = new AudioWorkletNode(audioContext, PCM_CAPTURE_PROCESSOR);
+      this._workletNode = workletNode;
+
+      workletNode.port.onmessage = (event: MessageEvent) => {
         if (!this.isRecording || !window.electronAPI?.sendAudioChunk) {
           return;
         }
-        const inputData = event.inputBuffer.getChannelData(0);
-        const pcm16 = new Int16Array(inputData.length);
-        for (let i = 0; i < inputData.length; i++) {
-          const s = Math.max(-1, Math.min(1, inputData[i]));
-          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-        }
-        window.electronAPI.sendAudioChunk(pcm16.buffer);
+
+        window.electronAPI.sendAudioChunk(event.data as ArrayBuffer);
       };
 
-      source.connect(scriptNode);
-      scriptNode.connect(audioContext.destination);
-    } catch (_error) {
+      source.connect(workletNode);
+      workletNode.connect(audioContext.destination);
+    } catch (error) {
+      console.error("[MainWindow] renderer audio capture failed:", error);
       // Notify main process so it can stop the recording state
       try {
         await window.electronAPI.stopSpeechRecognition();
-      } catch (_error) {}
+      } catch (stopError) {
+        console.error("[MainWindow] could not stop speech recognition:", stopError);
+      }
     }
   }
 
   _stopRendererAudioCapture() {
     try {
-      if (this._scriptNode) {
-        this._scriptNode.disconnect();
-        this._scriptNode.onaudioprocess = null;
-        this._scriptNode = null;
+      if (this._workletNode) {
+        this._workletNode.port.onmessage = null;
+        this._workletNode.disconnect();
+        this._workletNode = null;
       }
       if (this._mediaStream) {
         this._mediaStream.getTracks().forEach((track) => track.stop());
@@ -610,7 +586,16 @@ class MainWindowUI {
         clearInterval(this._captureInterval);
         this._captureInterval = null;
       }
-    } catch (_error) {}
+    } catch (error) {
+      console.error("[MainWindow] failed to stop renderer audio capture:", error);
+    }
+  }
+
+  /** Arrow for the skill-change toast, based on the nav direction. */
+  _directionArrow(direction: number): string {
+    if (direction > 0) return "\u2193";
+    if (direction < 0) return "\u2191";
+    return "";
   }
 
   updateSkillIndicator() {
@@ -697,7 +682,7 @@ class MainWindowUI {
     };
 
     const displayName = skillNames[skill] || skill.toUpperCase();
-    const arrow = direction > 0 ? "↓" : direction < 0 ? "↑" : "";
+    const arrow = this._directionArrow(direction);
 
     // Create temporary notification
     const notification = document.createElement("div");
@@ -928,119 +913,18 @@ class MainWindowUI {
     });
   }
 
+  /** Settings live behind the keyboard shortcut now that the gear is gone. */
   openSettings() {
-    try {
-      if (window.electronAPI?.showSettings) {
-        window.electronAPI.showSettings();
-      } else {
-        return;
-      }
+    const request = window.electronAPI?.showSettings();
 
-      if (this.settingsIndicator) {
-        // One-shot scale pulse via Web Animations API - no timers
-        this.settingsIndicator.animate(
-          [
-            { transform: "scale(1)" },
-            { transform: "scale(1.1)", offset: 0.2 },
-            { transform: "scale(1)" },
-          ],
-          { duration: 250, easing: "ease" },
-        );
-      }
-    } catch (_error) {
+    if (!request) {
       this.showNotification("Failed to open settings", "error");
+      return;
     }
-  }
 
-  showSettingsMenu() {
-    // Mutually exclusive menus: opening one must dismiss the other, and a
-    // stale menu must never survive a window resize (it would otherwise
-    // float over whatever the resized window shows next).
-    this.hideShortcutsPopover();
-    this.hideSettingsMenu();
-
-    const menu = document.createElement("div");
-    menu.className = "settings-menu";
-    menu.style.cssText = `
-            position: absolute;
-            right: 10px;
-            top: 35px;
-            background: rgba(0, 0, 0, 0.8);
-            backdrop-filter: blur(20px);
-            border-radius: 8px;
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            padding: 8px 0;
-            min-width: 150px;
-            z-index: 1000;
-        `;
-
-    const settingsOption = this.createMenuItem("Settings", "fa-cog", () => {
-      this.openSettings();
-      menu.remove();
+    request.catch((error: Error) => {
+      this.showNotification("Failed to open settings: " + error.message, "error");
     });
-
-    const quitOption = this.createMenuItem("Quit Stealth Screen", "fa-power-off", () => {
-      if (window.electronAPI?.quit) {
-        window.electronAPI.quit();
-      }
-    });
-
-    menu.appendChild(settingsOption);
-    menu.appendChild(this.createMenuSeparator());
-    menu.appendChild(quitOption);
-
-    const closeMenu = (e: MouseEvent) => {
-      if (!menu.contains(e.target as Node) && !this.settingsIndicator?.contains(e.target as Node)) {
-        this.hideSettingsMenu();
-        document.removeEventListener("click", closeMenu);
-      }
-    };
-    document.addEventListener("click", closeMenu);
-
-    document.body.appendChild(menu);
-    this._settingsMenu = menu;
-  }
-
-  /** Remove the settings menu (and any stale duplicate) from the DOM. */
-  hideSettingsMenu() {
-    if (this._settingsMenu) {
-      this._settingsMenu.remove();
-      this._settingsMenu = null;
-    }
-    // Safety net: drop any menu div that lost its tracking reference.
-    document.querySelectorAll(".settings-menu").forEach((el) => el.remove());
-  }
-
-  createMenuItem(text: string, iconClass: string, onClick: () => void) {
-    const item = document.createElement("div");
-    item.style.cssText = `
-            padding: 8px 16px;
-            color: rgba(255, 255, 255, 0.9);
-            font-size: 13px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            transition: background 0.2s ease;
-        `;
-    item.innerHTML = `<i class="fas ${iconClass}"></i>${text}`;
-    item.addEventListener("mouseover", () => {
-      item.style.background = "rgba(255, 255, 255, 0.1)";
-    });
-    item.addEventListener("mouseout", () => {
-      item.style.background = "transparent";
-    });
-    item.addEventListener("click", onClick);
-    return item;
-  }
-
-  createMenuSeparator() {
-    const separator = document.createElement("div");
-    separator.style.cssText = `
-            height: 1px;
-            background: rgba(255, 255, 255, 0.1);
-            margin: 8px 0;
-        `;
-    return separator;
   }
 
   toggleShortcutsPopover() {
@@ -1069,8 +953,6 @@ class MainWindowUI {
     this.shortcutsPopover.classList.remove("is-open");
     // Shrink the window back to the toolbar.
     this.resizeWindowToContent();
-    // A window resize invalidates the absolutely-positioned settings menu.
-    this.hideSettingsMenu();
   }
 
   queueHideShortcutsPopover() {

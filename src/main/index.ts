@@ -21,8 +21,9 @@ function resolveEnvPath() {
       return projectEnv;
     }
     return userDataEnv;
-  } catch (_error) {
+  } catch (error) {
     // On packaged macOS builds, app.getPath() may throw
+    console.error("Could not resolve the userData .env path:", error);
     return path.join(process.cwd(), ".env");
   }
 }
@@ -158,7 +159,6 @@ class ApplicationController {
     app.on("window-all-closed", () => this.onWindowAllClosed());
     app.on("activate", () => this.onActivate());
     app.on("will-quit", () => this.onWillQuit());
-
     this.setupIPCHandlers();
     this.setupServiceEventHandlers();
   }
@@ -176,7 +176,6 @@ class ApplicationController {
           mainWindow.focus();
           return;
         }
-
         if (this.isReady) {
           windowManager.showAllWindows();
         }
@@ -184,7 +183,6 @@ class ApplicationController {
         console.error("Failed to show main window:", error);
       }
     };
-
     if (app.isReady()) {
       focusExistingWindows();
     } else {
@@ -197,121 +195,130 @@ class ApplicationController {
       return;
     }
     this.starting = true;
-
     // Force stealth mode IMMEDIATELY when app is ready
     app.setName("Terminal ");
     process.title = "Terminal ";
-
-    // Check stealth capabilities and warn if screen capture protection is unavailable
-
-    const stealthCaps = describeCapabilities({
-      platform: process.platform,
-      release: os.release(),
-    });
-    const _slog = (msg: string) =>
-      process.stderr.write("[Stealth Screen] " + msg + String.fromCharCode(10));
-    if (stealthCaps.captureStealth === CAPTURE_STEALTH.NONE) {
-      _slog("[Stealth] WARNING: Screen capture protection is NOT available on this platform.");
-      if (stealthCaps.reason) _slog("[Stealth] " + stealthCaps.reason);
-    } else if (stealthCaps.captureStealth === CAPTURE_STEALTH.DEGRADED) {
-      _slog(
-        "[Stealth] WARNING: Screen capture protection is degraded — windows will appear as black rectangles in captures.",
-      );
-      if (stealthCaps.reason) _slog("[Stealth] " + stealthCaps.reason);
-    } else {
-      _slog(
-        "[Stealth] Screen capture protection is FULL — windows are hidden from screen captures.",
-      );
-    }
-
+    this._logStealthCapabilities();
     try {
       this.setupPermissions();
       this.setupNetworkConfiguration();
-
       // First-run onboarding: ensure .env exists and read status once
       // so we can decide whether to defer showing the main overlay.
-      let status;
-      try {
-        this.firstRunManager.ensureEnv();
-        status = this.firstRunManager.getStatus();
-        this.isFirstRun = status.needsOnboarding;
-      } catch (_error) {
-        status = { needsOnboarding: false };
-        this.isFirstRun = false;
-      }
-      const isFirstRun = status.needsOnboarding;
-
-      await windowManager.initializeWindows({ showMainWindow: !isFirstRun });
+      const status = this._initializeFirstRun();
+      await windowManager.initializeWindows({ showMainWindow: !status.needsOnboarding });
       this.setupGlobalShortcuts();
-
       // Initialize default stealth mode with terminal icon
       this.updateAppIcon("terminal");
-
       this.starting = false;
       this.isReady = true;
-
-      // Launch the onboarding wizard if this is the first run.
-      if (this.isFirstRun) {
-        try {
-          await windowManager.showOnboarding();
-          windowManager.broadcastToAllWindows("first-run", status);
-        } catch (error) {
-          console.error("Error showing onboarding:", error);
-          try {
-            windowManager.showSettings();
-          } catch (settingsError) {
-            console.error("Error showing settings:", settingsError);
-          }
-        }
-      } else {
-        // Already configured — mark completed so we never nag again.
-        this.firstRunManager.markCompleted();
-      }
-
+      await this._startFirstRunFlow(status);
       // Prove capture stealth at boot (fire and forget): the check shows
       // and hides the overlays once, measures, and caches the verdict.
       // Fine to run on first run too — the wizard sits above the overlays.
       void this.runBootStealthCheck();
-
       sessionManager.addEvent("Application started");
-    } catch (_error) {
+    } catch (error) {
+      console.error("Startup failed:", error);
       this.starting = false;
       app.quit();
     }
   }
 
-  /** One automatic capture-stealth verification per session, at boot. */
-  async runBootStealthCheck() {
-    try {
-      // Give the overlays a moment to finish their show/position dance.
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      await this._runAndShowStealthCheck(true);
-    } catch (error) {
-      process.stderr.write("[Stealth] boot check failed: " + (error as Error).message + "\r\n");
+  /** Warn once at boot when the platform cannot hide windows from screen capture. */
+  _logStealthCapabilities() {
+    const caps = (0, describeCapabilities)({ platform: process.platform, release: os.release() });
+    const slog = (msg) => process.stderr.write("[Stealth Screen] " + msg + String.fromCharCode(10));
+    if (caps.captureStealth === CAPTURE_STEALTH.NONE) {
+      slog("[Stealth] WARNING: Screen capture protection is NOT available on this platform.");
+      if (caps.reason) slog("[Stealth] " + caps.reason);
+    } else if (caps.captureStealth === CAPTURE_STEALTH.DEGRADED) {
+      slog(
+        "[Stealth] WARNING: Screen capture protection is degraded — windows will appear as black rectangles in captures.",
+      );
+      if (caps.reason) slog("[Stealth] " + caps.reason);
+    } else {
+      slog(
+        "[Stealth] Screen capture protection is FULL — windows are hidden from screen captures.",
+      );
     }
   }
 
+  /** Ensure .env exists and report whether the onboarding wizard should run. */
+  _initializeFirstRun() {
+    try {
+      this.firstRunManager.ensureEnv();
+      const status = this.firstRunManager.getStatus();
+      this.isFirstRun = status.needsOnboarding;
+      return status;
+    } catch (error) {
+      console.error("First-run detection failed:", error);
+      this.isFirstRun = false;
+      return { needsOnboarding: false };
+    }
+  }
+
+  /** Show the onboarding wizard on first run, otherwise mark first-run done. */
+  async _startFirstRunFlow(status) {
+    if (!this.isFirstRun) {
+      // Already configured — mark completed so we never nag again.
+      this.firstRunManager.markCompleted();
+      return;
+    }
+    try {
+      await windowManager.showOnboarding();
+      windowManager.broadcastToAllWindows("first-run", status);
+    } catch (error) {
+      console.error("Error showing onboarding:", error);
+      try {
+        await windowManager.showSettings();
+      } catch (settingsError) {
+        console.error("Error showing settings:", settingsError);
+      }
+    }
+  }
+  /** One automatic capture-stealth verification per session, at boot. */
+  async runBootStealthCheck() {
+    try {
+      await this.waitForOverlaysPainted();
+      await this._runAndShowStealthCheck(true);
+    } catch (error) {
+      process.stderr.write("[Stealth] boot check failed: " + error.message + "\r\n");
+    }
+  }
+  /**
+   * Wait until the toolbar has actually painted before photographing it —
+   * a fixed sleep either fires too early (measuring a half-painted window)
+   * or wastes boot time. The short settle covers the compositor presenting
+   * the first frame after load finishes.
+   */
+  async waitForOverlaysPainted() {
+    const mainWindow = windowManager.getWindow("main");
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.isLoading()) {
+      await new Promise((resolve) => {
+        mainWindow.webContents.once("did-finish-load", () => resolve());
+      });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
   /**
    * Run the capture-stealth check, cache + log the result, and (optionally)
    * surface it on the toolbar. Bad verdicts always show as a warning; good
    * verdicts only show when explicitly requested (hotkey/manual check).
    */
-  async _runAndShowStealthCheck(isBoot: boolean) {
-    const r = await runStealthCheck((type) => windowManager.getWindow(type));
+  async _runAndShowStealthCheck(isBoot) {
+    const r = await (0, runStealthCheck)((type) => windowManager.getWindow(type));
     this._lastStealthCheck = r;
     const line =
       `[Stealth] ${isBoot ? "boot" : "manual"} check verdict=${r.verdict}` +
       (r.worstWindow ? ` window=${r.worstWindow}` : "") +
       (r.reason ? ` — ${r.reason}` : "");
     process.stderr.write(line + "\r\n");
-
     const isBad = r.verdict === "unprotected" || r.verdict === "degraded";
     if (isBoot && isBad) {
       process.stderr.write(
         "[Stealth] WARNING: overlays may be visible in screen shares. Run the check in Settings.\r\n",
       );
     }
-
     // Show on the toolbar for: any bad verdict, or any explicit (non-boot) run.
     if (!isBoot || isBad) {
       windowManager.broadcastToAllWindows("stealth-verdict", {
@@ -325,7 +332,6 @@ class ApplicationController {
   setupNetworkConfiguration() {
     // Configure session to handle network requests better
     const ses = session.defaultSession;
-
     // Allow HTTPS requests to Google APIs
     ses.webRequest.onBeforeSendHeaders((details, callback) => {
       if (details.url.includes("generativelanguage.googleapis.com")) {
@@ -338,7 +344,7 @@ class ApplicationController {
       callback({ requestHeaders: details.requestHeaders });
     });
     ses.setCertificateVerifyProc((request, callback) => {
-      const verdict = decideCertificateVerdict(request);
+      const verdict = (0, decideCertificateVerdict)(request);
       callback(verdict.code);
     });
   }
@@ -352,9 +358,9 @@ class ApplicationController {
       try {
         const url = webContents.getURL();
         if (!url) return true;
-        const pagePath = path.resolve(fileURLToPath(webContents.getURL()));
+        const pagePath = path.resolve((0, fileURLToPath)(webContents.getURL()));
         const appRoot = path.resolve(__dirname);
-        const normalizeForComparison = (value: string) =>
+        const normalizeForComparison = (value) =>
           process.platform === "win32" ? value.toLowerCase() : value;
         const page = normalizeForComparison(pagePath);
         const root = normalizeForComparison(appRoot + path.sep);
@@ -365,7 +371,7 @@ class ApplicationController {
       }
     };
     appSession.setPermissionCheckHandler(
-      (webContents: any, permission: string, _requestingOrigin: string, details: any = {}) => {
+      (webContents, permission, _requestingOrigin, details = {}) => {
         if (!isTrustedAppContents(webContents)) {
           return false;
         }
@@ -375,22 +381,18 @@ class ApplicationController {
         return permission === "display-capture";
       },
     );
-
-    appSession.setPermissionRequestHandler(
-      (webContents: any, permission: string, callback: any, details: any = {}) => {
-        let granted = false;
-        if (isTrustedAppContents(webContents)) {
-          if (permission === "media") {
-            const mediaTypes = Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
-            granted = mediaTypes.length === 0 || mediaTypes.includes("audio");
-          } else {
-            granted = permission === "display-capture";
-          }
+    appSession.setPermissionRequestHandler((webContents, permission, callback, details = {}) => {
+      let granted = false;
+      if (isTrustedAppContents(webContents)) {
+        if (permission === "media") {
+          const mediaTypes = Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
+          granted = mediaTypes.length === 0 || mediaTypes.includes("audio");
+        } else {
+          granted = permission === "display-capture";
         }
-
-        callback(granted);
-      },
-    );
+      }
+      callback(granted);
+    });
   }
 
   setupGlobalShortcuts() {
@@ -418,10 +420,8 @@ class ApplicationController {
       "CommandOrControl+Left": () => this.handleLeftArrow(),
       "CommandOrControl+Right": () => this.handleRightArrow(),
     };
-
     // Alt+A alias — tooltips across the UI advertise Alt+A for interaction mode.
     globalShortcut.register("Alt+A", () => windowManager.toggleInteraction());
-
     Object.entries(shortcuts).forEach(([accelerator, handler]) => {
       const ok = globalShortcut.register(accelerator, handler);
       if (!ok) console.error(`Failed to register shortcut: ${accelerator}`);
@@ -432,21 +432,17 @@ class ApplicationController {
     speechService.on("recording-started", () => {
       windowManager.handleRecordingStarted();
     });
-
     speechService.on("recording-stopped", () => {
       windowManager.handleRecordingStopped();
     });
-
     speechService.on("transcription", (text) => {
       this.handleTranscriptionFragment(text);
     });
-
     speechService.on("interim-transcription", (text) => {
       BrowserWindow.getAllWindows().forEach((window) => {
         window.webContents.send("interim-transcription", { text });
       });
     });
-
     speechService.on("status", (status) => {
       this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
       BrowserWindow.getAllWindows().forEach((window) => {
@@ -457,7 +453,6 @@ class ApplicationController {
         window.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
       });
     });
-
     speechService.on("error", (error) => {
       this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
       BrowserWindow.getAllWindows().forEach((window) => {
@@ -481,60 +476,49 @@ class ApplicationController {
       clipboard.writeText(String(text ?? ""));
       return true;
     });
-
     ipcMain.handle("get-speech-availability", () => {
       return speechService.isAvailable ? speechService.isAvailable() : false;
     });
-
     ipcMain.handle("start-speech-recognition", () => {
       speechService.startRecording();
       return speechService.getStatus();
     });
-
     ipcMain.handle("stop-speech-recognition", () => {
       speechService.stopRecording();
       return speechService.getStatus();
     });
-
     // Raw PCM audio captured by the renderer's Web Audio API (Windows Whisper path)
     ipcMain.on("audio-chunk", (_event, data) => {
       if (data?.buffer) {
         speechService.handleAudioChunkFromRenderer(Buffer.from(data.buffer));
       }
     });
-
     ipcMain.on("main-window-ready", () => {
       // Re-check availability whenever the main overlay finishes loading;
       // this covers first-run where the window was hidden during onboarding.
       this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
-
       BrowserWindow.getAllWindows().forEach((win) => {
         if (!win.isDestroyed()) {
           win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
         }
       });
     });
-
     ipcMain.handle("enable-window-interaction", () => {
       windowManager.setInteractive(true);
       return windowManager.getWindowStats();
     });
-
     ipcMain.handle("disable-window-interaction", () => {
       windowManager.setInteractive(false);
       return windowManager.getWindowStats();
     });
-
     ipcMain.handle("switch-to-chat", () => {
       windowManager.switchToWindow("chat");
       return windowManager.getWindowStats();
     });
-
     ipcMain.handle("switch-to-skills", () => {
       windowManager.switchToWindow("skills");
       return windowManager.getWindowStats();
     });
-
     ipcMain.handle("resize-window", (_event, { width, height }) => {
       const mainWindow = windowManager.getWindow("main");
       if (mainWindow) {
@@ -892,7 +876,8 @@ class ApplicationController {
         setTimeout(() => {
           process.exit(0);
         }, 2000);
-      } catch (_error) {
+      } catch (error) {
+        console.error("Forced quit failed:", error);
         process.exit(1);
       }
     });
@@ -921,7 +906,8 @@ class ApplicationController {
         globalShortcut.unregisterAll();
         app.quit();
         setTimeout(() => process.exit(0), 1000);
-      } catch (_error) {
+      } catch (error) {
+        console.error("Forced quit failed:", error);
         process.exit(1);
       }
     });
@@ -1033,7 +1019,9 @@ class ApplicationController {
   }
 
   async triggerScreenshotOCR() {
-    if (!this.isReady || this.ocrInFlight) return;
+    if (!this.isReady || this.ocrInFlight) {
+      return;
+    }
     this.ocrInFlight = true;
     const deps = {
       captureService,
@@ -1243,72 +1231,15 @@ class ApplicationController {
     return settingsManager.getSettings(this, windowManager, speechService);
   }
 
-  // eslint-disable-next-line sonarjs/cognitive-complexity
   saveSettings(settings) {
     try {
-      // ── In-memory updates + window broadcasts ──
-      if (settings.codingLanguage) {
-        this.codingLanguage = settings.codingLanguage;
-        windowManager.broadcastToAllWindows("coding-language-changed", {
-          language: settings.codingLanguage,
-        });
-      }
-      if (settings.activeSkill) {
-        this.activeSkill = settings.activeSkill;
-        windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, {
-          skill: settings.activeSkill,
-        });
-      }
-      if (settings.appIcon) {
-        this.appIcon = settings.appIcon;
-      }
-      if (settings.selectedIcon) {
-        this.appIcon = settings.selectedIcon;
-        this.updateAppIcon(settings.selectedIcon);
-      }
-      if (settings.windowGap !== undefined) {
-        const gap = Number(settings.windowGap);
-        if (Number.isFinite(gap)) windowManager.setWindowGap(gap);
-      }
+      this._applyInMemorySettings(settings);
 
       // ── Persist provider / API-key fields back to .env ──
       // The settings UI is now the source of truth for these values.
       // Writing to .env ensures they survive app restarts and are picked
       // up the next time the app boots.
-      const envUpdates = {};
-      if (settings.speechProvider === "azure" || settings.speechProvider === "whisper") {
-        envUpdates.SPEECH_PROVIDER = settings.speechProvider;
-      }
-      if (settings.azureKey !== undefined) {
-        envUpdates.AZURE_SPEECH_KEY = settings.azureKey;
-      }
-      if (settings.azureRegion !== undefined) {
-        envUpdates.AZURE_SPEECH_REGION = settings.azureRegion;
-      }
-      if (settings.whisperCommand !== undefined) {
-        envUpdates.WHISPER_COMMAND = settings.whisperCommand;
-      }
-      if (settings.whisperModel !== undefined) {
-        envUpdates.WHISPER_MODEL = settings.whisperModel;
-      }
-      if (settings.whisperLanguage !== undefined) {
-        envUpdates.WHISPER_LANGUAGE = settings.whisperLanguage;
-      }
-      if (["auto", "cpu", "cuda"].includes(settings.whisperDevice)) {
-        envUpdates.WHISPER_DEVICE = settings.whisperDevice;
-      }
-      if (["manual", "vad"].includes(settings.whisperCaptureMode)) {
-        envUpdates.WHISPER_CAPTURE_MODE = settings.whisperCaptureMode;
-      }
-      if (["chat", "overlay", "both"].includes(settings.whisperResponseTarget)) {
-        envUpdates.WHISPER_RESPONSE_TARGET = settings.whisperResponseTarget;
-      }
-      if (settings.whisperSegmentMs !== undefined) {
-        envUpdates.WHISPER_SEGMENT_MS = String(settings.whisperSegmentMs);
-      }
-      if (settings.geminiKey !== undefined) {
-        envUpdates.GEMINI_API_KEY = settings.geminiKey;
-      }
+      const envUpdates = this._collectEnvUpdates(settings);
 
       // Capture the previous whisper command BEFORE persisting — persistEnvUpdates
       // mutates process.env in place, so comparing afterwards would always read
@@ -1318,60 +1249,132 @@ class ApplicationController {
 
       const persistedKeys = this.persistEnvUpdates(envUpdates);
 
-      // The settings UI holds one key, but rotation may have advanced
-      // GEMINI_API_KEY past a rate-limited one. Persisting the live value
-      // on every save keeps the multi-key pipe list rotation depends on:
-      // a stale single key from the UI can never overwrite it.
-      if (process.env.GEMINI_API_KEY) {
-        this.persistEnvUpdates({ GEMINI_API_KEY: process.env.GEMINI_API_KEY });
-      }
-
-      // If the Gemini key was just saved, reinitialize the LLM service
-      // so the new client picks up the key. Without this, the test-
-      // connection button in the onboarding wizard fails with
-      // "Service not initialized" because the client was first created
-      // at app startup, before any key was set.
-      if (settings.geminiKey !== undefined && envUpdates.GEMINI_API_KEY !== undefined) {
-        try {
-          llmService.initializeClient();
-        } catch (error) {
-          console.error("Error:", error);
-        }
-      }
-
-      // Reinitialize speech service when provider OR whisper command
-      // changes. Without the second check, the install flow (which
-      // writes a new whisperCommand after install but keeps the same
-      // provider) would leave the speech service pointing at a stale
-      // (or non-existent) binary, and the main overlay's mic button
-      // would stay hidden / non-functional.
-      const providerChanged =
-        settings.speechProvider && speechService.provider !== settings.speechProvider;
-      const whisperCommandChanged =
-        settings.whisperCommand !== undefined &&
-        prevWhisperCommand !== String(settings.whisperCommand || "");
-      if (providerChanged || whisperCommandChanged) {
-        try {
-          speechService.initializeClient();
-          this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
-          // Broadcast so any open window (settings, overlay, chat)
-          // can react immediately — especially the main overlay's
-          // mic button, which queries availability on load.
-
-          BrowserWindow.getAllWindows().forEach((win) => {
-            if (!win.isDestroyed()) {
-              win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
-            }
-          });
-        } catch (error) {
-          console.error("Error:", error);
-        }
-      }
+      this._syncGeminiKey(settings, envUpdates);
+      this._reinitSpeechIfNeeded(settings, prevWhisperCommand);
 
       return { success: true, persistedEnvKeys: persistedKeys };
     } catch (error) {
       return { success: false, error: error.message };
     }
+  }
+
+  /** Apply the parts of a settings payload that only live in memory. */
+  _applyInMemorySettings(settings) {
+    if (settings.codingLanguage) {
+      this.codingLanguage = settings.codingLanguage;
+      windowManager.broadcastToAllWindows("coding-language-changed", {
+        language: settings.codingLanguage,
+      });
+    }
+    if (settings.activeSkill) {
+      this.activeSkill = settings.activeSkill;
+      windowManager.broadcastToAllWindows(IPC_SKILL_UPDATED, { skill: settings.activeSkill });
+    }
+    if (settings.appIcon) {
+      this.appIcon = settings.appIcon;
+    }
+    if (settings.selectedIcon) {
+      this.appIcon = settings.selectedIcon;
+      this.updateAppIcon(settings.selectedIcon);
+    }
+    if (settings.windowGap !== undefined) {
+      const gap = Number(settings.windowGap);
+      if (Number.isFinite(gap)) windowManager.setWindowGap(gap);
+    }
+  }
+
+  /** Translate a settings payload into the key=value pairs written to .env. */
+  _collectEnvUpdates(settings) {
+    return {
+      ...this._collectSpeechEnvUpdates(settings),
+      ...this._collectModelEnvUpdates(settings),
+    };
+  }
+
+  /** Speech provider + Whisper pipeline env keys. */
+  _collectSpeechEnvUpdates(settings) {
+    const envUpdates = {};
+    if (["azure", "whisper"].includes(settings.speechProvider)) {
+      envUpdates.SPEECH_PROVIDER = settings.speechProvider;
+    }
+    if (settings.azureKey !== undefined) envUpdates.AZURE_SPEECH_KEY = settings.azureKey;
+    if (settings.azureRegion !== undefined) envUpdates.AZURE_SPEECH_REGION = settings.azureRegion;
+    if (settings.whisperCommand !== undefined) envUpdates.WHISPER_COMMAND = settings.whisperCommand;
+    if (settings.whisperModel !== undefined) envUpdates.WHISPER_MODEL = settings.whisperModel;
+    if (settings.whisperLanguage !== undefined) {
+      envUpdates.WHISPER_LANGUAGE = settings.whisperLanguage;
+    }
+    if (["auto", "cpu", "cuda"].includes(settings.whisperDevice)) {
+      envUpdates.WHISPER_DEVICE = settings.whisperDevice;
+    }
+    if (["manual", "vad"].includes(settings.whisperCaptureMode)) {
+      envUpdates.WHISPER_CAPTURE_MODE = settings.whisperCaptureMode;
+    }
+    if (["chat", "overlay", "both"].includes(settings.whisperResponseTarget)) {
+      envUpdates.WHISPER_RESPONSE_TARGET = settings.whisperResponseTarget;
+    }
+    if (settings.whisperSegmentMs !== undefined) {
+      envUpdates.WHISPER_SEGMENT_MS = String(settings.whisperSegmentMs);
+    }
+    return envUpdates;
+  }
+
+  /** Model-provider env keys. */
+  _collectModelEnvUpdates(settings) {
+    const envUpdates = {};
+    if (settings.geminiKey !== undefined) envUpdates.GEMINI_API_KEY = settings.geminiKey;
+    return envUpdates;
+  }
+
+  /**
+   * The settings UI holds one key, but rotation may have advanced
+   * GEMINI_API_KEY past a rate-limited one. Persisting the live value on every
+   * save keeps the multi-key rotation pipe intact; a stale single key from the
+   * UI can never overwrite it. A freshly saved key is used immediately, so the
+   * onboarding wizard's test-connection button never hits "Service not
+   * initialized" (the client was created at startup, before any key was set).
+   */
+  _syncGeminiKey(settings, envUpdates) {
+    if (process.env.GEMINI_API_KEY) {
+      this.persistEnvUpdates({ GEMINI_API_KEY: process.env.GEMINI_API_KEY });
+    }
+    if (settings.geminiKey === undefined || envUpdates.GEMINI_API_KEY === undefined) return;
+    try {
+      llmService.initializeClient();
+    } catch (error) {
+      console.error("Error:", error);
+    }
+  }
+
+  /**
+   * Reinitialize speech when the provider OR whisper command changes. The
+   * command check covers the install flow, which writes a new command after
+   * installing but keeps the same provider; without it the service would point
+   * at a stale binary and the overlay's mic button would stay dead.
+   */
+  _reinitSpeechIfNeeded(settings, prevWhisperCommand) {
+    const providerChanged =
+      settings.speechProvider && speechService.provider !== settings.speechProvider;
+    const whisperCommandChanged =
+      settings.whisperCommand !== undefined &&
+      prevWhisperCommand !== String(settings.whisperCommand || "");
+    if (!providerChanged && !whisperCommandChanged) return;
+    try {
+      speechService.initializeClient();
+      this.speechAvailable = speechService.isAvailable ? speechService.isAvailable() : false;
+      this.broadcastSpeechAvailability();
+    } catch (error) {
+      console.error("Error:", error);
+    }
+  }
+
+  /** Tell every open window whether speech is currently available. */
+  broadcastSpeechAvailability() {
+    BrowserWindow.getAllWindows().forEach((win) => {
+      if (!win.isDestroyed()) {
+        win.webContents.send(IPC_SPEECH_AVAILABILITY, { available: this.speechAvailable });
+      }
+    });
   }
 
   /**

@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer } from "electron";
-/* eslint-disable no-console */
 
 // Expose protected methods that allow the renderer process to use
 // the ipcRenderer without exposing the entire object
@@ -183,7 +182,7 @@ contextBridge.exposeInMainWorld("api", {
     if (validChannels.includes(channel)) {
       ipcRenderer.send(channel, data);
     } else {
-      console.warn("Invalid IPC channel:", channel);
+      console.error("Invalid IPC channel:", channel);
     }
   },
   receive: onReceiveChannel,

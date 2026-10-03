@@ -65,6 +65,16 @@ interface ProbeResult {
   version?: string | null;
 }
 
+/** Per-platform install hint for the optional ffmpeg dependency. */
+const FFMPEG_MISSING_HINT: Record<string, string> = {
+  win32:
+    "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `winget install ffmpeg` only if you need other formats.",
+  darwin:
+    "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `brew install ffmpeg` only if you need other formats.",
+  default:
+    "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `sudo apt install ffmpeg` only if you need other formats.",
+};
+
 interface FfmpegResult {
   found: boolean;
   path: string | null;
@@ -274,10 +284,10 @@ class WhisperInstaller {
     return { found: false, command: null, version: null, source: "none" };
   }
 
-  // eslint-disable-next-line sonarjs/cognitive-complexity
-  async install({
-    onProgress,
-  }: { onProgress?: (line: string) => void } = {}): Promise<InstallResult> {
+  /** Steps 1-3 of the install: find Python and prove it is new enough. */
+  async _preparePython(
+    onProgress?: (line: string) => void,
+  ): Promise<{ python: string; version: string } | InstallResult> {
     forwardProgress(onProgress, "→ Detecting Python on the system…");
     const python = this._detectPython();
     if (!python) {
@@ -302,11 +312,16 @@ class WhisperInstaller {
       return { ok: false, command: null, message: msg, logs: msg };
     }
     forwardProgress(onProgress, "✓ Python version OK");
+    return { python, version };
+  }
 
+  /** Create the project venv when missing; null means the venv is usable. */
+  async _ensureVenv(
+    python: string,
+    onProgress?: (line: string) => void,
+  ): Promise<InstallResult | null> {
     const vp = this.venvPaths;
-    const venvExists = fs.existsSync(vp.python);
-
-    if (!venvExists) {
+    if (!fs.existsSync(vp.python)) {
       const preflight = await this.runExecFn(python, ["-c", "import ensurepip, venv"], {
         timeout: 15000,
       });
@@ -344,7 +359,14 @@ class WhisperInstaller {
       forwardProgress(onProgress, `! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
+    return null;
+  }
 
+  /** Install the openai-whisper package into the venv. */
+  async _installWhisperPackage(
+    onProgress?: (line: string) => void,
+  ): Promise<{ stdout: string } | InstallResult> {
+    const vp = this.venvPaths;
     forwardProgress(
       onProgress,
       `→ Installing openai-whisper into venv (this can take a few minutes)…`,
@@ -368,7 +390,14 @@ class WhisperInstaller {
       };
     }
     forwardProgress(onProgress, "✓ openai-whisper installed");
+    return { stdout: pipResult.stdout };
+  }
 
+  /** Prove the CLI we just installed actually answers. */
+  async _verifyWhisperCli(
+    onProgress?: (line: string) => void,
+  ): Promise<{ version: string | null } | InstallResult> {
+    const vp = this.venvPaths;
     forwardProgress(onProgress, `→ Verifying whisper CLI at ${vp.whisper}…`);
     if (!fs.existsSync(vp.whisper)) {
       const msg = `Install reported success but ${vp.whisper} was not created. Check your pip output above.`;
@@ -382,30 +411,52 @@ class WhisperInstaller {
       forwardProgress(onProgress, `! ${msg}`);
       return { ok: false, command: null, message: msg, logs: msg };
     }
+    return { version: verify.version || null };
+  }
 
+  /** ffmpeg is optional; report its presence either way. */
+  async _reportFfmpeg(onProgress?: (line: string) => void): Promise<boolean> {
     const ffmpeg = await this._probeFfmpeg();
     if (ffmpeg.found) {
       forwardProgress(onProgress, `✓ ffmpeg detected (${ffmpeg.path})`);
-    } else {
-      const ffmpegMsg =
-        this.platform === "win32"
-          ? "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `winget install ffmpeg` only if you need other formats."
-          : this.platform === "darwin"
-            ? "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `brew install ffmpeg` only if you need other formats."
-            : "ffmpeg not found — optional for Stealth Screen (we always pass WAV audio to Whisper). Install later with `sudo apt install ffmpeg` only if you need other formats.";
-      forwardProgress(onProgress, `! ${ffmpegMsg}`);
+      return true;
     }
+    forwardProgress(
+      onProgress,
+      `! ${FFMPEG_MISSING_HINT[this.platform] || FFMPEG_MISSING_HINT.default}`,
+    );
+    return false;
+  }
 
+  async install({
+    onProgress,
+  }: { onProgress?: (line: string) => void } = {}): Promise<InstallResult> {
+    const prep = await this._preparePython(onProgress);
+    if ("ok" in prep) return prep;
+
+    const venvFailure = await this._ensureVenv(prep.python, onProgress);
+    if (venvFailure) return venvFailure;
+
+    const pip = await this._installWhisperPackage(onProgress);
+    if ("ok" in pip) return pip;
+
+    const verify = await this._verifyWhisperCli(onProgress);
+    if ("ok" in verify) return verify;
+
+    const ffmpegDetected = await this._reportFfmpeg(onProgress);
+
+    const vp = this.venvPaths;
     const pythonPath = vp.python.includes(" ") ? `"${vp.python}"` : vp.python;
     const commandStr = `${pythonPath} -m whisper`;
-    forwardProgress(onProgress, `✓ Whisper CLI ready: ${commandStr} (v${verify.version || "?"})`);
+    const version = verify.version || "?";
+    forwardProgress(onProgress, `✓ Whisper CLI ready: ${commandStr} (v${version})`);
 
     return {
       ok: true,
       command: commandStr,
-      message: `Installed Whisper v${verify.version || "?"} into ${this.venvPath}`,
-      logs: pipResult.stdout,
-      ffmpegDetected: ffmpeg.found,
+      message: `Installed Whisper v${version} into ${this.venvPath}`,
+      logs: pip.stdout,
+      ffmpegDetected,
     };
   }
 
@@ -466,7 +517,7 @@ class WhisperInstaller {
   }
 
   _extractVersion(text: string): string | null {
-    const m = text && text.match(/whisper\s+v?(\d+\.\d+\.\d+)/i);
+    const m = text ? /whisper\s+v?(\d+\.\d+\.\d+)/i.exec(text) : null;
     return m ? m[1] : null;
   }
 
@@ -507,12 +558,12 @@ class WhisperInstaller {
       },
     );
     if (!r.ok) return null;
-    const m = (r.stdout || "").trim().match(/^(\d+)\.(\d+)/);
+    const m = /^(\d+)\.(\d+)/.exec((r.stdout || "").trim());
     return m ? `${m[1]}.${m[2]}` : null;
   }
 
   _isPythonVersionOk(version: string): boolean {
-    const m = (version || "").match(/^(\d+)\.(\d+)/);
+    const m = /^(\d+)\.(\d+)/.exec(version || "");
     if (!m) return false;
     const major = parseInt(m[1], 10);
     const minor = parseInt(m[2], 10);
@@ -581,7 +632,8 @@ class WhisperInstaller {
       .filter(Boolean);
     if (!tokens.length) return this.platform === "win32" ? "python" : "python3";
 
-    if (tokens.indexOf("-m") > 0) return tokens[0];
+    // `-m` has to follow the interpreter, never be the first token
+    if (tokens.slice(1).includes("-m")) return tokens[0];
 
     const binDir = path.dirname(tokens[0]);
     const sibling = path.join(binDir, this.platform === "win32" ? "python.exe" : "python");

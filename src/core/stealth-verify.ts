@@ -97,10 +97,58 @@ function isNearBlack(bitmap: BitmapLike, offset: number, threshold: number): boo
   );
 }
 
+/** Thresholds resolved from the caller's options, with defaults applied. */
+function resolveThresholds(options: CompareOptions) {
+  const pick = (value: number | undefined, fallback: number): number =>
+    Number.isFinite(value) ? (value as number) : fallback;
+  return {
+    tolerance: pick(options.channelTolerance, CHANNEL_TOLERANCE),
+    nearBlackMax: pick(options.nearBlackChannelMax, NEAR_BLACK_CHANNEL_MAX),
+    maskMinAlpha: pick(options.maskMinAlpha, MASK_MIN_ALPHA),
+  };
+}
+
+/**
+ * A mask that selects nothing is useless -- an overlay that paints no opaque
+ * pixel cannot leak one. Fall back to the whole rect rather than reporting a
+ * vacuous pass.
+ */
+function resolveMask(
+  mask: BitmapLike | undefined,
+  shownLength: number,
+  maskMinAlpha: number,
+): BitmapLike | null {
+  if (!mask) return null;
+  assertBitmap(mask, "mask");
+  if (mask.length !== shownLength) return null;
+  for (let offset = 3; offset < mask.length; offset += BYTES_PER_PIXEL) {
+    if (mask[offset] > maskMinAlpha) return mask;
+  }
+  return null;
+}
+
+/** One pixel's contribution: does it differ, and how dark is each frame? */
+function comparePixel(
+  shown: BitmapLike,
+  hidden: BitmapLike,
+  offset: number,
+  tolerance: number,
+  nearBlackMax: number,
+) {
+  const differs =
+    Math.abs(shown[offset] - hidden[offset]) > tolerance ||
+    Math.abs(shown[offset + 1] - hidden[offset + 1]) > tolerance ||
+    Math.abs(shown[offset + 2] - hidden[offset + 2]) > tolerance;
+  return {
+    differs,
+    shownNearBlack: isNearBlack(shown, offset, nearBlackMax),
+    hiddenNearBlack: isNearBlack(hidden, offset, nearBlackMax),
+  };
+}
+
 /**
  * Count how many pixels differ between two crops of the same rect.
  */
-// eslint-disable-next-line sonarjs/cognitive-complexity
 export function compareFrames(
   shown: BitmapLike,
   hidden: BitmapLike,
@@ -116,33 +164,9 @@ export function compareFrames(
     );
   }
 
-  const tolerance = Number.isFinite(options.channelTolerance)
-    ? options.channelTolerance!
-    : CHANNEL_TOLERANCE;
-  const nearBlackMax = Number.isFinite(options.nearBlackChannelMax)
-    ? options.nearBlackChannelMax!
-    : NEAR_BLACK_CHANNEL_MAX;
-  const maskMinAlpha = Number.isFinite(options.maskMinAlpha)
-    ? options.maskMinAlpha!
-    : MASK_MIN_ALPHA;
-
+  const { tolerance, nearBlackMax, maskMinAlpha } = resolveThresholds(options);
   const pixels = shown.length / BYTES_PER_PIXEL;
-
-  let mask: BitmapLike | null = null;
-  if (options.mask) {
-    assertBitmap(options.mask, "mask");
-    if (options.mask.length === shown.length) {
-      // A mask that selects nothing is useless -- an overlay that paints no
-      // opaque pixel cannot leak one. Fall back to the whole rect rather than
-      // reporting a vacuous pass.
-      for (let i = 0; i < pixels; i += 1) {
-        if (options.mask[i * BYTES_PER_PIXEL + 3] > maskMinAlpha) {
-          mask = options.mask;
-          break;
-        }
-      }
-    }
-  }
+  const mask = resolveMask(options.mask, shown.length, maskMinAlpha);
 
   let comparedPixels = 0;
   let differingPixels = 0;
@@ -151,28 +175,20 @@ export function compareFrames(
 
   for (let i = 0; i < pixels; i += 1) {
     const offset = i * BYTES_PER_PIXEL;
+    if (mask && mask[offset + 3] <= maskMinAlpha) continue;
 
-    if (mask && mask[offset + 3] <= maskMinAlpha) {
-      continue;
-    }
     comparedPixels += 1;
-
-    if (isNearBlack(shown, offset, nearBlackMax)) {
-      shownNearBlack += 1;
-    }
-    if (isNearBlack(hidden, offset, nearBlackMax)) {
-      hiddenNearBlack += 1;
-    }
-
     // Blue, green, red. Alpha is ignored: screen captures report it opaque
     // regardless of what the window underneath was doing.
-    const differs =
-      Math.abs(shown[offset] - hidden[offset]) > tolerance ||
-      Math.abs(shown[offset + 1] - hidden[offset + 1]) > tolerance ||
-      Math.abs(shown[offset + 2] - hidden[offset + 2]) > tolerance;
-
-    if (differs) {
+    const pixel = comparePixel(shown, hidden, offset, tolerance, nearBlackMax);
+    if (pixel.differs) {
       differingPixels += 1;
+    }
+    if (pixel.shownNearBlack) {
+      shownNearBlack += 1;
+    }
+    if (pixel.hiddenNearBlack) {
+      hiddenNearBlack += 1;
     }
   }
 

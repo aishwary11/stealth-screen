@@ -1,18 +1,15 @@
 import tsParser from "@typescript-eslint/parser";
 import sonarjs from "eslint-plugin-sonarjs";
 
+// The complete SonarQube JS/TS analyzer rule set, so `npm run lint` enforces
+// exactly what the Sonar sweep enforces. The complexity budget matches it too.
+const sonarRules = {
+  ...sonarjs.configs.recommended.rules,
+  "sonarjs/cognitive-complexity": ["warn", 15],
+};
+
 const commonRules = {
-  // SonarQube-equivalent rules via eslint-plugin-sonarjs
-  "sonarjs/no-duplicate-string": ["warn", { threshold: 3 }],
-  "sonarjs/cognitive-complexity": ["warn", 20],
-  "sonarjs/no-collapsible-if": "warn",
-  "sonarjs/no-redundant-boolean": "warn",
-  "sonarjs/prefer-immediate-return": "warn",
-  "sonarjs/no-identical-functions": "warn",
-  "sonarjs/no-small-switch": "warn",
-  "sonarjs/no-unused-collection": "warn",
-  "sonarjs/no-inverted-boolean-check": "warn",
-  "sonarjs/no-nested-template-literals": "warn",
+  ...sonarRules,
 
   // Standard JS hygiene
   "no-unused-vars": "off", // handled by @typescript-eslint/no-unused-vars for TS
@@ -133,17 +130,10 @@ export default [
       ".venv-whisper/**",
       "bin/**",
       "**/__pycache__/**",
-      "src/renderer/shared/**",
       "*.html",
       "**/*.d.ts",
-      "src/main/**/*.js",
-      "src/main/**/*.js.map",
-      "src/services/**/*.js",
-      "src/services/**/*.js.map",
-      "src/core/**/*.js",
-      "src/core/**/*.js.map",
-      "src/utils.js",
-      "src/utils.js.map",
+      "src/**/*.js",
+      "src/**/*.js.map",
     ],
   },
 
@@ -168,9 +158,23 @@ export default [
     rules: tsRules,
   },
 
+  // ── Vendored parser code (kept in its original ES5 style) ───────────────
+  {
+    files: ["src/renderer/shared/**/*.ts"],
+    plugins: { sonarjs },
+    languageOptions: {
+      ecmaVersion: 2026,
+      sourceType: "module",
+      parser: tsParser,
+      globals: { ...nodeGlobals, ...browserGlobals },
+    },
+    rules: sonarRules,
+  },
+
   // ── TypeScript files (browser/renderer) ─────────────────────────────────
   {
     files: ["src/renderer/**/*.ts"],
+    ignores: ["src/renderer/shared/**"],
     plugins: {
       sonarjs,
       "@typescript-eslint": (await import("@typescript-eslint/eslint-plugin")).default,

@@ -24,13 +24,13 @@ function loadConfiguration(): void {
 
     llm: {
       gemini: {
-        // The evergreen alias always points at Google's newest servable
-        // Flash release (free-tier eligible), so the app tracks the latest
-        // model automatically instead of needing updates when models age
-        // out. Pinned versions below are the stable fallback chain.
-        model: "gemini-flash-latest",
+        // Latest free-tier Flash release (verified against Google's model
+        // list). The fallbacks are older stable Flash models — distinct ids,
+        // so a rate-limited primary never re-spends an attempt on the same
+        // model the way a `-latest` alias would.
+        model: "gemini-3.8-flash",
         idleTimeoutMs: 60000,
-        fallbackModels: ["gemini-3.8-flash", "gemini-3.7-flash"],
+        fallbackModels: ["gemini-3.7-flash", "gemini-3.6-flash"],
         maxRetries: 1,
         fallbackEnabled: true,
         enableFallbackMethod: true,
@@ -147,6 +147,25 @@ export function rotateApiKey(service: string): string | undefined {
   } catch {
     /* persistence hook must never break rotation */
   }
+  return keys[_currentKeyIndex];
+}
+
+// In-memory-only rotation for transient capacity blips (503/high demand):
+// probe the next attempt on a fresh key without rewriting the persisted
+// .env cursor — a 503 is not a per-key quota signal, so the parked-key
+// ordering on disk must not churn on every blip.
+export function rotateApiKeyInMemory(service: string): string | undefined {
+  const keys = getApiKeys(service);
+  if (keys.length <= 1) return keys[0];
+  _currentKeyIndex = (_currentKeyIndex + 1) % keys.length;
+  process.stderr.write(
+    "[Config] Rotated to API key #" +
+      (_currentKeyIndex + 1) +
+      " of " +
+      keys.length +
+      " (in-memory)" +
+      String.fromCodePoint(10),
+  );
   return keys[_currentKeyIndex];
 }
 

@@ -273,30 +273,58 @@
     }
   };
 
+  /**
+   * Lock the button while installing so a double-click cannot spawn parallel
+   * installs; the spinner label shows real progress.
+   */
+  function lockInstallButton(btn: HTMLButtonElement | null): void {
+    if (!btn) return;
+    btn.disabled = true;
+    btn.dataset.originalHtml = btn.dataset.originalHtml || btn.innerHTML;
+    btn.innerHTML = '<span class="spinner"></span> Installing…';
+  }
+
+  /** Hand the button back so the user can retry. */
+  function restoreInstallButton(btn: HTMLButtonElement | null): void {
+    if (!btn) return;
+    btn.disabled = false;
+    btn.innerHTML = btn.dataset.originalHtml || STR_WHISPER_INSTALL_BTN;
+  }
+
+  /** Leave the button in a done state: disabled with a checkmark. */
+  function markInstallDone(btn: HTMLButtonElement | null): void {
+    if (!btn) return;
+    btn.innerHTML = '<i class="fas fa-check-circle"></i> Installed';
+    btn.classList.remove("primary");
+    btn.classList.add("success");
+  }
+
+  // `installWhisper()` only returns once install completes; live output comes
+  // through `onInstallProgress` events, so subscribe before starting it.
+  function subscribeToInstallProgress(): ((line: string) => void) | null {
+    if (!window.electronAPI?.onInstallProgress) return null;
+    const handler = (line: string) => appendLog(line);
+    window.electronAPI.onInstallProgress(handler);
+    return handler;
+  }
+
+  function unsubscribeInstallProgress(handler: ((line: string) => void) | null): void {
+    if (!handler || !window.electronAPI?.removeAllListeners) return;
+    try {
+      window.electronAPI.removeAllListeners("install-progress");
+    } catch (_error) {
+      /* listener cleanup must never break the wizard */
+    }
+  }
+
   /** Install Whisper CLI into the project-local Python venv. @returns {Promise<void>} */
   async function runWhisperInstall() {
     const btn = document.getElementById("installWhisperBtn") as HTMLButtonElement | null;
     installLog.textContent = "";
     setDetectStatus("testing", "Installing");
     appendLog("Starting install…");
-
-    // Lock the button while installing so the user can't double-click
-    // and spawn parallel installs. Change the label to "Installing…"
-    // with a spinner so they see real progress.
-    if (btn) {
-      btn.disabled = true;
-      btn.dataset.originalHtml = btn.dataset.originalHtml || btn.innerHTML;
-      btn.innerHTML = '<span class="spinner"></span> Installing…';
-    }
-
-    // Subscribe to streamed progress lines from the main process.
-    // `installWhisper()` only returns once install completes; live
-    // output comes through `onInstallProgress` events.
-    let progressHandler = null;
-    if (window.electronAPI && window.electronAPI.onInstallProgress) {
-      progressHandler = (line: string) => appendLog(line);
-      window.electronAPI.onInstallProgress(progressHandler);
-    }
+    lockInstallButton(btn);
+    const progressHandler = subscribeToInstallProgress();
 
     try {
       const r = await window.electronAPI.installWhisper();
@@ -306,37 +334,18 @@
         detectCmd.textContent = r.command;
         setDetectStatus("success", "Installed");
         appendLog(`\n✓ ${r.message}`);
-        if (btn) {
-          // Keep button disabled — install is done. Show a checkmark
-          // so the user sees the final state at a glance.
-          btn.innerHTML = '<i class="fas fa-check-circle"></i> Installed';
-          btn.classList.remove("primary");
-          btn.classList.add("success");
-        }
+        markInstallDone(btn);
       } else {
         setDetectStatus("error", "Install failed");
         appendLog(`\n✗ ${r.message}`);
-        // Restore the button so the user can retry.
-        if (btn) {
-          btn.disabled = false;
-          btn.innerHTML = btn.dataset.originalHtml || STR_WHISPER_INSTALL_BTN;
-        }
+        restoreInstallButton(btn);
       }
     } catch (e) {
       setDetectStatus("error", "Install error");
       appendLog(`\n! ${e.message || e}`);
-      if (btn) {
-        btn.disabled = false;
-        btn.innerHTML = btn.dataset.originalHtml || STR_WHISPER_INSTALL_BTN;
-      }
+      restoreInstallButton(btn);
     } finally {
-      if (progressHandler && window.electronAPI.removeAllListeners) {
-        try {
-          window.electronAPI.removeAllListeners("install-progress");
-        } catch (_) {
-          /* ignore */
-        }
-      }
+      unsubscribeInstallProgress(progressHandler);
     }
   }
 
@@ -374,11 +383,10 @@
         ],
       },
     };
-    const plat = navigator.platform.toLowerCase().includes("win")
-      ? "win32"
-      : navigator.platform.toLowerCase().includes("mac")
-        ? "darwin"
-        : "other";
+    const platform = navigator.platform.toLowerCase();
+    let plat: "win32" | "darwin" | "other" = "other";
+    if (platform.includes("win")) plat = "win32";
+    else if (platform.includes("mac")) plat = "darwin";
     const h = hints[plat];
     installCardTitle.textContent = h.title;
     installList.innerHTML = h.steps.map((s) => `<li>${s}</li>`).join("");
@@ -418,7 +426,10 @@
 
     // Restore selection state when navigating back
     $$(SEL_MODEL_CHOICES).forEach((card) => {
-      card.classList.toggle("selected", card.dataset.value === state.modelDownloadChoice);
+      card.classList.toggle(
+        "selected",
+        state.modelDownloadChoice !== null && card.dataset.value === state.modelDownloadChoice,
+      );
     });
 
     // Re-enable continue button if a choice has been made and not actively downloading
@@ -521,7 +532,7 @@
     if (window.electronAPI && window.electronAPI.openExternal) {
       window.electronAPI.openExternal("https://github.com/aishwary11/stealth-screen");
     } else {
-      window.open("https://github.com/aishwary11/stealth-screen", "_blank");
+      window.open("https://github.com/aishwary11/stealth-screen", "_blank", "noopener");
     }
   });
   $("#skipStarBtn").addEventListener("click", () => {
@@ -537,8 +548,78 @@
     heroCtaBtn.addEventListener("click", () => nextBtn.click());
   }
 
+  /** Best-effort settings save — the wizard surfaces failures elsewhere. */
+  async function saveSettingsQuietly(payload: Partial<AppSettings>) {
+    try {
+      await window.electronAPI.saveSettings(payload);
+    } catch (_error) {
+      /* intentionally ignored: the wizard surfaces save failures elsewhere */
+    }
+  }
+
+  /** Payload for the speech screen: provider plus the keys that provider needs. */
+  function buildSpeechPayload(): Partial<AppSettings> {
+    const payload: Record<string, string | null> = {
+      speechProvider: state.speechProvider === "skip" ? "whisper" : state.speechProvider,
+    };
+    if (state.speechProvider === "azure") {
+      payload.azureKey = state.azureKey;
+      payload.azureRegion = state.azureRegion;
+    }
+    if (state.speechProvider === "whisper" && state.whisperCmd) {
+      payload.whisperCommand = quoteCommandIfNeeded(state.whisperCmd);
+    }
+    return payload as Partial<AppSettings>;
+  }
+
+  // Persist whatever the screen owns before leaving it. The Gemini key is
+  // saved here too, so a user who skipped the test still keeps their key.
+  async function persistScreenSettings(name: string) {
+    if (!window.electronAPI) return;
+    if (name === "apikey" && state.geminiKey) {
+      await saveSettingsQuietly({ geminiKey: state.geminiKey });
+    }
+    if (name === "speech") {
+      await saveSettingsQuietly(buildSpeechPayload());
+    }
+    if (name === "whisper" && state.whisperCmd) {
+      await saveSettingsQuietly({ whisperCommand: quoteCommandIfNeeded(state.whisperCmd) ?? "" });
+    }
+    if (name === STR_MODEL_DOWNLOAD && state.modelDownloadChoice) {
+      await saveSettingsQuietly({ whisperModelDownload: state.modelDownloadChoice });
+    }
+  }
+
+  /** Mark first-run complete and close the wizard; never block on failures. */
+  async function finishOnboarding() {
+    try {
+      await window.electronAPI.completeFirstRun();
+    } catch (_error) {
+      /* intentionally ignored: closing the wizard matters more */
+    }
+    try {
+      await window.electronAPI.closeOnboarding();
+    } catch (_error) {
+      /* intentionally ignored: the main window is already up */
+    }
+    state.finished = true;
+  }
+
+  /** Advance to the next screen in order and run that screen's entry hook. */
+  function advanceToNextScreen(name: string) {
+    const order = computeScreenOrder();
+    const nextName = order[order.indexOf(name) + 1];
+    if (!nextName) return;
+    state.step = orderScreenToStep(nextName);
+    showScreen(nextName);
+    if (nextName === "whisper") enterWhisperScreen();
+    if (nextName === STR_MODEL_DOWNLOAD) enterModelDownloadScreen();
+    if (nextName === "finish") populateSummary();
+    // Re-render the stepper with the new total
+    refreshStepper();
+  }
+
   // ── Wire up: nav buttons ──────────────────────────────────────────
-  /* eslint-disable sonarjs/cognitive-complexity */
   nextBtn.addEventListener("click", async () => {
     const name = currentScreenName();
     if (!canAdvance()) {
@@ -547,93 +628,17 @@
       return;
     }
 
-    // Persist settings on speech selection (Azure path), since we
-    // already saved geminiKey on test; do it here too if user skipped
-    // testing.
-    if (name === "apikey" && state.geminiKey && window.electronAPI) {
-      try {
-        await window.electronAPI.saveSettings({ geminiKey: state.geminiKey });
-      } catch (_) {
-        /* surfaced elsewhere */
-      }
-    }
-    if (name === "speech" && window.electronAPI) {
-      try {
-        const payload: Record<string, string | null> = {
-          speechProvider: state.speechProvider === "skip" ? "whisper" : state.speechProvider,
-        };
-        if (state.speechProvider === "azure") {
-          payload.azureKey = state.azureKey;
-          payload.azureRegion = state.azureRegion;
-        }
-        if (state.speechProvider === "whisper" && state.whisperCmd) {
-          payload.whisperCommand = quoteCommandIfNeeded(state.whisperCmd);
-        }
-        await window.electronAPI.saveSettings(payload as Partial<AppSettings>);
-      } catch (_) {
-        /* surfaced elsewhere */
-      }
-    }
+    await persistScreenSettings(name);
 
-    // Whisper screen: kick off detection on entry
-    if (name === "speech" && state.speechProvider === "whisper") {
-      // (deferred: will run via enterWhisperScreen)
-    }
-
-    // Whisper screen "Continue" — if user wants to skip install, mark and proceed
-    // Persist whatever whisper command we found (could be empty if skipped)
-    if (name === "whisper" && window.electronAPI && state.whisperCmd) {
-      try {
-        await window.electronAPI.saveSettings({
-          whisperCommand: quoteCommandIfNeeded(state.whisperCmd) ?? "",
-        });
-      } catch (_) {
-        /* ignore */
-      }
-    }
-
-    // Model download screen: persist choice
-    if (name === STR_MODEL_DOWNLOAD && window.electronAPI && state.modelDownloadChoice) {
-      try {
-        await window.electronAPI.saveSettings({ whisperModelDownload: state.modelDownloadChoice });
-      } catch (_) {
-        /* ignore */
-      }
-    }
-
-    // Finish: close onboarding
+    // Finish screen closes the wizard; every other screen advances.
     if (name === "finish") {
-      try {
-        await window.electronAPI.completeFirstRun();
-      } catch (_) {
-        /* ignore */
-      }
-      try {
-        await window.electronAPI.closeOnboarding();
-      } catch (_) {
-        /* ignore */
-      }
-      state.finished = true;
+      await finishOnboarding();
       return;
     }
 
-    // Move forward, with whisper-screen insertion handled by order logic
-    const order = computeScreenOrder();
-    const idx = order.indexOf(name);
-    const nextName = order[idx + 1];
-    if (!nextName) return;
-
-    // Compute new step index
-    state.step = orderScreenToStep(nextName);
-    showScreen(nextName);
-    if (nextName === "whisper") enterWhisperScreen();
-    if (nextName === STR_MODEL_DOWNLOAD) enterModelDownloadScreen();
-    if (nextName === "finish") populateSummary();
-
-    // Re-render stepper with new total
-    refreshStepper();
+    // Move forward, with whisper-screen insertion handled by the order logic
+    advanceToNextScreen(name);
   });
-  /* eslint-enable sonarjs/cognitive-complexity */
 
   backBtn.addEventListener("click", () => {
     const name = currentScreenName();

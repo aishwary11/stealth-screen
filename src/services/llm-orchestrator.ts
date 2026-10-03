@@ -74,7 +74,10 @@ interface LLMService {
 }
 
 interface CaptureService {
-  captureAndProcess(): Promise<CaptureResult>;
+  captureAndProcess(options?: {
+    anchorPoint?: { x: number; y: number };
+    displayId?: number;
+  }): Promise<CaptureResult>;
   listDisplays(): unknown;
 }
 
@@ -91,6 +94,9 @@ interface WindowManager {
   showLLMResponse(response: string, metadata: Record<string, unknown>): void;
   broadcastToAllWindows(channel: string, data: unknown): void;
   sendToWindow(type: string, channel: string, data: unknown): void;
+  getWindowStats?(): {
+    windows?: Record<string, { position?: [number, number]; size?: [number, number] }>;
+  };
 }
 
 interface OrchestratorDeps {
@@ -107,6 +113,21 @@ interface MutableState {
   _responseSeq?: number;
 }
 
+/** Center of the overlay toolbar — tells the capture service which display the user is on. */
+function overlayCenter(windowManager: WindowManager): { x: number; y: number } | undefined {
+  try {
+    const main = windowManager.getWindowStats?.()?.windows?.main;
+    if (!main?.position || !main?.size) return undefined;
+    return {
+      x: main.position[0] + main.size[0] / 2,
+      y: main.position[1] + main.size[1] / 2,
+    };
+  } catch (error) {
+    console.error("[Orchestrator] could not read the overlay position:", error);
+    return undefined;
+  }
+}
+
 export async function processScreenshotOCR(
   deps: OrchestratorDeps,
   state: MutableState,
@@ -116,7 +137,9 @@ export async function processScreenshotOCR(
 
   windowManager.showLLMLoading();
   process.stderr.write("[Orchestrator] Screenshot OCR started\n");
-  const capture = await captureService.captureAndProcess();
+  // Capture the display the user is looking at: the one under the overlay.
+  const anchorPoint = overlayCenter(windowManager);
+  const capture = await captureService.captureAndProcess({ anchorPoint });
   process.stderr.write(
     "[Orchestrator] Capture done: buffer=" +
       (capture.imageBuffer?.length || 0) +

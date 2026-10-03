@@ -29,7 +29,7 @@
    *
    *  ##### Intermediate Representation
    *
-   *  *TODO* Talk about this :) Its JsonML, but document the node names we use.
+   *  *Note* The tree is JsonML; the node names used are documented inline.
    *
    *  [JsonML]: http://jsonml.org/ "JSON Markup Language"
    **/
@@ -143,7 +143,9 @@
     // Be helpful for default case in tests.
     if (arguments.length == 1) trail = "\n\n";
 
-    var s: any = new String(block);
+    // A boxed String, so block metadata can hang off it while every string
+    // method keeps working; Object(str) is the same wrapper as new String(str).
+    var s: any = Object(block);
     s.trailing = trail;
     // To make it clear its not just a string
     s.inspect = mk_block_inspect;
@@ -153,6 +155,56 @@
 
     return s;
   });
+
+  /** Trim spaces and tabs without a regex (keeps the hot paths linear). */
+  function strip_blanks(text: string) {
+    var start = 0,
+      end = text.length;
+    while (start < end && (text[start] === " " || text[start] === "\t")) start++;
+    while (end > start && (text[end - 1] === " " || text[end - 1] === "\t")) end--;
+    return text.slice(start, end);
+  }
+
+  /**
+   * Parse a direct `(target "title")` link target at the start of `text`.
+   * Returns the characters consumed plus the URL and title, or null when the
+   * text is not a direct target. Parens inside the URL are balanced here
+   * unless a title pins the end of the target.
+   */
+  function parse_link_target(md: any, text: string) {
+    var m = text.match(/^\s*\(([^"']*)(?:(["'])([^"']*)\2[ \t]*)?\)/);
+    if (!m) return null;
+
+    // The URL capture keeps the whitespace the title separator sat on.
+    var url = strip_blanks(m[1]);
+    var consumed = m[0].length;
+
+    if (url && url[0] == "<" && url[url.length - 1] == ">") url = url.substring(1, url.length - 1);
+
+    if (!m[3]) {
+      var open_parens = 1; // One open that isn't in the capture
+      for (var len = 0; len < url.length; len++) {
+        if (url[len] === "(") open_parens++;
+        else if (url[len] === ")" && --open_parens === 0) {
+          consumed -= url.length - len;
+          url = url.substring(0, len);
+        }
+      }
+    }
+
+    // Process escapes only
+    url = md.dialect.inline.__call__.call(md, url, /\\/)[0];
+    return { consumed: consumed, url: url, title: m[3] };
+  }
+
+  /** Drop the optional closing hashes and the whitespace around them. */
+  function strip_atx_decoration(text: string) {
+    var i = text.length;
+    while (i > 0 && (text[i - 1] === " " || text[i - 1] === "\t")) i--;
+    while (i > 0 && text[i - 1] === "#") i--;
+    while (i > 0 && (text[i - 1] === " " || text[i - 1] === "\t")) i--;
+    return text.slice(0, i);
+  }
 
   function count_lines(str: string) {
     var n = 0,
@@ -170,7 +222,11 @@
     input = input.replace(/(\r\n|\n|\r)/g, "\n");
     // [\s\S] matches _anything_ (newline or space)
     // [^] is equivalent but doesn't work in IEs.
-    var re = /([\s\S]+?)($|\n#|\n(?:\s*\n|$)+)/g,
+    // Sticky rather than global: an iteration can always match at
+    // `lastIndex` (the lazy body grows to EOF, where `$` matches), so the
+    // global flag's forward scan is never used. Stating that keeps the
+    // runtime linear and the expression tractable for static analysis.
+    var re = /([\s\S]+?)($|\n#|\n(?:(?:\s*\n)+|$))/y,
       blocks = [],
       m;
 
@@ -262,11 +318,11 @@
     try {
       this.tree = custom_root || this.tree || ["markdown"];
 
-      blocks: while (blocks.length) {
+      while (blocks.length) {
         var b = this.processBlock(blocks.shift(), blocks);
 
         // Reference blocks and the like won't return any content
-        if (!b.length) continue blocks;
+        if (!b.length) continue;
 
         this.tree.push.apply(this.tree, b);
       }
@@ -322,12 +378,15 @@
   Markdown.dialects.Gruber = {
     block: {
       atxHeader: function atxHeader(this: any, block: any, next: any[]) {
-        var m = block.match(/^(#{1,6})\s*(.*?)\s*#*\s*(?:\n|$)/);
+        var m = block.match(/^(#{1,6})([^\n]*)\n?/);
 
         if (!m) return undefined;
 
+        // Leading whitespace, trailing whitespace and the optional closing
+        // hashes are decoration, not heading text.
+        var headingText = strip_atx_decoration(strip_blanks(m[2]));
         var header = ["header", { level: m[1].length }];
-        Array.prototype.push.apply(header, this.processInline(m[2]));
+        Array.prototype.push.apply(header, this.processInline(headingText));
 
         if (m[0].length < block.length)
           next.unshift(mk_block(block.substr(m[0].length), block.trailing, block.lineNumber + 2));
@@ -362,7 +421,8 @@
         // 4 spaces + content
         if (!block.match(re)) return undefined;
 
-        block_search: do {
+        var merging = true;
+        while (merging) {
           // Now pull out the rest of the lines
           var b = this.loop_re_over_block(re, block.valueOf(), function (m: RegExpMatchArray) {
             ret.push(m[1]);
@@ -371,19 +431,16 @@
           if (b.length) {
             // Case alluded to in first comment. push it back on as a new block
             next.unshift(mk_block(b, block.trailing));
-            break block_search;
-          } else if (next.length) {
-            // Check the next block - it might be code too
-            if (!next[0].match(re)) break block_search;
-
-            // Pull how how many blanks lines follow - minus two to account for .join
+            merging = false;
+          } else if (next.length && next[0].match(re)) {
+            // The next block is code too: merge it, keeping the blank lines
+            // between them (minus two to account for .join).
             ret.push(block.trailing.replace(/[^\n]/g, "").substring(2));
-
             block = next.shift();
           } else {
-            break block_search;
+            merging = false;
           }
-        } while (true);
+        }
 
         return [["code_block", ret.join("\n")]];
       },
@@ -438,7 +495,7 @@
           is_list_re = new RegExp("^( {0,3})(" + any_list + ")[ \t]+"),
           indent_re = "(?: {0,3}\\t| {4})";
 
-        // TODO: Cache this regexp for certain depths.
+        // Note: this regexp could be cached per depth if it shows up in profiles.
         // Create a regexp suitable for matching an li for a given stack depth
         function regex_for_depth(depth: number) {
           return new RegExp(
@@ -540,103 +597,110 @@
             return list;
           }
 
+          var self = this;
           var stack: any[] = [], // Stack of lists for nesting.
             list: any = make_list(m),
             last_li: any,
             loose = false,
-            ret: any[] = [stack[0].list],
-            i: number;
+            ret: any[] = [stack[0].list];
 
-          // Loop to search over block looking for inner block elements and loose lists
-          loose_search: while (true) {
+          /** Find the stack level whose indent matches, dropping deeper levels. */
+          function findStackLevel(indent: string) {
+            for (var i = 0; i < stack.length; i++) {
+              if (stack[i].indent != indent) continue;
+              var matchedList = stack[i].list;
+              stack.splice(i + 1, stack.length - (i + 1));
+              return matchedList;
+            }
+            return null;
+          }
+
+          /**
+           * Messy indent: use the level the item "deserves" when that level
+           * already exists, else create one (Md.pl goes nuts here).
+           */
+          function placeAtMessyDepth(lineMatch: any, wantedDepth: number) {
+            var deeper = wantedDepth + 1;
+            if (deeper <= stack.length) {
+              stack.splice(deeper, stack.length - deeper);
+              return stack[deeper - 1].list;
+            }
+            var newList = make_list(lineMatch);
+            last_li.push(newList);
+            return newList;
+          }
+
+          /** Nesting bookkeeping for one list-item marker line. */
+          function placeListItem(lineMatch: any) {
+            lineMatch[1] = expand_tab(lineMatch[1]);
+            var wantedDepth = Math.floor(lineMatch[1].length / 4) + 1;
+            if (wantedDepth > stack.length) {
+              // Deep enough for a nested list outright
+              list = make_list(lineMatch);
+              last_li.push(list);
+              last_li = list[1] = ["listitem"];
+              return;
+            }
+            // Not deep enough to be strictly a new level. If the indent matches
+            // a level in the stack, put it there, else one level deeper than
+            // the wanted depth deserves.
+            list = findStackLevel(lineMatch[1]) || placeAtMessyDepth(lineMatch, wantedDepth);
+            last_li = ["listitem"];
+            list.push(last_li);
+          }
+
+          /**
+           * Consume the current block line by line: place list items, keep the
+           * nesting stack in sync, and accumulate the inline text that belongs
+           * to the open list item.
+           */
+          function consumeLines() {
             // Split into lines preserving new lines at end of line
             var lines = block.split(/(?=\n)/);
-
             // We have to grab all lines for a li and call processInline on them
             // once as there are some inline things that can span lines.
             var li_accumulate = "";
             var nl = "";
 
             // Loop over the lines in this block looking for tight lists.
-            tight_search: for (var line_no = 0; line_no < lines.length; line_no++) {
+            for (var line_no = 0; line_no < lines.length; line_no++) {
               nl = "";
               var l = lines[line_no].replace(/^\n/, function (n: string) {
                 nl = n;
                 return "";
               });
 
-              // TODO: really should cache this
               var line_re = regex_for_depth(stack.length);
-
-              m = l.match(line_re);
-              //print( "line:", uneval(l), "\nline match:", uneval(m) );
+              var lineMatch = l.match(line_re);
 
               // We have a list item
-              if (m[1] !== undefined) {
+              if (lineMatch[1] !== undefined) {
                 // Process the previous list item, if any
                 if (li_accumulate.length) {
-                  add(last_li, loose, this.processInline(li_accumulate), nl);
+                  add(last_li, loose, self.processInline(li_accumulate), nl);
                   // Loose mode will have been dealt with. Reset it
                   loose = false;
                   li_accumulate = "";
                 }
 
-                m[1] = expand_tab(m[1]);
-                var wanted_depth = Math.floor(m[1].length / 4) + 1;
-                //print( "want:", wanted_depth, "stack:", stack.length);
-                if (wanted_depth > stack.length) {
-                  // Deep enough for a nested list outright
-                  //print ( "new nested list" );
-                  list = make_list(m);
-                  last_li.push(list);
-                  last_li = list[1] = ["listitem"];
-                } else {
-                  // We aren't deep enough to be strictly a new level. This is
-                  // where Md.pl goes nuts. If the indent matches a level in the
-                  // stack, put it there, else put it one deeper then the
-                  // wanted_depth deserves.
-                  var found = false;
-                  for (i = 0; i < stack.length; i++) {
-                    if (stack[i].indent != m[1]) continue;
-                    list = stack[i].list;
-                    stack.splice(i + 1, stack.length - (i + 1));
-                    found = true;
-                    break;
-                  }
-
-                  if (!found) {
-                    //print("not found. l:", uneval(l));
-                    wanted_depth++;
-                    if (wanted_depth <= stack.length) {
-                      stack.splice(wanted_depth, stack.length - wanted_depth);
-                      //print("Desired depth now", wanted_depth, "stack:", stack.length);
-                      list = stack[wanted_depth - 1].list;
-                      //print("list:", uneval(list) );
-                    } else {
-                      //print ("made new stack for messy indent");
-                      list = make_list(m);
-                      last_li.push(list);
-                    }
-                  }
-
-                  //print( uneval(list), "last", list === stack[stack.length-1].list );
-                  last_li = ["listitem"];
-                  list.push(last_li);
-                } // end depth of shenegains
+                placeListItem(lineMatch);
                 nl = "";
               }
 
               // Add content
-              if (l.length > m[0].length) {
-                li_accumulate += nl + l.substr(m[0].length);
+              if (l.length > lineMatch[0].length) {
+                li_accumulate += nl + l.substr(lineMatch[0].length);
               }
-            } // tight_search
+            }
+            return { text: li_accumulate, nl: nl };
+          }
 
-            if (li_accumulate.length) {
-              add(last_li, loose, this.processInline(li_accumulate), nl);
-              // Loose mode will have been dealt with. Reset it
-              loose = false;
-              li_accumulate = "";
+          // Loop to search over block looking for inner block elements and loose lists
+          while (true) {
+            var pass = consumeLines();
+
+            if (pass.text.length) {
+              add(last_li, loose, self.processInline(pass.text), pass.nl);
             }
 
             // Look at the next block - we might have a loose list. Or an extra
@@ -646,32 +710,28 @@
             // Deal with code blocks or properly nested lists
             if (contained.length > 0) {
               // Make sure all listitems up the stack are paragraphs
-              forEach(stack, paragraphify, this);
+              forEach(stack, paragraphify, self);
 
-              last_li.push.apply(last_li, this.toTree(contained, []));
+              last_li.push.apply(last_li, self.toTree(contained, []));
             }
 
             var next_block = (next[0] && next[0].valueOf()) || "";
+            if (!next_block.match(is_list_re) && !next_block.match(/^ /)) break;
 
-            if (next_block.match(is_list_re) || next_block.match(/^ /)) {
-              block = next.shift();
+            block = next.shift();
 
-              // Check for an HR following a list: features/lists/hr_abutting
-              var hr = this.dialect.block.horizRule(block, next);
-
-              if (hr) {
-                ret.push.apply(ret, hr);
-                break;
-              }
-
-              // Make sure all listitems up the stack are paragraphs
-              forEach(stack, paragraphify, this);
-
-              loose = true;
-              continue loose_search;
+            // Check for an HR following a list: features/lists/hr_abutting
+            var hr = self.dialect.block.horizRule(block, next);
+            if (hr) {
+              ret.push.apply(ret, hr);
+              break;
             }
-            break;
-          } // loose_search
+
+            // Make sure all listitems up the stack are paragraphs
+            forEach(stack, paragraphify, self);
+
+            loose = true;
+          }
 
           return ret;
         };
@@ -841,9 +901,11 @@
 
       // ![Alt text](/path/to/img.jpg "Optional title")
       //      1          2            3       4         <--- captures
-      var m = text.match(/^!\[(.*?)\][ \t]*\([ \t]*([^")]*?)(?:[ \t]+(["'])(.*?)\3)?[ \t]*\)/);
+      var m = text.match(/^!\[([^\n\]]*)\][ \t]*\(([^"'\n)]*)(?:(["'])([^"'\n]*)\3[ \t]*)?\)/);
 
       if (m) {
+        // The URL capture keeps the whitespace the title separator sat on.
+        m[2] = strip_blanks(m[2]);
         if (m[2] && m[2][0] == "<" && m[2][m[2].length - 1] == ">")
           m[2] = m[2].substring(1, m[2].length - 1);
 
@@ -879,49 +941,20 @@
       var consumed = 1 + res[0],
         children = res[1],
         link: any,
-        attrs: Record<string, any>;
+        attrs: Record<string, any>,
+        m: any;
 
       // At this point the first [...] has been parsed. See what follows to find
       // out which kind of link we are (reference or direct url)
       text = text.substr(consumed);
 
       // [link text](/path/to/img.jpg "Optional title")
-      //                 1            2       3         <--- captures
-      // This will capture up to the last paren in the block. We then pull
-      // back based on if there a matching ones in the url
-      //    ([here](/url/(test))
-      // The parens have to be balanced
-      var m = text.match(/^\s*\([ \t]*([^"']*)(?:[ \t]+(["'])(.*?)\2)?[ \t]*\)/);
-      if (m) {
-        var url = m[1];
-        consumed += m[0].length;
+      var direct = parse_link_target(this, text);
+      if (direct) {
+        consumed += direct.consumed;
 
-        if (url && url[0] == "<" && url[url.length - 1] == ">")
-          url = url.substring(1, url.length - 1);
-
-        // If there is a title we don't have to worry about parens in the url
-        if (!m[3]) {
-          var open_parens = 1; // One open that isn't in the capture
-          for (var len = 0; len < url.length; len++) {
-            switch (url[len]) {
-              case "(":
-                open_parens++;
-                break;
-              case ")":
-                if (--open_parens == 0) {
-                  consumed -= url.length - len;
-                  url = url.substring(0, len);
-                }
-                break;
-            }
-          }
-        }
-
-        // Process escapes only
-        url = this.dialect.inline.__call__.call(this, url, /\\/)[0];
-
-        attrs = { href: url || "" };
-        if (m[3] !== undefined) attrs.title = m[3];
+        attrs = { href: direct.url || "" };
+        if (direct.title !== undefined) attrs.title = direct.title;
 
         link = ["link", attrs].concat(children);
         return [consumed, link];
@@ -963,7 +996,10 @@
     "<": function autoLink(text: string) {
       var m;
 
-      if ((m = text.match(/^<(?:((https?|ftp|mailto):[^>]+)|(.*?@.*?\.[a-zA-Z]+))>/)) != null) {
+      if (
+        (m = text.match(/^<(?:((https?|ftp|mailto):[^>]+)|([^\s@<>]+@[^\s@<>]+\.[a-zA-Z]+))>/)) !=
+        null
+      ) {
         if (m[3]) {
           return [m[0].length, ["link", { href: "mailto:" + m[3] }, m[3]]];
         } else if (m[2] == "mailto") {
@@ -981,7 +1017,7 @@
 
       if (m && m[2]) return [m[1].length + m[2].length, ["inlinecode", m[3]]];
       else {
-        // TODO: No matching end code found - warn!
+        // No matching end code found: emit the backtick literally.
         return [1, "`"];
       }
     },
@@ -1207,9 +1243,9 @@
 
     var pairs = block.split(/\n/);
     for (var p in pairs) {
-      var m = pairs[p].match(/(\w+):\s*(.*)$/),
-        key = m[1].toLowerCase(),
-        value = m[2];
+      var pairMatch = pairs[p].match(/^(\w+):(.*)$/),
+        key = pairMatch[1].toLowerCase(),
+        value = pairMatch[2].replace(/^[ \t]*/, "");
 
       this.tree[1][key] = value;
     }
@@ -1220,11 +1256,11 @@
 
   Markdown.dialects.Maruku.block.block_meta = function block_meta(block: any, _next: any[]) {
     // check if the last line of the block is an meta hash
-    var m = block.match(/(^|\n) {0,3}\{:\s*((?:\\\}|[^\}])*)\s*\}$/);
+    var m = block.match(/(^|\n) {0,3}\{:([^\}]*)\}$/);
     if (!m) return undefined;
 
     // process the meta hash
-    var attr = this.dialect.processMetaHash(m[2]);
+    var attr = this.dialect.processMetaHash(strip_blanks(m[2]));
 
     var hash;
 
@@ -1275,13 +1311,14 @@
     next: any[],
   ) {
     // one or more terms followed by one or more definitions, in a single block
-    var tight = /^((?:[^\s:].*\n)+):\s+([\s\S]+)$/,
+    var tight = /^((?:[^\s:][^\n]*\n)+):\s*(\S[\s\S]*)$/,
       list: any[] = ["dl"],
       i: number,
       m: any;
 
     // see if we're dealing with a tight or loose block
-    if ((m = block.match(tight))) {
+    m = block.match(tight);
+    if (m) {
       // pull subsequent tight DL blocks out of `next`
       var blocks = [block];
       while (next.length && tight.exec(next[0])) {
@@ -1289,9 +1326,9 @@
       }
 
       for (var b = 0; b < blocks.length; ++b) {
-        var m = blocks[b].match(tight),
-          terms = m[1].replace(/\n$/, "").split(/\n/),
-          defns = m[2].split(/\n:\s+/);
+        var item = blocks[b].match(tight),
+          terms = item[1].replace(/\n$/, "").split(/\n/),
+          defns = item[2].split(/\n:\s+/);
 
         // print( uneval( m ) );
 
@@ -1314,6 +1351,213 @@
   // splits on unescaped instances of @ch. If @ch is not a character the result
   // can be unpredictable
 
+  // ── Table matching ────────────────────────────────────────────────────
+  // The two table expressions this dialect used to carry mixed nested
+  // whitespace classes into their repetitions, which made the engine
+  // backtrack super-linearly, so the same match languages are walked step by
+  // step here instead. The quirks of the originals are kept: whitespace may
+  // carry the separator onto a later line, the leading-pipe body absorbs
+  // blank lines between rows, and a body gives up its last row until the
+  // trailing `(?=\n|$)` holds, the way a greedy `*` backtracks.
+
+  var TABLE_LEADING_HEAD = /^ {0,3}\|(.+)\n/,
+    TABLE_PLAIN_HEAD = /^ {0,3}(\S(?:\\.|[^\\|])*\|[^\n\u2028\u2029]*)\n/,
+    TABLE_LINE_END = /[\n\r\u2028\u2029]/,
+    TABLE_WHITESPACE = /\s/;
+
+  /** Index of the line terminator ending the line that starts at `from`. */
+  function table_line_end(text: string, from: number) {
+    var i = from;
+    while (i < text.length && !TABLE_LINE_END.test(text[i])) i++;
+    return i;
+  }
+
+  /** `\s*` — skips whitespace, newlines included. */
+  function table_skip_space(text: string, from: number) {
+    var i = from;
+    while (i < text.length && TABLE_WHITESPACE.test(text[i])) i++;
+    return i;
+  }
+
+  /** ` {0,3}\|` at `pos`: the index after the pipe, or -1 when it misses. */
+  function table_leading_pipe(text: string, pos: number) {
+    var i = pos;
+    while (i < text.length && text[i] === " " && i - pos < 3) i++;
+    return text[i] === "|" ? i + 1 : -1;
+  }
+
+  /** One character of the `[\-| :]` separator class. */
+  function table_separator_char(ch: string) {
+    return ch === "-" || ch === "|" || ch === " " || ch === ":";
+  }
+
+  /** `\|\s*([\-:]+[\-| :]*)\n` at the line start `pos`. */
+  function table_leading_separator(text: string, pos: number) {
+    var pipe_end = table_leading_pipe(text, pos);
+
+    if (pipe_end < 0) return null;
+
+    var start = table_skip_space(text, pipe_end),
+      i = start;
+
+    if (text[i] !== "-" && text[i] !== ":") return null;
+
+    while (table_separator_char(text[i])) i++;
+
+    return text[i] === "\n" ? { align: text.slice(start, i), end: i + 1 } : null;
+  }
+
+  /** ` {0,3}([\-:]+\s*\|[\-| :]*)\n` at the line start `pos`. */
+  function table_plain_separator(text: string, pos: number) {
+    var i = pos;
+
+    while (i < text.length && text[i] === " " && i - pos < 3) i++;
+
+    var start = i;
+
+    if (text[i] !== "-" && text[i] !== ":") return null;
+
+    while (text[i] === "-" || text[i] === ":") i++;
+
+    i = table_skip_space(text, i);
+
+    if (text[i] !== "|") return null;
+
+    while (table_separator_char(text[i])) i++;
+
+    return text[i] === "\n" ? { align: text.slice(start, i), end: i + 1 } : null;
+  }
+
+  /** The trailing `(?=\n|$)` shared by both table expressions. */
+  function table_ends_line(text: string, pos: number) {
+    return pos >= text.length || text[pos] === "\n";
+  }
+
+  /**
+   * `rows` holds the position after every body row that matched; the trailing
+   * assertion picks the longest run that satisfies it.
+   */
+  function table_pick_body(text: string, start: number, rows: number[]) {
+    for (var n = rows.length - 1; n >= 0; n--) {
+      if (table_ends_line(text, rows[n])) {
+        return { body: text.slice(start, rows[n]), end: rows[n] };
+      }
+    }
+
+    return null;
+  }
+
+  /** `(?:\s*\|.*(?:\n|$))*` — rows that carry a leading pipe. */
+  function table_leading_body(text: string, start: number) {
+    var rows = [start],
+      at = start;
+
+    for (;;) {
+      var pipe = table_skip_space(text, at);
+
+      if (text[pipe] !== "|") break;
+
+      var end = table_line_end(text, pipe + 1);
+
+      if (end < text.length && text[end] !== "\n") break;
+
+      at = end < text.length ? end + 1 : text.length;
+      rows.push(at);
+    }
+
+    return table_pick_body(text, start, rows);
+  }
+
+  /** First unescaped pipe at or after `from`, or -1 when the rest has none. */
+  function table_plain_pipe(text: string, from: number) {
+    var scan = from;
+
+    while (scan < text.length) {
+      var ch = text[scan];
+
+      if (ch === "|") return scan;
+
+      if (ch !== "\\") {
+        scan++;
+        continue;
+      }
+
+      var escaped = text[scan + 1];
+
+      // `\\.` needs one character that is not a line terminator.
+      if (escaped === undefined || TABLE_LINE_END.test(escaped)) return -1;
+
+      scan += 2;
+    }
+
+    return -1;
+  }
+
+  /**
+   * `(?:(?:\\.|[^\\|])*\|.*(?:\n|$))*` — rows without a leading pipe, each
+   * one running to its first unescaped pipe, which may sit on a later line.
+   */
+  function table_plain_body(text: string, start: number) {
+    var rows = [start],
+      at = start;
+
+    for (;;) {
+      var pipe = table_plain_pipe(text, at);
+
+      if (pipe < 0) break;
+
+      var end = table_line_end(text, pipe + 1);
+
+      if (end < text.length && text[end] !== "\n") break;
+
+      at = end < text.length ? end + 1 : text.length;
+      rows.push(at);
+    }
+
+    return table_pick_body(text, start, rows);
+  }
+
+  /** Match a table opening `block`, leading-pipe form first. */
+  function match_table(block: string) {
+    var leading_head = block.match(TABLE_LEADING_HEAD);
+
+    if (leading_head) {
+      var leading_separator = table_leading_separator(block, leading_head[0].length);
+
+      if (leading_separator) {
+        var leading_body = table_leading_body(block, leading_separator.end);
+
+        if (leading_body) {
+          return {
+            head: leading_head[1],
+            align: leading_separator.align,
+            body: leading_body.body,
+            leading: true,
+          };
+        }
+      }
+    }
+
+    var plain_head = block.match(TABLE_PLAIN_HEAD);
+
+    if (!plain_head) return null;
+
+    var plain_separator = table_plain_separator(block, plain_head[0].length);
+
+    if (!plain_separator) return null;
+
+    var plain_body = table_plain_body(block, plain_separator.end);
+
+    if (!plain_body) return null;
+
+    return {
+      head: plain_head[1],
+      align: plain_separator.align,
+      body: plain_body.body,
+      leading: false,
+    };
+  }
+
   Markdown.dialects.Maruku.block.table = function table(this: any, block: any, _next: any[]) {
     var _split_on_unescaped = function (s: string, ch: string) {
       ch = ch || "\\s";
@@ -1331,29 +1575,37 @@
       return res;
     };
 
-    var leading_pipe = /^ {0,3}\|(.+)\n {0,3}\|\s*([\-:]+[\-| :]*)\n((?:\s*\|.*(?:\n|$))*)(?=\n|$)/,
-      // find at least an unescaped pipe in each line
-      no_leading_pipe =
-        /^ {0,3}(\S(?:\\.|[^\\|])*\|.*)\n {0,3}([\-:]+\s*\|[\-| :]*)\n((?:(?:\\.|[^\\|])*\|.*(?:\n|$))*)(?=\n|$)/,
-      i: number,
-      m: any;
-    if ((m = block.match(leading_pipe))) {
+    var table_match = match_table(block),
+      i: number;
+
+    if (!table_match) {
+      return undefined;
+    }
+
+    var head = table_match.head,
+      align = table_match.align,
+      body = table_match.body;
+
+    if (table_match.leading) {
       // remove leading pipes in contents
       // (header and horizontal rule already have the leading pipe left out)
-      m[3] = m[3].replace(/^\s*\|/gm, "");
-    } else if (!(m = block.match(no_leading_pipe))) {
-      return undefined;
+      body = body
+        .split("\n")
+        .map(function (line: string) {
+          return line.replace(/^[ \t]*\|/, "");
+        })
+        .join("\n");
     }
 
     var table: any[] = ["table", ["thead", ["tr"]], ["tbody"]];
 
     // remove trailing pipes, then split on pipes
     // (no escaped pipes are allowed in horizontal rule)
-    m[2] = m[2].replace(/\|\s*$/, "").split("|");
+    var align_cells = align.replace(/\|\s*$/, "").split("|");
 
     // process alignment
     var html_attrs: any[] = [];
-    forEach(m[2], function (s: string) {
+    forEach(align_cells, function (s: string) {
       if (s.match(/^\s*-+:\s*$/)) html_attrs.push({ align: "right" });
       else if (s.match(/^\s*:-+\s*$/)) html_attrs.push({ align: "left" });
       else if (s.match(/^\s*:-+:\s*$/)) html_attrs.push({ align: "center" });
@@ -1361,14 +1613,16 @@
     });
 
     // now for the header, avoid escaped pipes
-    m[1] = _split_on_unescaped(m[1].replace(/\|\s*$/, ""), "|");
-    for (i = 0; i < m[1].length; i++) {
-      table[1][1].push(["th", html_attrs[i] || {}].concat(this.processInline(m[1][i].trim())));
+    var head_cells = _split_on_unescaped(head.replace(/\|\s*$/, ""), "|");
+    for (i = 0; i < head_cells.length; i++) {
+      table[1][1].push(
+        ["th", html_attrs[i] || {}].concat(this.processInline(head_cells[i].trim())),
+      );
     }
 
     // now for body contents
     forEach(
-      m[3].replace(/\|\s*$/gm, "").split("\n"),
+      body.replace(/\|\s*$/gm, "").split("\n"),
       function (this: any, row: string) {
         var html_row: any[] = ["tr"];
         var cells = _split_on_unescaped(row, "|");
@@ -1400,7 +1654,7 @@
     }
 
     // match a meta hash
-    var m = text.match(/^\{:\s*((?:\\\}|[^\}])*)\s*\}/);
+    var m = text.match(/^\{:([^\}]*)\}/);
 
     // no match, false alarm
     if (!m) {
@@ -1534,10 +1788,22 @@
     }
   }
 
-  function convert_tree_to_html(tree: any, references: any, options: any) {
-    var i;
-    options = options || {};
+  // ── Tree → HTML conversion ────────────────────────────────────────────
+  // Tag renames live in a map so the conversion below stays a short sequence
+  // of single-purpose steps.
+  var HTML_NODE_NAMES: Record<string, string> = {
+    bulletlist: "ul",
+    numberlist: "ol",
+    listitem: "li",
+    para: "p",
+    markdown: "html",
+    inlinecode: "code",
+    linebreak: "br",
+    link: "a",
+  };
 
+  /** Shallow-clone the node and clone its attribute map, if it has one. */
+  function clone_node(tree: any, references: any, options: any) {
     // shallow clone
     var jsonml = tree.slice(0);
 
@@ -1547,123 +1813,132 @@
 
     // Clone attributes if they exist
     var attrs = extract_attr(jsonml);
+
     if (attrs) {
       jsonml[1] = {};
-      for (i in attrs) {
-        jsonml[1][i] = attrs[i];
+      for (var key in attrs) {
+        jsonml[1][key] = attrs[key];
       }
-      attrs = jsonml[1];
     }
+
+    return jsonml;
+  }
+
+  /** `code_block` becomes a `pre` wrapping a `code` element. */
+  function wrap_code_block(jsonml: any, attrs: any) {
+    jsonml[0] = "pre";
+
+    var at = attrs ? 2 : 1,
+      code = ["code"];
+
+    code.push.apply(code, jsonml.splice(at, jsonml.length - at));
+    jsonml[at] = code;
+  }
+
+  /**
+   * Resolve a `link_ref`/`img_ref` against the document references. An unknown
+   * reference is not a link at all, so its original text comes back for the
+   * caller to emit; otherwise the node is rewritten in place and null is
+   * returned.
+   */
+  function resolve_reference_node(jsonml: any, attrs: any, references: any) {
+    var is_link = jsonml[0] === "link_ref";
+
+    if (!is_link && jsonml[0] !== "img_ref") return null;
+
+    // grab this ref and clean up the attribute node
+    var ref = references[attrs.ref];
+
+    // the reference doesn't exist, so revert to plain text
+    if (!ref) return attrs.original;
+
+    delete attrs.ref;
+
+    // add in the href and title, if present
+    attrs[is_link ? "href" : "src"] = ref.href;
+
+    if (ref.title) {
+      attrs.title = ref.title;
+    }
+
+    // get rid of the unneeded original text
+    delete attrs.original;
+
+    jsonml[0] = is_link ? "a" : "img";
+
+    return null;
+  }
+
+  /** Convert one node's tag; null unless a reference reverts to plain text. */
+  function convert_node(jsonml: any, attrs: any, references: any) {
+    var tag = jsonml[0];
+
+    if (tag === "header") {
+      jsonml[0] = "h" + jsonml[1].level;
+      delete jsonml[1].level;
+      return null;
+    }
+
+    if (tag === "code_block") {
+      wrap_code_block(jsonml, attrs);
+      return null;
+    }
+
+    if (tag === "img") {
+      jsonml[1].src = jsonml[1].href;
+      delete jsonml[1].href;
+      return null;
+    }
+
+    if (tag === "markdown" && attrs) {
+      delete attrs.references;
+    }
+
+    if (tag === "link_ref" || tag === "img_ref") {
+      return resolve_reference_node(jsonml, attrs, references);
+    }
+
+    if (HTML_NODE_NAMES[tag]) {
+      jsonml[0] = HTML_NODE_NAMES[tag];
+    }
+
+    return null;
+  }
+
+  /**
+   * Index of the first child. Nodes carry their attribute map at index 1, and
+   * an empty one is dropped rather than converted.
+   */
+  function first_child_index(jsonml: any, attrs: any) {
+    if (!attrs) return 1;
+
+    // if there are keys, skip over it
+    if (!isEmpty(jsonml[1])) return 2;
+
+    // if there aren't, remove it
+    jsonml.splice(1, 1);
+
+    return 1;
+  }
+
+  function convert_tree_to_html(tree: any, references: any, options: any) {
+    options = options || {};
+
+    var jsonml = clone_node(tree, references, options);
 
     // basic case
     if (typeof jsonml === "string") {
       return jsonml;
     }
 
-    // convert this node
-    switch (jsonml[0]) {
-      case "header":
-        jsonml[0] = "h" + jsonml[1].level;
-        delete jsonml[1].level;
-        break;
-      case "bulletlist":
-        jsonml[0] = "ul";
-        break;
-      case "numberlist":
-        jsonml[0] = "ol";
-        break;
-      case "listitem":
-        jsonml[0] = "li";
-        break;
-      case "para":
-        jsonml[0] = "p";
-        break;
-      case "markdown":
-        jsonml[0] = "html";
-        if (attrs) delete attrs.references;
-        break;
-      case "code_block":
-        jsonml[0] = "pre";
-        i = attrs ? 2 : 1;
-        var code = ["code"];
-        code.push.apply(code, jsonml.splice(i, jsonml.length - i));
-        jsonml[i] = code;
-        break;
-      case "inlinecode":
-        jsonml[0] = "code";
-        break;
-      case "img":
-        jsonml[1].src = jsonml[1].href;
-        delete jsonml[1].href;
-        break;
-      case "linebreak":
-        jsonml[0] = "br";
-        break;
-      case "link":
-        jsonml[0] = "a";
-        break;
-      case "link_ref":
-        jsonml[0] = "a";
+    var attrs = extract_attr(jsonml),
+      replacement = convert_node(jsonml, attrs, references);
 
-        // grab this ref and clean up the attribute node
-        var ref = references[attrs.ref];
-
-        // if the reference exists, make the link
-        if (ref) {
-          delete attrs.ref;
-
-          // add in the href and title, if present
-          attrs.href = ref.href;
-          if (ref.title) {
-            attrs.title = ref.title;
-          }
-
-          // get rid of the unneeded original text
-          delete attrs.original;
-        }
-        // the reference doesn't exist, so revert to plain text
-        else {
-          return attrs.original;
-        }
-        break;
-      case "img_ref":
-        jsonml[0] = "img";
-
-        // grab this ref and clean up the attribute node
-        var ref = references[attrs.ref];
-
-        // if the reference exists, make the link
-        if (ref) {
-          delete attrs.ref;
-
-          // add in the href and title, if present
-          attrs.src = ref.href;
-          if (ref.title) {
-            attrs.title = ref.title;
-          }
-
-          // get rid of the unneeded original text
-          delete attrs.original;
-        }
-        // the reference doesn't exist, so revert to plain text
-        else {
-          return attrs.original;
-        }
-        break;
+    if (typeof replacement === "string") {
+      return replacement;
     }
-
     // convert all the children
-    i = 1;
-
-    // deal with the attribute node, if it exists
-    if (attrs) {
-      // if there are keys, skip over it
-      if (!isEmpty(jsonml[1])) i = 2;
-      // if there aren't, remove it
-      if (i === 1) {
-        jsonml.splice(i, 1);
-      }
-    }
+    var i = first_child_index(jsonml, attrs);
 
     for (; i < jsonml.length; ++i) {
       jsonml[i] = convert_tree_to_html(jsonml[i], references, options);

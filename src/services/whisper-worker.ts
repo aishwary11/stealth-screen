@@ -80,9 +80,12 @@ export default class WhisperWorkerService {
   }
 
   configure({ pythonPath, scriptPath, idleUnloadMs = 60000 }: ConfigureOptions): void {
-    const changed = this.pythonPath !== pythonPath || this.scriptPath !== scriptPath;
-    this.pythonPath = pythonPath || null;
-    this.scriptPath = scriptPath || null;
+    const nextPythonPath = pythonPath || null,
+      nextScriptPath = scriptPath || null;
+    const changed = this.pythonPath !== nextPythonPath || this.scriptPath !== nextScriptPath;
+
+    this.pythonPath = nextPythonPath;
+    this.scriptPath = nextScriptPath;
     this.idleUnloadMs = idleUnloadMs;
     if (changed) {
       this.close();

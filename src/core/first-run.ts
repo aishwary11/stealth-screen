@@ -104,7 +104,8 @@ class FirstRunManager {
         result[key] = value;
       }
       return result;
-    } catch (_error) {
+    } catch (error) {
+      console.error("[FirstRun] could not read .env:", error);
       return {};
     }
   }

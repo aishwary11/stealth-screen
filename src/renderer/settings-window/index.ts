@@ -1,5 +1,5 @@
-/* eslint-disable no-console */
 /** Settings window controller — manages the settings UI and persists changes via IPC. */
+
 document.addEventListener("DOMContentLoaded", () => {
   // Get DOM elements
   const closeButton = document.getElementById("closeButton") as HTMLButtonElement | null;
@@ -122,9 +122,34 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Quit button handler with multiple attempts
+  // Quit button: first activation arms, a second one within 2.5s quits.
+  // A single stray click (or an Enter landing on the focused button) must
+  // not end a live session.
   if (quitButton) {
+    const quitLabel = document.getElementById("quitLabel");
+    const QUIT_ARM_MS = 2500;
+    let quitArmed = false;
+    let quitArmTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const disarmQuit = () => {
+      quitArmed = false;
+      if (quitArmTimer) {
+        clearTimeout(quitArmTimer);
+        quitArmTimer = null;
+      }
+      if (quitLabel) quitLabel.textContent = "Exit";
+      quitButton.style.background = "";
+    };
+
     quitButton.addEventListener("click", () => {
+      if (!quitArmed) {
+        quitArmed = true;
+        if (quitLabel) quitLabel.textContent = "Confirm";
+        quitButton.style.background = "rgba(239, 68, 68, 0.15)";
+        quitArmTimer = setTimeout(disarmQuit, QUIT_ARM_MS);
+        return;
+      }
+      disarmQuit();
       try {
         // Try multiple ways to quit the app
         if (window.api && window.api.send) {
@@ -145,44 +170,45 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  type Field = HTMLInputElement | HTMLSelectElement | null;
+
+  /** Set a field, falling back to the given default for empty settings. */
+  const setField = (element: Field, value: unknown, fallback = "") => {
+    if (element) element.value = String(value || fallback);
+  };
+
+  /** Only overwrite when the setting carries a value. */
+  const setFieldIfSet = (element: Field, value: unknown) => {
+    if (value && element) element.value = String(value);
+  };
+
   // Function to load settings into UI
   const loadSettingsIntoUI = (settings: AppSettings) => {
-    if (settings.speechProvider && speechProviderSelect)
-      speechProviderSelect.value = settings.speechProvider;
+    setFieldIfSet(speechProviderSelect, settings.speechProvider);
     // Always set the input value, even if empty, so the user sees what's
     // currently configured (including env-derived defaults). Previously
     // empty strings were skipped which left stale UI values.
-    if (azureKeyInput) azureKeyInput.value = settings.azureKey || "";
-    if (azureRegionInput) azureRegionInput.value = settings.azureRegion || "";
-    if (whisperCommandInput) whisperCommandInput.value = settings.whisperCommand || "";
-    if (whisperModelInput) whisperModelInput.value = settings.whisperModel || "";
-    if (whisperLanguageInput) whisperLanguageInput.value = settings.whisperLanguage || "";
-    if (whisperDeviceSelect) whisperDeviceSelect.value = settings.whisperDevice || "auto";
-    if (whisperCaptureModeSelect)
-      whisperCaptureModeSelect.value = settings.whisperCaptureMode || "vad";
-    if (whisperResponseTargetSelect)
-      whisperResponseTargetSelect.value = settings.whisperResponseTarget || "both";
-    if (whisperSegmentMsInput) whisperSegmentMsInput.value = settings.whisperSegmentMs || "";
-    if (geminiKeyInput) geminiKeyInput.value = settings.geminiKey || "";
-    if (windowGapInput) windowGapInput.value = settings.windowGap || "";
-
+    setField(azureKeyInput, settings.azureKey);
+    setField(azureRegionInput, settings.azureRegion);
+    setField(whisperCommandInput, settings.whisperCommand);
+    setField(whisperModelInput, settings.whisperModel);
+    setField(whisperLanguageInput, settings.whisperLanguage);
+    setField(whisperDeviceSelect, settings.whisperDevice, "auto");
+    setField(whisperCaptureModeSelect, settings.whisperCaptureMode, "vad");
+    setField(whisperResponseTargetSelect, settings.whisperResponseTarget, "both");
+    setField(whisperSegmentMsInput, settings.whisperSegmentMs);
+    setField(geminiKeyInput, settings.geminiKey);
+    setField(windowGapInput, settings.windowGap);
     // Keep JavaScript as the default language unless the user has a saved preference
-    if (codingLanguageSelect) {
-      codingLanguageSelect.value = settings.codingLanguage || "javascript";
-    }
-
-    if (settings.activeSkill && activeSkillSelect) activeSkillSelect.value = settings.activeSkill;
+    setField(codingLanguageSelect, settings.codingLanguage, "javascript");
+    setFieldIfSet(activeSkillSelect, settings.activeSkill);
 
     // Handle icon selection
     const selectedIcon = settings.selectedIcon || settings.appIcon;
     if (selectedIcon && iconGrid) {
-      const iconOptions = iconGrid.querySelectorAll(".icon-option");
-      iconOptions.forEach((option) => {
-        if ((option as HTMLElement).dataset.icon === selectedIcon) {
-          option.classList.add("selected");
-        } else {
-          option.classList.remove("selected");
-        }
+      iconGrid.querySelectorAll(".icon-option").forEach((option) => {
+        const element = option as HTMLElement;
+        element.classList.toggle("selected", element.dataset.icon === selectedIcon);
       });
     }
 
@@ -206,7 +232,6 @@ document.addEventListener("DOMContentLoaded", () => {
     window.electronAPI.onCodingLanguageChanged((_event, data) => {
       if (data && data.language && codingLanguageSelect) {
         codingLanguageSelect.value = data.language;
-        console.log("Language updated from overlay window:", data.language);
       }
     });
   }
