@@ -6,9 +6,6 @@
   },
   "build": {
     "appId": "com.stealthscreen.app",
-    "electronLanguages": [
-      "en-US"
-    ],
     "asarUnpack": [
       "assets/icons/**/*",
       "prompts/**/*",
@@ -47,6 +44,9 @@
         "width": 600
       }
     },
+    "electronLanguages": [
+      "en-US"
+    ],
     "files": [
       "*.html",
       "src/**/*.js",
@@ -159,23 +159,23 @@
     }
   },
   "dependencies": {
-    "@google/genai": "^2.22.0",
-    "dotenv": "^17.4.2",
-    "microsoft-cognitiveservices-speech-sdk": "^1.51.0",
+    "@google/genai": "^2.27.0",
+    "dotenv": "^18.0.5",
+    "microsoft-cognitiveservices-speech-sdk": "^1.52.0",
     "node-record-lpcm16": "^1.0.1"
   },
   "description": "AI Problem Solving Assistant",
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.3",
-    "@types/node": "^26.4.1",
-    "@typescript-eslint/eslint-plugin": "^8.70.0",
-    "@typescript-eslint/parser": "^8.70.0",
-    "electron": "^44.3.0",
+    "@types/node": "^26.6.4",
+    "@typescript-eslint/eslint-plugin": "^8.71.1",
+    "@typescript-eslint/parser": "^8.71.1",
+    "electron": "^44.5.1",
     "electron-builder": "^26.15.3",
-    "eslint": "^10.10.0",
-    "eslint-plugin-sonarjs": "^4.2.0",
+    "eslint": "^10.12.0",
+    "eslint-plugin-sonarjs": "^4.2.2",
     "playwright-core": "^1.63.0",
-    "prettier": "^3.9.6",
+    "prettier": "^3.9.9",
     "tailwindcss": "^4.3.3",
     "typescript": "^6.0.3"
   },
@@ -209,8 +209,8 @@
     "rebuild": "npm run build",
     "release": "npm run build:all",
     "start": "npm run build:app && electron .",
-    "test:live": "node scripts/test-live.mjs",
     "test": "npm run compile && node --test",
+    "test:live": "node scripts/test-live.mjs",
     "typecheck": "tsc --noEmit",
     "watch": "tsc --watch"
   },
