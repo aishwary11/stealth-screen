@@ -7,6 +7,12 @@ const LLM_GEMINI_ENABLE_FALLBACK = "llm.gemini.enableFallbackMethod";
 const LLM_GEMINI_FALLBACK_ENABLED = "llm.gemini.fallbackEnabled";
 const LLM_GEMINI_FALLBACK_MODELS = "llm.gemini.fallbackModels";
 const LLM_IDLE_TIMEOUT_MS = "llm.gemini.idleTimeoutMs";
+const LLM_FIRST_TOKEN_TIMEOUT_MS = "llm.gemini.firstTokenTimeoutMs";
+const LLM_RESPONSE_TIMEOUT_MS = "llm.gemini.responseTimeoutMs";
+const LLM_PROBE_TIMEOUT_MS = "llm.gemini.probeTimeoutMs";
+const LLM_MODEL_COOLDOWN_MS = "llm.gemini.modelCooldownMs";
+const LLM_CAPACITY_COOLDOWN_MS = "llm.gemini.capacityCooldownMs";
+const LLM_KEY_STALL_PARK_MS = "llm.gemini.keyStallParkMs";
 const ERROR_HIGH_DEMAND = "high demand";
 const RATE_LIMIT_ERROR = "RATE_LIMIT_ERROR";
 const LLM_GEMINI_MAX_RETRIES = "llm.gemini.maxRetries";
@@ -17,6 +23,19 @@ const DECISION_CAPACITY_WAIT = "capacity-wait";
 const DECISION_NEXT_MODEL = "next-model";
 const DECISION_BACKOFF = "backoff";
 const DECISION_ABORT = "abort";
+
+// Failure codes the ladder treats as "this model is not answering right now"
+// rather than a per-key or per-request problem. They are carried on the error
+// object so classification never depends on message wording.
+const CODE_FIRST_TOKEN_TIMEOUT = "FIRST_TOKEN_TIMEOUT";
+const CODE_MODEL_STALL = "MODEL_STALL";
+
+/** Build an error with a stable failure code for ladder classification. */
+function ladderError(message: string, failureCode: string) {
+  const error: any = new Error(message);
+  error.failureCode = failureCode;
+  return error;
+}
 
 // The Gemini SDK (plus its google-auth dependency tree) is lazy-required on
 // first client creation instead of imported at module load — the raw-HTTPS
@@ -79,6 +98,15 @@ class LLMService {
   private isInitialized = false;
   private requestCount = 0;
   private errorCount = 0;
+  /**
+   * Health memory that outlives a single request: `model -> { until, reason }`
+   * for legs that just failed to answer, and the model that last answered.
+   * This is what stops the next request from re-walking a dead leg.
+   */
+  private _modelHealth = new Map();
+  private _preferredModel = null;
+  /** `apiKey -> last stall timestamp`, so a hung key is not immediately reused. */
+  private _keyStalls = new Map();
 
   constructor() {
     this.initializeClient();
@@ -831,12 +859,13 @@ class LLMService {
    * "retry in Xs" quota hint once per request.
    */
   async _runWithModelFallback(attemptFn, policy = {}) {
-    const models = [
-      this.model || config.get("llm.gemini.model"),
-      ...(config.get(LLM_GEMINI_FALLBACK_MODELS) || []),
-    ];
+    const models = this._orderedModels();
     const state = { apiKey: config.getApiKeyForRequest("GEMINI"), quotaWaitUsed: false };
     let lastError = null;
+
+    if (models.length > 1) {
+      process.stderr.write("[LLM] ladder order: " + models.join(" > ") + String.fromCharCode(10));
+    }
 
     for (const modelName of models) {
       const position = this._modelPosition(modelName, models, policy);
@@ -847,6 +876,142 @@ class LLMService {
     }
 
     throw this._ladderFailure(lastError, models);
+  }
+
+  /** The configured ladder, before any health reordering. */
+  _configuredModels() {
+    return [
+      this.model || config.get("llm.gemini.model"),
+      ...(config.get(LLM_GEMINI_FALLBACK_MODELS) || []),
+    ].filter(Boolean);
+  }
+
+  /**
+   * Ladder order for this request: the model that last answered goes first,
+   * then models we have no bad news about, then cooling models (the one that
+   * will recover soonest first). If every leg is cooling, the configured order
+   * is kept so the ladder is never empty.
+   */
+  _orderedModels() {
+    const configured = this._configuredModels();
+    if (configured.length < 2) return configured;
+
+    const now = Date.now();
+    const healthy = [];
+    const cooling = [];
+
+    for (const model of configured) {
+      const record = this._modelHealth.get(model);
+      if (record && record.until > now) cooling.push({ model, until: record.until });
+      else healthy.push(model);
+    }
+
+    if (cooling.length === configured.length) return configured;
+
+    cooling.sort((a, b) => a.until - b.until);
+
+    const preferred = this._preferredModel;
+    if (preferred && healthy.includes(preferred)) {
+      healthy.splice(healthy.indexOf(preferred), 1);
+      healthy.unshift(preferred);
+    }
+
+    return [...healthy, ...cooling.map((entry) => entry.model)];
+  }
+
+  /** A leg answered: clear any cooldown and prefer it for the next request. */
+  _markModelHealthy(modelName) {
+    if (!modelName) return;
+    const wasCooling = this._modelHealth.delete(modelName);
+    const isNewPreference = this._preferredModel !== modelName;
+    this._preferredModel = modelName;
+    if (wasCooling || isNewPreference) {
+      process.stderr.write(
+        "[LLM] model " + modelName + " answered; preferring it next" + String.fromCharCode(10),
+      );
+    }
+  }
+
+  /** A leg failed to answer: skip it for a while instead of re-paying its deadline. */
+  _markModelUnhealthy(modelName, reason, cooldownMs) {
+    if (!modelName) return;
+    const until = Date.now() + cooldownMs;
+    this._modelHealth.set(modelName, { until, reason, cooldownMs });
+    if (this._preferredModel === modelName) this._preferredModel = null;
+    process.stderr.write(
+      "[LLM] model " +
+        modelName +
+        " marked " +
+        reason +
+        "; skipping it for " +
+        Math.round(cooldownMs / 1000) +
+        "s" +
+        String.fromCharCode(10),
+    );
+  }
+
+  /** Remember that a key stopped answering, so it is not reused right away. */
+  _parkKey(apiKey, error) {
+    if (!apiKey) return;
+    this._keyStalls.set(apiKey, Date.now());
+    process.stderr.write(
+      "[LLM] parking API key ..." +
+        apiKey.slice(-4) +
+        " after: " +
+        (error?.message || error) +
+        String.fromCharCode(10),
+    );
+  }
+
+  /**
+   * Point the request at a key that has not recently stalled. Rotation here is
+   * in-memory only: a stall proves the attempt produced nothing, not that the
+   * key is dead, so the persisted .env ordering is left alone.
+   */
+  _preferUnstalledKey(state) {
+    const now = Date.now();
+    const parkMs = config.get(LLM_KEY_STALL_PARK_MS);
+    const isParked = (key) => {
+      const at = this._keyStalls.get(key);
+      return typeof at === "number" && now - at < parkMs;
+    };
+
+    if (state.apiKey && !isParked(state.apiKey)) return;
+
+    const total = config.getApiKeyCount("GEMINI");
+    for (let i = 0; i < total; i++) {
+      const candidate = config.rotateApiKeyInMemory("GEMINI");
+      if (!candidate) break;
+      if (!isParked(candidate)) {
+        if (candidate !== state.apiKey) {
+          state.apiKey = candidate;
+          process.stderr.write(
+            "[LLM] moving to an unstalled API key" + String.fromCharCode(10),
+          );
+        }
+        return;
+      }
+    }
+  }
+
+  /** Snapshot of the health memory, for diagnostics and Settings. */
+  getModelHealth() {
+    const now = Date.now();
+    return {
+      preferred: this._preferredModel,
+      ladder: this._orderedModels(),
+      parkedKeys: this._keyStalls.size,
+      models: this._configuredModels().map((model) => {
+        const record = this._modelHealth.get(model);
+        const coolingMs = record && record.until > now ? record.until - now : 0;
+        return {
+          model,
+          state: coolingMs > 0 ? "cooling" : "healthy",
+          coolingMs,
+          reason: coolingMs > 0 ? record.reason : null,
+        };
+      }),
+    };
   }
 
   /** Retry budget and identity of one model's turn in the fallback ladder. */
@@ -872,9 +1037,13 @@ class LLMService {
    */
   async _runModelAttempts(attemptFn, position, state) {
     let lastError = null;
+    // Never open a new leg on a key that just stalled out on us.
+    this._preferUnstalledKey(state);
     for (let attempt = 1; attempt <= position.maxAttempts; attempt++) {
       try {
-        return { ok: true, value: await attemptFn(position.modelName, state.apiKey, attempt) };
+        const value = await attemptFn(position.modelName, state.apiKey, attempt);
+        this._markModelHealthy(position.modelName);
+        return { ok: true, value };
       } catch (error) {
         lastError = error;
         const decision = await this._handleFailedAttempt(error, { ...position, attempt }, state);
@@ -896,6 +1065,25 @@ class LLMService {
     // Key health is a per-attempt concern: a dead or exhausted key is parked
     // so the retry (or the next request) probes a live one.
     if (failure.isAuth || failure.isRateLimit) this._rotateKeyPersisted(state);
+    // A stall says nothing about quota, but the key that produced it is not
+    // trusted again this request either — park it and probe a fresh one,
+    // whether the next step is this model again or the next model.
+    if (failure.isStall) {
+      this._parkKey(state.apiKey, error);
+      this._preferUnstalledKey(state);
+    }
+    // Both a stall and a 503 mean "this model is not serving right now".
+    // Remember it so the NEXT request skips the leg instead of re-paying the
+    // timeout, which is where the multi-minute answers came from.
+    if (failure.isStall || failure.isCapacity) {
+      this._markModelUnhealthy(
+        position.modelName,
+        failure.isCapacity ? "overloaded (high demand)" : "unresponsive (no first token)",
+        failure.isCapacity
+          ? config.get(LLM_CAPACITY_COOLDOWN_MS)
+          : config.get(LLM_MODEL_COOLDOWN_MS),
+      );
+    }
     if (decision === DECISION_CAPACITY_WAIT) {
       await this._waitBeforeCapacityRetry(state, error, position.attempt);
       this._rotateKeyInMemory(state);
@@ -921,6 +1109,12 @@ class LLMService {
         message.includes("503") ||
         message.includes("UNAVAILABLE") ||
         message.includes(ERROR_HIGH_DEMAND),
+      // A stall / no-first-token failure is the model not answering at all:
+      // unlike a network blip, retrying the same leg is pointless.
+      isStall:
+        error?.failureCode === CODE_FIRST_TOKEN_TIMEOUT ||
+        error?.failureCode === CODE_MODEL_STALL ||
+        /no first token|stalled|exceeded total budget/i.test(message),
     };
   }
 
@@ -933,6 +1127,9 @@ class LLMService {
     if (failure.isCapacity && position.attempt < position.capacityAttempts) {
       return DECISION_CAPACITY_WAIT;
     }
+    // Fail over at once on a stall: the deadline already told us this leg is
+    // not answering, so another wait on the same model only adds latency.
+    if (failure.isStall) return DECISION_NEXT_MODEL;
     if (position.isLastModel) return DECISION_NEXT_MODEL;
     if (failure.isAuth || failure.isCapacity || failure.isRateLimit) return DECISION_NEXT_MODEL;
     if (position.giveUpOnPrimaryModel && position.isPrimaryModel) return DECISION_ABORT;
@@ -1023,10 +1220,16 @@ class LLMService {
   /** One SDK attempt, race-guarded so a stall can never hang a whole request. */
   async _sdkRequestForModel(geminiRequest, modelName, apiKey) {
     this._ensureSdkClient(apiKey);
-    const stallMs = config.get(LLM_IDLE_TIMEOUT_MS) * 3;
+    const stallMs = config.get(LLM_RESPONSE_TIMEOUT_MS);
     const stallGuard = new Promise((_, reject) =>
       setTimeout(
-        () => reject(new Error("SDK request stalled: no completion for " + stallMs / 1000 + "s")),
+        () =>
+          reject(
+            ladderError(
+              "SDK request stalled: no completion for " + stallMs / 1000 + "s",
+              CODE_MODEL_STALL,
+            ),
+          ),
         stallMs,
       ),
     );
@@ -1191,16 +1394,21 @@ class LLMService {
     // payloads plus a hard total budget guarantees every attempt ends.
     return new Promise((resolve, reject) => {
       const idleMs = config.get(LLM_IDLE_TIMEOUT_MS);
+      const firstTokenMs = config.get(LLM_FIRST_TOKEN_TIMEOUT_MS);
       const totalMs = idleMs * 3;
       const startedAt = Date.now();
-      let lastDataAt = startedAt;
+      // Parser state for this stream; the watchdog reads its idle clock.
+      const sse = { text: "", buffer: "", chunks: 0, lastDataAt: startedAt };
+      let sawFirstToken = false;
       let settled = false;
       let watchdog = null;
+      let firstTokenTimer = null;
 
       const settle = (fn, error) => {
         if (settled) return;
         settled = true;
         if (watchdog) clearInterval(watchdog);
+        if (firstTokenTimer) clearTimeout(firstTokenTimer);
         try {
           req.destroy();
         } catch (_error) {
@@ -1209,16 +1417,48 @@ class LLMService {
         fn(error);
       };
 
+      // Time-to-first-token: the whole point of the ladder is to move on
+      // quickly, so a leg that has not begun answering is abandoned here
+      // instead of after the (much longer) idle timeout.
+      firstTokenTimer = setTimeout(() => {
+        settle(
+          reject,
+          ladderError(
+            "Gemini model " +
+              modelName +
+              " produced no first token within " +
+              firstTokenMs / 1000 +
+              "s",
+            CODE_FIRST_TOKEN_TIMEOUT,
+          ),
+        );
+      }, firstTokenMs);
+
       watchdog = setInterval(() => {
         const now = Date.now();
         if (now - startedAt > totalMs) {
-          settle(reject, new Error("Streaming exceeded total budget of " + totalMs / 1000 + "s"));
+          settle(
+            reject,
+            ladderError(
+              "Streaming exceeded total budget of " + totalMs / 1000 + "s",
+              CODE_MODEL_STALL,
+            ),
+          );
           return;
         }
-        if (now - lastDataAt > idleMs) {
-          settle(reject, new Error("Streaming stalled: no Gemini data for " + idleMs / 1000 + "s"));
+        // The first-token timer owns the opening window; the idle clock only
+        // applies once the model has actually started answering.
+        if (!sawFirstToken) return;
+        if (now - sse.lastDataAt > idleMs) {
+          settle(
+            reject,
+            ladderError(
+              "Streaming stalled: no Gemini data for " + idleMs / 1000 + "s",
+              CODE_MODEL_STALL,
+            ),
+          );
         }
-      }, 5000);
+      }, 1000);
 
       const req = https.request(url, options, (res) => {
         if (res.statusCode !== 200) {
@@ -1230,47 +1470,21 @@ class LLMService {
           return;
         }
 
-        let fullText = "";
-        let buffer = "";
-        let chunks = 0;
-
         res.setEncoding("utf8");
         res.on("data", (chunk) => {
-          buffer += chunk;
-          let idx;
-          while ((idx = buffer.indexOf("\n")) !== -1) {
-            const line = buffer.slice(0, idx).trim();
-            buffer = buffer.slice(idx + 1);
-            // Keepalive comments must not reset the idle clock.
-            if (!line.startsWith("data:")) {
-              continue;
+          this._consumeSseChunk(chunk, sse, (piece) => {
+            if (sse.chunks === 1) {
+              // First real token: the leg is alive, so switch from the
+              // first-token deadline to the stream idle watchdog.
+              sawFirstToken = true;
+              if (firstTokenTimer) clearTimeout(firstTokenTimer);
             }
-            lastDataAt = Date.now();
-            const payload = line.slice(5).trim();
-            if (!payload || payload === "[DONE]") {
-              continue;
-            }
-            try {
-              const json = JSON.parse(payload);
-              const piece = this._extractChunkText(json);
-              if (piece) {
-                fullText += piece;
-                chunks++;
-                if (chunks === 1) {
-                }
-                if (typeof onDelta === "function") {
-                  onDelta(piece);
-                }
-              }
-            } catch (_error) {
-              // Partial JSON across chunk boundaries is rare with line framing;
-              // skip anything that doesn't parse cleanly.
-            }
-          }
+            if (typeof onDelta === "function") onDelta(piece);
+          });
         });
 
         res.on("end", () => {
-          settle(resolve, fullText.trim());
+          settle(resolve, sse.text.trim());
         });
         res.on("error", (error) => {
           settle(reject, new Error(`Streaming response error: ${error.message}`));
@@ -1283,13 +1497,61 @@ class LLMService {
       req.on("timeout", () => {
         settle(
           reject,
-          new Error("Streaming stalled: no data from Gemini for " + idleMs / 1000 + "s"),
+          ladderError(
+            sawFirstToken
+              ? "Streaming stalled: no data from Gemini for " + idleMs / 1000 + "s"
+              : "Gemini model " +
+                  modelName +
+                  " produced no first token within " +
+                  firstTokenMs / 1000 +
+                  "s",
+            sawFirstToken ? CODE_MODEL_STALL : CODE_FIRST_TOKEN_TIMEOUT,
+          ),
         );
       });
 
       req.write(postData);
       req.end();
     });
+  }
+
+  /**
+   * Feed one raw SSE chunk through the stream parser. `onPiece` fires per
+   * decoded text piece; keepalive comments never count as data, so the idle
+   * clock only advances on real payloads.
+   */
+  _consumeSseChunk(chunk, sse, onPiece) {
+    sse.buffer += chunk;
+    let index;
+    while ((index = sse.buffer.indexOf("\n")) !== -1) {
+      const line = sse.buffer.slice(0, index).trim();
+      sse.buffer = sse.buffer.slice(index + 1);
+      if (!line.startsWith("data:")) continue;
+      sse.lastDataAt = Date.now();
+      const piece = this._decodeSsePiece(line);
+      if (!piece) continue;
+      sse.text += piece;
+      sse.chunks += 1;
+      onPiece(piece);
+    }
+  }
+
+  /** Text carried by one `data:` line, or "" when it is a keepalive/[DONE]/partial. */
+  _decodeSsePiece(line) {
+    const payload = line.slice(5).trim();
+    if (!payload || payload === "[DONE]") return "";
+    // Partial JSON across chunk boundaries is rare with line framing; such a
+    // piece carries no text, so it is skipped rather than failing the stream.
+    return this._extractChunkText(this._parseJsonOrNull(payload));
+  }
+
+  /** JSON.parse that answers null instead of throwing on a partial chunk. */
+  _parseJsonOrNull(text) {
+    try {
+      return JSON.parse(text);
+    } catch (_error) {
+      return null;
+    }
   }
 
   getUserAgent() {
@@ -1544,13 +1806,26 @@ class LLMService {
   async _probeModel(modelName, generationConfig) {
     const startTime = Date.now();
     try {
-      const response = await this.client.models.generateContent({
-        model: modelName,
-        contents: 'Test connection. Please respond with "OK".',
-        config: generationConfig,
-      });
-      const { text } = this.extractTextFromCandidates(response);
-      return { result: { model: modelName, ok: true, latencyMs: Date.now() - startTime }, text };
+      // Probe over the same transport the real requests use (raw HTTPS). The
+      // SDK path can fail inside the packaged app even when answers stream
+      // fine, which is exactly how the test came to report "no internet".
+      const text = await this._withResponseBudget(
+        this._executeAlternativeRequestForModel(
+          {
+            contents: [{ role: "user", parts: [{ text: 'Test connection. Please respond with "OK".' }] }],
+            generationConfig,
+          },
+          modelName,
+          config.getApiKeyForRequest("GEMINI"),
+        ),
+        modelName,
+        config.get(LLM_PROBE_TIMEOUT_MS),
+      );
+      this._markModelHealthy(modelName);
+      return {
+        result: { model: modelName, ok: true, latencyMs: Date.now() - startTime },
+        text: (text || "").trim(),
+      };
     } catch (error) {
       // A dead key fails AUTH on every model — park it at the back so later
       // probes (and real requests) use a live one.
@@ -1558,12 +1833,74 @@ class LLMService {
       if (errorClass === "AUTH_ERROR") {
         const fresh = config.rotateApiKey("GEMINI");
         if (fresh) this.client = buildClient(fresh);
+        this._clientApiKey = fresh;
       }
+      // A shipped build forwards no stdout, so the raw reason is kept on
+      // stderr for whoever has to diagnose "the test says offline".
+      console.error(
+        "[LLM] probe " +
+          modelName +
+          " failed: " +
+          (error?.message || error) +
+          " (cause: " +
+          ((error as any)?.cause?.message || "-") +
+          ")",
+      );
+      const failure = this._recordProbeFailure(modelName, error);
       return {
-        result: { model: modelName, ok: false, latencyMs: Date.now() - startTime, errorClass },
+        result: {
+          model: modelName,
+          ok: false,
+          latencyMs: Date.now() - startTime,
+          errorClass: failure.isStall ? "NO_RESPONSE" : errorClass,
+        },
         error,
       };
     }
+  }
+
+  /**
+   * Feed one failed probe into the same health memory real requests use, so a
+   * test that finds a healthy leg makes the next answer use it.
+   */
+  _recordProbeFailure(modelName, error) {
+    const failure = this._classifyFailure(error);
+    if (failure.isStall || failure.isCapacity) {
+      this._markModelUnhealthy(
+        modelName,
+        failure.isCapacity ? "overloaded (high demand)" : "no response",
+        failure.isCapacity
+          ? config.get(LLM_CAPACITY_COOLDOWN_MS)
+          : config.get(LLM_MODEL_COOLDOWN_MS),
+      );
+    }
+    return failure;
+  }
+
+  /**
+   * Race a promise against the whole-response budget. The SDK's own call is
+   * not cancellable, so this rejects the await and lets the ladder move on.
+   */
+  _withResponseBudget(promise, modelName, budgetMs = null) {
+    const timeoutMs = budgetMs || config.get(LLM_RESPONSE_TIMEOUT_MS);
+    let timer = null;
+    const guard = new Promise((_, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            ladderError(
+              "Gemini model " + modelName + " did not respond within " + timeoutMs / 1000 + "s",
+              CODE_FIRST_TOKEN_TIMEOUT,
+            ),
+          ),
+        timeoutMs,
+      );
+    });
+    // The SDK call cannot be cancelled, so a late rejection is swallowed here
+    // rather than surfacing as an unhandled rejection once the race is over.
+    return Promise.race([promise, guard]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
   }
 
   async testConnection() {
@@ -1575,15 +1912,15 @@ class LLMService {
       // First check network connectivity
       const networkCheck = await this.checkNetworkConnectivity();
       const generationConfig = this.getGenerationConfig({ temperature: 0, maxOutputTokens: 64 });
-      const fallbackModels = config.get(LLM_GEMINI_FALLBACK_MODELS) || [];
 
       // Probe every model so Settings can show which legs of the chain
-      // are healthy, not just whether one survived.
+      // are healthy, not just whether one survived — but start with the leg
+      // health memory says should answer, so the common case returns fast.
       const modelResults = [];
       let lastError = null;
       let firstOk = null;
 
-      for (const modelName of [this.model, ...fallbackModels]) {
+      for (const modelName of this._orderedModels()) {
         const probe = await this._probeModel(modelName, generationConfig);
         modelResults.push(probe.result);
         if (!probe.result.ok) {
@@ -1604,7 +1941,18 @@ class LLMService {
         };
       }
 
-      throw lastError || new Error("Connection test failed on all models");
+      // Every leg failed. Keep the per-leg results in the report — dropping
+      // them is what made the UI claim the network was down whenever a model
+      // was merely unresponsive.
+      return {
+        success: false,
+        error: this._allModelsFailedMessage(modelResults),
+        errorType: "NO_MODEL_ANSWERED",
+        errorAnalysis: this.analyzeError(lastError),
+        rawError: lastError?.message || String(lastError),
+        modelResults,
+        networkConnectivity: networkCheck,
+      };
     } catch (error) {
       const errorAnalysis = this.analyzeError(error);
 
@@ -1613,14 +1961,31 @@ class LLMService {
       // UI verbatim.
       const friendlyError = this._friendlyTestError(error, errorAnalysis);
 
+      console.error("[LLM] connection test failed:", error?.message || error);
       return {
         success: false,
         error: friendlyError,
         errorType: errorAnalysis?.type || "UNKNOWN",
         errorAnalysis,
+        rawError: error?.message || String(error),
         networkConnectivity: await this.checkNetworkConnectivity().catch((_error) => null),
       };
     }
+  }
+
+  /**
+   * Message for "reachable, but no model served us". Naming the legs keeps
+   * the report honest: the network is not the problem in that case.
+   */
+  _allModelsFailedMessage(modelResults) {
+    const legs = (modelResults || [])
+      .map((leg) => leg.model + " (" + (leg.errorClass || "failed") + ")")
+      .join(", ");
+    return (
+      "No Gemini model answered" +
+      (legs ? ": " + legs : "") +
+      ". The API endpoint was reachable, so this is a model/quota problem rather than your connection."
+    );
   }
 
   /**
@@ -1678,6 +2043,7 @@ class LLMService {
         this.requestCount > 0
           ? ((this.requestCount - this.errorCount) / this.requestCount) * 100
           : 0,
+      health: this.getModelHealth(),
       config: config.get("llm.gemini"),
     };
   }
@@ -1714,15 +2080,42 @@ class LLMService {
       agent,
     };
 
+    // First response (headers) must arrive quickly; the socket timeout alone
+    // only covers the body, so without this a silent leg burns the full idle
+    // budget before the ladder may fail over.
+    const firstResponseMs = config.get(LLM_FIRST_TOKEN_TIMEOUT_MS);
+
     return new Promise((resolve, reject) => {
+      const firstResponseTimer = setTimeout(() => {
+        try {
+          req.destroy();
+        } catch (_error) {
+          /* socket already gone */
+        }
+        reject(
+          ladderError(
+            "Gemini model " +
+              modelName +
+              " produced no first response within " +
+              firstResponseMs / 1000 +
+              "s",
+            CODE_FIRST_TOKEN_TIMEOUT,
+          ),
+        );
+      }, firstResponseMs);
+
       const req = https.request(url, options, (res) => {
+        // Headers arrived: the leg is answering, so the opening deadline is
+        // done and the body falls under the idle timeout below.
+        clearTimeout(firstResponseTimer);
         req.on("timeout", () => {
           req.destroy();
           reject(
-            new Error(
+            ladderError(
               "Alternative request stalled: no data for " +
                 config.get(LLM_IDLE_TIMEOUT_MS) / 1000 +
                 "s",
+              CODE_MODEL_STALL,
             ),
           );
         });
@@ -1755,8 +2148,9 @@ class LLMService {
       });
 
       req.on("timeout", () => {
+        clearTimeout(firstResponseTimer);
         req.destroy();
-        reject(new Error("Alternative request timeout"));
+        reject(ladderError("Alternative request timeout", CODE_MODEL_STALL));
       });
 
       req.write(postData);

@@ -24,13 +24,35 @@ function loadConfiguration(): void {
 
     llm: {
       gemini: {
-        // Latest free-tier Flash release (verified against Google's model
-        // list). The fallbacks are older stable Flash models — distinct ids,
-        // so a rate-limited primary never re-spends an attempt on the same
-        // model the way a `-latest` alias would.
-        model: "gemini-3.8-flash",
+        // Free-tier Flash models only, ordered by MEASURED time-to-first-token
+        // on this account (gemini-3.6-flash ~1.2s stable, 3.1-flash-lite
+        // ~0.7s, while the newest gemini-3.8-flash returned no first token in
+        // 1 of 2 probes). Distinct ids, so a rate-limited primary never
+        // re-spends an attempt on the same model the way a `-latest` alias
+        // would. gemini-3.8-flash stays in the chain as the last resort.
+        model: "gemini-3.6-flash",
         idleTimeoutMs: 60000,
-        fallbackModels: ["gemini-3.7-flash", "gemini-3.6-flash"],
+        // Time-to-first-token deadline for a streamed answer. A model that has
+        // not started producing text by now is treated as unresponsive and the
+        // ladder moves to the next model immediately, instead of sitting out
+        // the much longer idle timeout first.
+        firstTokenTimeoutMs: 12000,
+        // Whole-response budget for one non-streaming attempt (SDK or raw
+        // HTTPS), which only settles once the answer is complete.
+        responseTimeoutMs: 60000,
+        // Connection-test budget per leg. The probe only asks for a short
+        // reply, so waiting the full response budget on a dead model would
+        // make Settings look hung.
+        probeTimeoutMs: 20000,
+        // Model health memory. An unresponsive model is skipped for this long,
+        // so a later request never re-pays the dead leg's deadline.
+        modelCooldownMs: 180000,
+        // 503 / "high demand" clears on its own, so it gets a shorter skip.
+        capacityCooldownMs: 60000,
+        // A key that produced a stall stays parked for this long (in memory
+        // only — a stall is not proof the key itself is dead).
+        keyStallParkMs: 300000,
+        fallbackModels: ["gemini-3.1-flash-lite", "gemini-3.8-flash"],
         maxRetries: 1,
         fallbackEnabled: true,
         enableFallbackMethod: true,
