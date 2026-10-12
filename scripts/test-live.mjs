@@ -135,14 +135,18 @@ function record(name, ok, detail = "") {
 }
 
 async function waitForEndpoint(url) {
-  // Unbounded: the endpoint comes up when it comes up; the heartbeat line
-  // above keeps the wait visible.
+  // The app's own readiness contract. A boot that never reaches this endpoint
+  // is a reportable failure, not something to heartbeat on forever.
+  const deadline = Date.now() + 90000;
   for (;;) {
     try {
       const res = await fetch(url + "/json/version");
       if (res.ok) return Date.now() - STEP_AT;
     } catch {
       /* not up yet */
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`app never opened ${url} within 90000ms`);
     }
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -204,6 +208,9 @@ async function launchApp() {
       stdio: ["ignore", appLog, appLog],
     });
   }
+  // Registered before the readiness wait so an app that never becomes ready
+  // is still reaped by the SIGINT handler and the finally block.
+  global.__APP_CHILD__ = child;
   const cameUpMs = await waitForEndpoint(CDP_URL);
   return { child, cameUpMs };
 }
@@ -228,6 +235,46 @@ function wire(page, label) {
   return { pageErrors, consoleErrors };
 }
 
+// ── Bounded UI-contract waits ────────────────────────────────────────────
+// App-driven terminal states (an LLM answer, a window that hides itself) stay
+// unbounded by design — they end when the app says they end. A *toolbar
+// element* is a fixed contract, though: when the markup moves, an unbounded
+// wait hides a harness bug behind a heartbeat forever (exactly what the
+// removed settings gear did). These helpers give UI-contract waits a budget
+// and name the selector that broke, so the run reports instead of freezing.
+const UI_BUDGET_MS = 20000;
+
+/** Wait for `selector` inside `page`, or fail naming it. Never unbounded. */
+async function requireElement(page, selector, label = selector, budgetMs = UI_BUDGET_MS) {
+  const deadline = Date.now() + budgetMs;
+  for (;;) {
+    const found = page.locator(selector).first();
+    if ((await found.count()) > 0) return found;
+    if (Date.now() > deadline) {
+      throw new Error(
+        `harness selector is stale: "${selector}" (${label}) did not appear within ${budgetMs}ms`,
+      );
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** Wait for a window whose URL ends with `suffix`, or fail naming it. */
+async function requirePage(browser, suffix, label = suffix, budgetMs = UI_BUDGET_MS) {
+  const deadline = Date.now() + budgetMs;
+  for (;;) {
+    const hit = browser
+      .contexts()
+      .flatMap((context) => context.pages())
+      .find((page) => (page.url() || "").endsWith(suffix));
+    if (hit) return hit;
+    if (Date.now() > deadline) {
+      throw new Error(`no window ending in "${suffix}" (${label}) within ${budgetMs}ms`);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 async function main() {
   mutateEnvForRotationTest();
   step("launching the app");
@@ -244,20 +291,40 @@ async function main() {
     if (!ctx) throw new Error("No browser context over CDP");
 
     step("waiting for the main window (index.html)");
-    let mainPage = await (async () => {
-      for (;;) {
-        const pages = ctx.pages();
-        const hit = pages.find((p) => (p.url() || "").endsWith("index.html"));
-        if (hit) return hit;
-        await new Promise((r) => setTimeout(r, 500));
-        ctx = browser.contexts()[0];
-        if (!ctx) throw new Error("Context vanished during startup");
-      }
-    })();
+    let mainPage = await requirePage(browser, "index.html", "main window (index.html)", 60000);
     wire(mainPage, "main");
     const readyMs = Date.now() - bootAt;
 
     // ── 1. Toolbar geometry: all icons share cy=16 ────────────────────────
+    // The sixth icon WAS the settings gear: 84ca4b6 removed it (and its menu
+    // machinery) in favour of the Ctrl+Shift+, chord — see section 4 — which
+    // left this list at five. The earlier SVG conversion never dropped one.
+    // Naming them is stricter than the old "6+ anonymous icons" count: a
+    // dropped or non-SVG icon fails by name instead of sliding under a
+    // threshold.
+    const TOOLBAR_BUTTONS = [
+      "#screenshotButton",
+      "#skillIndicator",
+      "#micButton",
+      "#infoButton",
+      "#exitButton",
+    ];
+    const toolbarIcons = await mainPage.evaluate(
+      (selectors) =>
+        selectors.map((selector) => {
+          const button = document.querySelector(selector);
+          const icon = button ? button.querySelector(".tb-icon") : null;
+          if (!button || !icon) return { selector, present: false };
+          const rect = icon.getBoundingClientRect();
+          return {
+            selector,
+            present: true,
+            isSvg: icon.tagName.toLowerCase() === "svg",
+            zeroSized: rect.width === 0 || rect.height === 0,
+          };
+        }),
+      TOOLBAR_BUTTONS,
+    );
     const iconCys = await mainPage.$$eval(".tb-icon", (els) =>
       els.map((el) => {
         const r = el.getBoundingClientRect();
@@ -266,13 +333,21 @@ async function main() {
     );
     record(
       "toolbar icons vertically aligned",
-      iconCys.length >= 6 && new Set(iconCys).size === 1,
+      iconCys.length === TOOLBAR_BUTTONS.length && new Set(iconCys).size === 1,
       `${iconCys.length} icons, centers=${[...new Set(iconCys)].join(",")}`,
     );
 
     // ── 2. Toolbar uses SVG icons (no emoji leftovers) ───────────────────
-    const svgCount = await mainPage.$$eval(".tb-icon", (els) => els.length);
-    record("6+ SVG toolbar icons", svgCount >= 6, `found ${svgCount}`);
+    const brokenIcons = toolbarIcons.filter((i) => !i.present || !i.isSvg || i.zeroSized);
+    record(
+      "every toolbar button renders a sized SVG icon",
+      brokenIcons.length === 0,
+      brokenIcons.length
+        ? brokenIcons
+            .map((i) => `${i.selector}=${!i.present ? "missing" : i.isSvg ? "zero-size" : "non-svg"}`)
+            .join(", ")
+        : toolbarIcons.map((i) => i.selector.slice(1)).join(", "),
+    );
 
     // ── 3. No CSS transitions outside the LLM spinner ─────────────────────
     const transitionedEls = await mainPage.evaluate(() => {
@@ -294,21 +369,58 @@ async function main() {
     );
 
     // ── 4. Settings window opens and closes ───────────────────────────────
-    // Real flow: settingsIndicator click → in-page popover menu → "Settings"
-    // item → settings.html window → closeButton hides it.
+    // Real flow on the current toolbar (there is no settings gear any more):
+    //   hover the info button → shortcuts popover, which documents the
+    //   "Ctrl+Shift+,  Open settings" chord → the in-page handler forwards it
+    //   to show-settings → settings.html → closeButton hides the window.
     let settingsPage = null;
     try {
-      step("opening the settings window");
-      await mainPage.locator("#settingsIndicator").click();
-      await mainPage.locator(".settings-menu").waitFor({ state: "visible" });
-      await mainPage.getByText("Settings", { exact: true }).click();
-      for (;;) {
-        settingsPage = ctx.pages().find((p) => (p.url() || "").endsWith("settings.html")) || null;
-        if (settingsPage) break;
-        await new Promise((r) => setTimeout(r, 250));
+      step("opening the shortcuts popover from the toolbar");
+      // The popover opens on hover; a click toggles it, so hovering is the
+      // real user gesture that reveals where settings moved to.
+      const infoButton = await requireElement(mainPage, "#infoButton", "toolbar info button");
+      await infoButton.hover();
+      const popover = await requireElement(
+        mainPage,
+        "#shortcutsPopover.is-open",
+        "shortcuts popover (is-open)",
+      );
+      const documentsSettings = await popover.getByText("Open settings", { exact: true }).count();
+      record(
+        "shortcuts popover documents the settings shortcut",
+        documentsSettings > 0,
+        documentsSettings > 0
+          ? "Open settings row present"
+          : "#shortcutsPopover.is-open lacks the Open settings row",
+      );
+
+      step("closing the popover with Escape");
+      await mainPage.keyboard.press("Escape");
+      let popoverClosed = false;
+      try {
+        await requireElement(
+          mainPage,
+          "#shortcutsPopover:not(.is-open)",
+          "shortcuts popover closed",
+        );
+        popoverClosed = true;
+      } catch (err) {
+        console.log(`[settings] ${err.message}`);
       }
-    } catch {
-      /* recorded below */
+      record(
+        "Escape closes the shortcuts popover",
+        popoverClosed,
+        popoverClosed ? "is-open removed" : "popover stayed open",
+      );
+
+      // Settings live behind this chord now that the gear is gone: the in-page
+      // handler (setupSettingsShortcut) forwards it to the show-settings IPC.
+      step("opening the settings window with Ctrl+Shift+,");
+      await mainPage.keyboard.press("Control+Shift+Comma");
+      settingsPage = await requirePage(browser, "settings.html", "settings window", 30000);
+    } catch (err) {
+      // A stale selector or a dead chord must report, never hang the run.
+      console.log(`[settings] open failed: ${err.message}`);
     }
     record(
       "settings window opens",
@@ -325,10 +437,17 @@ async function main() {
         const stats = await mainPage.evaluate(() => window.electronAPI?.getWindowStats?.());
         return !stats?.windows?.settings?.isVisible;
       };
-      const waitClosed = async () => {
-        // Unbounded: the window hides when it hides.
+      // Each rung of the escalation ladder gets its own budget: an unbounded
+      // wait here would make stages 2 and 3 unreachable — the same hang shape
+      // this suite just had.
+      const waitClosed = async (label) => {
+        const deadline = Date.now() + UI_BUDGET_MS;
         for (;;) {
           if (await isClosed()) return true;
+          if (Date.now() > deadline) {
+            console.log(`[settings] ${label} left the window visible after ${UI_BUDGET_MS}ms`);
+            return false;
+          }
           await new Promise((r) => setTimeout(r, 250));
         }
       };
@@ -336,23 +455,23 @@ async function main() {
       // Stage 1: physical click (what a user does).
       let closedVia = "click";
       try {
-        await settingsPage.locator("#closeButton").first().click();
+        await settingsPage.locator("#closeButton").first().click({ timeout: UI_BUDGET_MS });
       } catch (e) {
         closedVia = `click-error(${e.message.split("\n")[0]})`;
       }
-      let closed = await waitClosed();
+      let closed = await waitClosed("physical click");
 
       // Stage 2: synthetic DOM click — isolates event delivery from handler binding.
       if (!closed) {
         closedVia = "js-click";
         await settingsPage.evaluate(() => document.getElementById("closeButton")?.click());
-        closed = await waitClosed();
+        closed = await waitClosed("synthetic js click");
       }
       // Stage 3: direct IPC — isolates handler binding from the close chain.
       if (!closed) {
         closedVia = "ipc-send";
         await settingsPage.evaluate(() => window.api?.send?.("close-settings"));
-        closed = await waitClosed();
+        closed = await waitClosed("direct IPC");
       }
       const bridge = await settingsPage
         .evaluate(() => ({ api: typeof window.api, btn: !!document.getElementById("closeButton") }))
@@ -368,22 +487,33 @@ async function main() {
 
     // ── 5–7. DSA capture flow → LLM response window ───────────────────────
     step("triggering the DSA capture flow");
-    const dsaBtn = mainPage.locator("#skillIndicator");
-    await dsaBtn.click();
-    const llmPage = await (async () => {
-      // Unbounded: the window appears when the capture pipeline gets to it.
-      for (;;) {
-        const hit = ctx.pages().find((p) => (p.url() || "").endsWith("llm-response.html"));
-        if (hit) {
-          const hasPanels =
-            (await hit.$("#loading")) !== null || (await hit.$("#response-content")) !== null;
-          if (hasPanels) return hit;
-        }
-        await new Promise((r) => setTimeout(r, 500));
-        ctx = browser.contexts()[0];
-        if (!ctx) throw new Error("Context vanished while waiting for LLM window");
+    const dsaBtn = await requireElement(mainPage, "#skillIndicator", "toolbar DSA button");
+    await dsaBtn.click({ timeout: UI_BUDGET_MS });
+    // Bounded appearance: showLLMLoading() runs at the very start of the OCR
+    // pipeline, so this window is a capture-started signal rather than an LLM
+    // terminal state. A capture that never starts reports and moves on; the
+    // *content* wait below stays unbounded on purpose.
+    const captureStartedAt = Date.now();
+    let llmPage = null;
+    for (;;) {
+      llmPage =
+        browser
+          .contexts()
+          .flatMap((context) => context.pages())
+          .find((p) => (p.url() || "").endsWith("llm-response.html")) || null;
+      if (llmPage) {
+        const hasPanels =
+          (await llmPage.$("#loading")) !== null ||
+          (await llmPage.$("#response-content")) !== null;
+        if (hasPanels) break;
+        llmPage = null;
       }
-    })();
+      if (Date.now() - captureStartedAt > 120000) {
+        console.log("[dsa] llm-response.html never appeared within 120000ms of the DSA click");
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
     wire(llmPage, "llm");
     record("LLM response window appears after DSA capture", !!llmPage);
     if (llmPage) {
@@ -548,13 +678,12 @@ async function main() {
       global.__APP_CHILD__ = child;
       cameUpMs = relaunch.cameUpMs;
       browser = await chromium.connectOverCDP(CDP_URL, { timeout: 0 });
-      let relaunchedPage = null;
-      for (;;) {
-        const pages = browser.contexts()[0]?.pages() ?? [];
-        relaunchedPage = pages.find((p) => (p.url() || "").endsWith("index.html"));
-        if (relaunchedPage) break;
-        await new Promise((r) => setTimeout(r, 500));
-      }
+      const relaunchedPage = await requirePage(
+        browser,
+        "index.html",
+        "relaunched main window",
+        60000,
+      );
       mainPage = relaunchedPage;
       wire(mainPage, "main-relaunched");
       // A fresh boot's compositor needs a moment before a protection
@@ -657,18 +786,21 @@ async function main() {
     } catch {
       /* CDP detach may race app shutdown */
     }
-    if (child && !child.killed) {
+    // Fall back to the registered child: a launch that failed during the
+    // readiness wait never reached the local `child` binding.
+    const appChild = child || global.__APP_CHILD__;
+    if (appChild && !appChild.killed) {
       if (process.platform === "win32") {
-        spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { shell: false });
+        spawn("taskkill", ["/pid", String(appChild.pid), "/T", "/F"], { shell: false });
       } else {
-        child.kill("SIGTERM");
+        appChild.kill("SIGTERM");
       }
     }
     // Fully reap the instance before the process exits — a leftover app
     // bound to the CDP port stacks its windows on the next run and corrupts
     // the capture-stealth measurement (the next run now guards against this
     // too, but reaping here makes back-to-back runs deterministic).
-    await waitChildExit(child);
+    await waitChildExit(appChild);
     restoreEnvAfterRotationTest();
   }
 }

@@ -906,7 +906,13 @@ class MainWindowUI {
 
   setupSettingsShortcut() {
     document.addEventListener("keydown", (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === ",") {
+      // Shift+Comma *is* "<" on every US/GB layout, so a real keystroke never
+      // reports "," as `e.key` — matching only the character left this chord
+      // dead and settings reachable only through the OS-level accelerator.
+      // Match the physical key as well.
+      const isSettingsChord =
+        (e.metaKey || e.ctrlKey) && e.shiftKey && (e.code === "Comma" || e.key === ",");
+      if (isSettingsChord) {
         e.preventDefault();
         this.openSettings();
       }
