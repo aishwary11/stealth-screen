@@ -54,7 +54,7 @@ It is free and open source. Processing stays on your machine, and the only thing
 
 <img src="docs/screenshots/toolbar.png" alt="The compact toolbar overlay" width="420" />
 
-<p><em>The entire app: a 380px toolbar that screen sharing cannot see.</em></p>
+<p><em>The entire app: a 343px toolbar that screen sharing cannot see.</em></p>
 
 <table><tr>
 <td><img src="docs/screenshots/llm-response.png" alt="AI answer overlay" width="424" /></td>
