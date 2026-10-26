@@ -25,12 +25,15 @@ function loadConfiguration(): void {
     llm: {
       gemini: {
         // Latest free-tier Flash release (verified against Google's model
-        // list). The fallbacks are older stable Flash models — distinct ids,
-        // so a rate-limited primary never re-spends an attempt on the same
-        // model the way a `-latest` alias would.
+        // list). Gemini 4 Argon is newer but paid-only. The fallbacks are
+        // older free-tier models with distinct ids, so a rate-limited primary
+        // never re-spends an attempt on the same quota the way gemini-3.7-flash
+        // now does (its endpoint auto-routes to 3.8 Flash) or a `-latest` alias
+        // would. The lite leg is 3.1 rather than 3.5 Flash-Lite: 3.5 rejects
+        // this app's thinkingBudget: 0 config with HTTP 400.
         model: "gemini-3.8-flash",
         idleTimeoutMs: 60000,
-        fallbackModels: ["gemini-3.7-flash", "gemini-3.6-flash"],
+        fallbackModels: ["gemini-3.6-flash", "gemini-3.1-flash-lite"],
         maxRetries: 1,
         fallbackEnabled: true,
         enableFallbackMethod: true,

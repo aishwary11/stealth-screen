@@ -159,25 +159,25 @@
     }
   },
   "dependencies": {
-    "@google/genai": "^2.28.0",
-    "dotenv": "^18.0.7",
-    "microsoft-cognitiveservices-speech-sdk": "^1.52.0",
+    "@google/genai": "^2.31.0",
+    "dotenv": "^18.0.9",
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
     "node-record-lpcm16": "^1.0.1"
   },
   "description": "AI Problem Solving Assistant",
   "devDependencies": {
-    "@tailwindcss/cli": "^4.3.0",
+    "@tailwindcss/cli": "^4.3.3",
     "@types/node": "^26.6.5",
-    "@typescript-eslint/eslint-plugin": "^8.71.1",
-    "@typescript-eslint/parser": "^8.71.1",
-    "electron": "^44.7.0",
-    "electron-builder": "^26.5.0",
-    "eslint": "^10.12.0",
+    "@typescript-eslint/eslint-plugin": "^8.72.0",
+    "@typescript-eslint/parser": "^8.72.0",
+    "electron": "^45.0.0",
+    "electron-builder": "^26.18.0",
+    "eslint": "^10.13.0",
     "eslint-plugin-sonarjs": "^4.2.2",
-    "playwright-core": "^1.64.0",
+    "playwright-core": "^1.64.1",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.3.3",
-    "typescript": "^6.0.3"
+    "typescript": "^7.0.2"
   },
   "license": "ISC",
   "main": "src/main/index.js",
