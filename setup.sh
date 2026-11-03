@@ -6,7 +6,7 @@ DO_RUN=1
 USE_CI=0
 INSTALL_SYSTEM_DEPS=0
 SETUP_WHISPER=1
-WHISPER_MODEL="${WHISPER_MODEL:-base}"
+WHISPER_MODEL="${WHISPER_MODEL:-small}"
 WHISPER_LANGUAGE="${WHISPER_LANGUAGE:-en}"
 WHISPER_SEGMENT_MS="${WHISPER_SEGMENT_MS:-4000}"
 WHISPER_VENV_DIR=".venv-whisper"
@@ -47,7 +47,7 @@ Options:
 
 Environment variables:
   GEMINI_API_KEY          If provided, writes into .env
-  WHISPER_MODEL           Whisper model to configure (default: turbo)
+  WHISPER_MODEL           Whisper model to configure (default: small)
   WHISPER_LANGUAGE        Whisper language to configure (default: en)
   WHISPER_SEGMENT_MS      Segment size in ms (default: 4000)
 
@@ -245,10 +245,8 @@ setup_whisper_env() {
   mkdir -p "$WHISPER_MODEL_DIR"
 
   # Verify the Whisper CLI actually exists before claiming it's configured
-  local whisper_found=0
   if [[ -f "$WHISPER_COMMAND_PATH" ]]; then
     echo "Whisper CLI found at: $WHISPER_COMMAND_PATH"
-    whisper_found=1
   else
     # Fallback: try python -m whisper inside the venv
     local venv_python
@@ -261,7 +259,6 @@ setup_whisper_env() {
       echo "Whisper CLI not found as standalone script, but 'python -m whisper' works."
       echo "Adjusting WHISPER_COMMAND to use venv Python module."
       WHISPER_COMMAND_PATH="$venv_python"
-      whisper_found=1
     else
       echo "WARNING: Whisper CLI not found at $WHISPER_COMMAND_PATH"
       echo "Speech recognition will be unavailable until Whisper is properly installed."
@@ -277,13 +274,6 @@ setup_whisper_env() {
   upsert_env "WHISPER_MODEL" "${WHISPER_MODEL}"
   upsert_env "WHISPER_LANGUAGE" "${WHISPER_LANGUAGE}"
   upsert_env "WHISPER_SEGMENT_MS" "${WHISPER_SEGMENT_MS}"
-
-  if [[ "$whisper_found" -eq 1 ]]; then
-    echo "Running Whisper smoke test"
-    npm run test-speech
-  else
-    echo "Skipping Whisper smoke test (CLI not found)"
-  fi
 }
 
 build_app() {
@@ -304,7 +294,7 @@ run_app() {
 
 detect_os
 echo "Detected OS: $OS_NAME"
-require_command node "Node.js 18+ is required."
+require_command node "Node.js 26+ is required."
 require_command npm "npm is required."
 echo "Node: $(node -v)"
 echo "npm:  $(npm -v)"

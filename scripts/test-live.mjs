@@ -84,8 +84,8 @@ function keyLineOf(file) {
 
 function mutateEnvForRotationTest() {
   if (!ROTATION_TEST) return;
-  // The dev app reads the project env (import "dotenv/config") while the
-  // packaged app reads userData; the later dotenv reload does not override.
+  // The dev app loads the project env first while the packaged app loads
+  // userData; core/env loads both without overriding existing values.
   // Inject into every candidate so the app truly boots on the dead key.
   for (const file of candidateEnvPaths()) {
     const line = keyLineOf(file);
