@@ -1,3 +1,16 @@
+/* The wizard controller toggles `.active` on exactly one `.screen`, so these
+   visibility rules must live here rather than in utility classes. */
+.screen {
+  display: none;
+}
+.screen.active {
+  display: block;
+}
+/* Hide the regular nav on the welcome screen — its hero CTA replaces it. */
+.wizard.welcome-active .nav {
+  visibility: hidden;
+}
+
 /* ── Choice cards (JS toggles .selected) ── */
 .choice-list {
   display: flex;
