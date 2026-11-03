@@ -153,9 +153,9 @@ export default class WhisperWorkerService {
     this.readyInfo = null;
     this.closing = false;
 
-    this._readyPromise = new Promise((resolve) => {
-      this._readyResolve = resolve;
-    });
+    const ready = Promise.withResolvers<void>();
+    this._readyPromise = ready.promise;
+    this._readyResolve = ready.resolve;
 
     const child = spawn(this.pythonPath!, ["-u", this.scriptPath!], {
       stdio: ["pipe", "pipe", "pipe"],

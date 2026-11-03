@@ -17,9 +17,9 @@
  * install output instead of a frozen spinner.
  */
 
-import { spawn, spawnSync } from "child_process";
-import fs from "fs";
-import path from "path";
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 
 const PROBE_TIMEOUT_MS = 30000;
 const INSTALL_TIMEOUT_MS = 300000;

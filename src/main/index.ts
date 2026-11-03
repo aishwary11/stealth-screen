@@ -1,8 +1,7 @@
 // @ts-nocheck
-import "dotenv/config";
+import "../core/env";
 
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, session, shell } from "electron";
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,21 +12,6 @@ const IPC_SPEECH_AVAILABILITY = "speech-availability";
 const IPC_TRANSCRIPTION_RECEIVED = "transcription-received";
 const IPC_SKILL_UPDATED = "skill-updated";
 
-function resolveEnvPath() {
-  try {
-    const userDataEnv = path.join(app.getPath("userData"), ".env");
-    const projectEnv = path.join(process.cwd(), ".env");
-    if (!fs.existsSync(userDataEnv) && fs.existsSync(projectEnv)) {
-      return projectEnv;
-    }
-    return userDataEnv;
-  } catch (error) {
-    // On packaged macOS builds, app.getPath() may throw
-    console.error("Could not resolve the userData .env path:", error);
-    return path.join(process.cwd(), ".env");
-  }
-}
-const ENV_PATH = resolveEnvPath();
 if (process.platform === "linux") {
   // On Linux, disable GPU entirely since screen capture stealth isn't needed
   app.disableHardwareAcceleration();
@@ -50,6 +34,7 @@ app.commandLine.appendSwitch("mute-audio");
 
 import { decideCertificateVerdict } from "../core/cert-policy";
 import * as config from "../core/config";
+import { ENV_PATH } from "../core/env";
 import { FirstRunManager } from "../core/first-run";
 import { runStealthCheck } from "../core/stealth";
 
@@ -77,16 +62,8 @@ import { WhisperInstaller } from "../core/whisper-installer";
 import sessionManager from "./session-manager";
 import windowManager from "./window-manager";
 
-// Portable builds: dotenv/config loads from process.cwd() which may not
-// contain the .env file. Reload env vars from the resolved ENV_PATH so
-// the LLM and speech services find their API keys at module-init time.
-try {
-  const dotenv = require("dotenv");
-  dotenv.config({ path: ENV_PATH });
-} catch (_error) {
-  /* ENV_PATH may not exist yet */
-}
-// Reinitialize LLM client now that env vars are loaded from the correct path
+// Env is already loaded by ../core/env; reinitialize so a key that appeared
+// between module construction and bootstrap is still picked up.
 llmService.initializeClient();
 
 class ApplicationController {
@@ -136,8 +113,8 @@ class ApplicationController {
     this.firstRunManager = new FirstRunManager({
       // .env and the sentinel both live in userData so they survive cwd
       // changes and read-only install dirs (the app may be launched from
-      // any directory). ENV_PATH is the same file dotenv loaded at startup
-      // and that persistEnvUpdates() writes to.
+      // any directory). ENV_PATH is the same file loaded at startup and
+      // that persistEnvUpdates() writes to.
       envPath: ENV_PATH,
       sentinelPath: path.join(app.getPath("userData"), ".stealth-screen-firstrun-completed"),
     });
