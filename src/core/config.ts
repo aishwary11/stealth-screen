@@ -24,16 +24,13 @@ function loadConfiguration(): void {
 
     llm: {
       gemini: {
-        // Latest free-tier Flash release (verified against Google's model
-        // list). Gemini 4 Argon is newer but paid-only. The fallbacks are
-        // older free-tier models with distinct ids, so a rate-limited primary
-        // never re-spends an attempt on the same quota the way gemini-3.7-flash
-        // now does (its endpoint auto-routes to 3.8 Flash) or a `-latest` alias
-        // would. The lite leg is 3.1 rather than 3.5 Flash-Lite: 3.5 rejects
-        // this app's thinkingBudget: 0 config with HTTP 400.
-        model: "gemini-3.8-flash",
+        // Newest free-tier model (Gemini 4 Hydrogen, GA 2026-11-12). It
+        // requires thinkingLevel and rejects thinkingBudget. Fallbacks are
+        // distinct free-tier models with separate quotas: 3.8 Flash (20 RPD)
+        // and 3.5 Flash-Lite (500 RPD). All three support thinkingLevel.
+        model: "gemini-4-hydrogen",
         idleTimeoutMs: 60000,
-        fallbackModels: ["gemini-3.6-flash", "gemini-3.1-flash-lite"],
+        fallbackModels: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
         maxRetries: 1,
         fallbackEnabled: true,
         enableFallbackMethod: true,
@@ -41,8 +38,8 @@ function loadConfiguration(): void {
           temperature: 0.7,
           topK: 16,
           topP: 0.9,
-          maxOutputTokens: 2048,
-          thinkingConfig: { thinkingBudget: 0 },
+          maxOutputTokens: 8192,
+          thinkingConfig: { thinkingLevel: "low" },
         },
       },
     },
