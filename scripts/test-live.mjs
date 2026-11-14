@@ -13,6 +13,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
@@ -21,6 +22,11 @@ const CDP_URL = `http://127.0.0.1:${PORT}`;
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHOTS_DIR = path.join(APP_ROOT, "docs", "screenshots");
 const LOGS_DIR = path.join(APP_ROOT, "logs");
+const DSA_FIXTURE_IMAGE = path.join(APP_ROOT, "test", "fixtures", "dsa-two-sum.png");
+const TEST_CAPTURE_ENV = {
+  STEALTH_TEST_MODE: "1",
+  STEALTH_TEST_CAPTURE_IMAGE: DSA_FIXTURE_IMAGE,
+};
 
 // ── Timeout-free harness plumbing ────────────────────────────────────────
 // No wait in this suite carries a deadline: the app under test defines its
@@ -54,7 +60,9 @@ process.on("SIGINT", () => {
         global.__APP_CHILD__.kill("SIGTERM");
       }
     }
-  } catch { /* best effort */ }
+  } catch {
+    /* best effort */
+  }
   restoreEnvAfterRotationTest();
   process.exit(130);
 });
@@ -177,12 +185,20 @@ async function launchApp() {
   } catch (e) {
     if (!(e instanceof TypeError)) throw e; // fetch failure = port free
   }
+  if (!fs.existsSync(DSA_FIXTURE_IMAGE)) {
+    throw new Error(`DSA fixture missing: ${DSA_FIXTURE_IMAGE}`);
+  }
+  const appEnv = { ...process.env, ...TEST_CAPTURE_ENV };
+  console.log(`[fixture] DSA screenshot: ${DSA_FIXTURE_IMAGE}`);
   const portable = process.argv.includes("--portable");
   const exe = path.join(APP_ROOT, "dist", "win-unpacked", "Stealth-Screen.exe");
   // Verbose app-side instrumentation on: the suite correlates failures with
   // the main-process trace and the shared debug.log file.
   fs.mkdirSync(LOGS_DIR, { recursive: true });
-  const appLogPath = path.join(LOGS_DIR, "app-" + new Date().toISOString().replace(/[:.]/g, "-") + ".log");
+  const appLogPath = path.join(
+    LOGS_DIR,
+    "app-" + new Date().toISOString().replace(/[:.]/g, "-") + ".log",
+  );
   const appLog = fs.openSync(appLogPath, "a");
   console.log(`[app-log] ${appLogPath}`);
   let child;
@@ -192,6 +208,7 @@ async function launchApp() {
     child = spawn(exe, [`--remote-debugging-port=${PORT}`], {
       cwd: path.dirname(exe),
       detached: false,
+      env: appEnv,
       stdio: ["ignore", appLog, appLog],
     });
   } else {
@@ -205,6 +222,7 @@ async function launchApp() {
     child = spawn(electronExe, [".", `--remote-debugging-port=${PORT}`], {
       cwd: APP_ROOT,
       detached: false,
+      env: appEnv,
       stdio: ["ignore", appLog, appLog],
     });
   }
@@ -212,7 +230,7 @@ async function launchApp() {
   // is still reaped by the SIGINT handler and the finally block.
   global.__APP_CHILD__ = child;
   const cameUpMs = await waitForEndpoint(CDP_URL);
-  return { child, cameUpMs };
+  return { child, cameUpMs, appLogPath };
 }
 
 /**
@@ -275,10 +293,24 @@ async function requirePage(browser, suffix, label = suffix, budgetMs = UI_BUDGET
   }
 }
 
+/** Execute the model's returned twoSum implementation against the fixture input. */
+function runTwoSum(code, nums, target) {
+  const context = vm.createContext({ console: { log() {}, error() {} } });
+  const script = new vm.Script(`${code}
+;globalThis.__twoSumResult = (() => {
+  if (typeof twoSum === "function") return twoSum(${JSON.stringify(nums)}, ${target});
+  if (typeof Solution === "function") return new Solution().twoSum(${JSON.stringify(nums)}, ${target});
+  return undefined;
+})();`);
+  script.runInContext(context, { timeout: 2000 });
+  const value = context.__twoSumResult;
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
 async function main() {
   mutateEnvForRotationTest();
   step("launching the app");
-  let { child, cameUpMs } = await launchApp();
+  let { child, cameUpMs, appLogPath } = await launchApp();
   global.__APP_CHILD__ = child;
   const bootAt = Date.now();
   let browser;
@@ -344,7 +376,9 @@ async function main() {
       brokenIcons.length === 0,
       brokenIcons.length
         ? brokenIcons
-            .map((i) => `${i.selector}=${!i.present ? "missing" : i.isSvg ? "zero-size" : "non-svg"}`)
+            .map(
+              (i) => `${i.selector}=${!i.present ? "missing" : i.isSvg ? "zero-size" : "non-svg"}`,
+            )
             .join(", ")
         : toolbarIcons.map((i) => i.selector.slice(1)).join(", "),
     );
@@ -503,8 +537,7 @@ async function main() {
           .find((p) => (p.url() || "").endsWith("llm-response.html")) || null;
       if (llmPage) {
         const hasPanels =
-          (await llmPage.$("#loading")) !== null ||
-          (await llmPage.$("#response-content")) !== null;
+          (await llmPage.$("#loading")) !== null || (await llmPage.$("#response-content")) !== null;
         if (hasPanels) break;
         llmPage = null;
       }
@@ -546,15 +579,25 @@ async function main() {
       };
       let hasContent = false;
       let fullText = "";
+      let responsePage = llmPage;
       for (;;) {
         const st = await readLlmState();
-        if (st.chars > 15) {
+        const complete = st.page
+          ? await st.page
+              .evaluate(
+                () => document.getElementById("response-content")?.dataset.llmComplete === "true",
+              )
+              .catch(() => false)
+          : false;
+        if (st.chars > 15 && complete) {
           hasContent = true;
           fullText = st.text;
+          responsePage = st.page;
           break;
         }
         await new Promise((r) => setTimeout(r, 2000));
       }
+      llmPage = responsePage;
       const looksError = (t) =>
         /failed|error|unavailable|rate limit|not initialized/i.test(t.slice(0, 80));
 
@@ -585,6 +628,60 @@ async function main() {
         hasContent,
         `${fullText.length} chars${looksError(fullText) ? " [ERROR-TEXT]" : ""} — "${fullText.slice(0, 90)}${fullText.length > 90 ? "…" : ""}"`,
       );
+
+      const fixtureUsed = fs
+        .readFileSync(appLogPath, "utf8")
+        .includes("Using test capture fixture");
+      record(
+        "DSA fixture capture used",
+        fixtureUsed,
+        fixtureUsed ? "test image injected" : "app captured the screen instead",
+      );
+
+      const dsaCodeBlocks = await llmPage.evaluate(() =>
+        [
+          ...new Set(
+            [
+              ...document.querySelectorAll(
+                "#response-content .code-block code, #response-content pre code",
+              ),
+            ].map((node) => (node.textContent || "").trim()),
+          ),
+        ].filter(Boolean),
+      );
+      const dsaCode =
+        dsaCodeBlocks.find((code) => /twoSum|Solution/.test(code)) || dsaCodeBlocks[0] || "";
+      if (!dsaCode) {
+        record("DSA fixture returned executable code", false, "no code block found");
+      } else {
+        const cases = [
+          { nums: [2, 7, 11, 15], target: 9, expected: [0, 1] },
+          { nums: [3, 2, 4], target: 6, expected: [1, 2] },
+        ];
+        const outcomes = cases.map(({ nums, target, expected }) => {
+          try {
+            const result = runTwoSum(dsaCode, nums, target);
+            const indices = Array.isArray(result) ? [...result].sort((a, b) => a - b) : result;
+            const ok =
+              Array.isArray(indices) &&
+              indices.length === expected.length &&
+              indices.every((value, index) => value === expected[index]);
+            return { nums, target, result, ok };
+          } catch (error) {
+            return { nums, target, result: `error: ${error.message}`, ok: false };
+          }
+        });
+        record(
+          "DSA fixture solved correctly",
+          outcomes.every((outcome) => outcome.ok),
+          outcomes
+            .map(
+              ({ nums, target, result }) =>
+                `twoSum(${JSON.stringify(nums)}, ${target}) => ${JSON.stringify(result)}`,
+            )
+            .join("; "),
+        );
+      }
 
       // ── 8. Code area stays flat: .code-block may exist structurally for
       // split layouts, but no block may carry chrome (borders, opaque box
@@ -721,13 +818,17 @@ async function main() {
       try {
         const envText = fs.readFileSync(path.join(APP_ROOT, ".env"), "utf8");
         provider = (envText.match(/^SPEECH_PROVIDER=(.*)$/m)?.[1] || "none").trim().toLowerCase();
-      } catch { provider = "none"; }
+      } catch {
+        provider = "none";
+      }
     }
     const expectedSpeech = provider === "azure" || provider === "whisper";
     if (provider === "whisper" && speechOk === false) {
       // Local Whisper needs the CLI + a mic on the host; absence in a clean
       // environment is an environment fact, not a regression. Report, don't fail.
-      console.log("[skip] speech availability=false for whisper (host-dependent, no API keys needed)");
+      console.log(
+        "[skip] speech availability=false for whisper (host-dependent, no API keys needed)",
+      );
       record(
         "speech availability matches provider",
         true,
@@ -742,21 +843,29 @@ async function main() {
     }
 
     // ── 15. Session memory clear + interaction toggle round-trips ───────
-    const statsBefore = await mainPage.evaluate(() => window.electronAPI?.getWindowStats?.()).catch(() => null);
+    const statsBefore = await mainPage
+      .evaluate(() => window.electronAPI?.getWindowStats?.())
+      .catch(() => null);
     await mainPage.evaluate(() => window.electronAPI?.clearSessionMemory?.()).catch(() => {});
     await mainPage.evaluate(() => window.electronAPI?.disableWindowInteraction?.()).catch(() => {});
     await new Promise((r) => setTimeout(r, 600));
-    const statsAfter = await mainPage.evaluate(() => window.electronAPI?.getWindowStats?.()).catch(() => null);
+    const statsAfter = await mainPage
+      .evaluate(() => window.electronAPI?.getWindowStats?.())
+      .catch(() => null);
     const interactionFlipped =
       statsBefore && statsAfter && statsBefore.isInteractive !== statsAfter.isInteractive;
     record(
       "interaction toggle flips the mode",
       !!interactionFlipped,
-      statsBefore && statsAfter ? statsBefore.isInteractive + " → " + statsAfter.isInteractive : "stats unavailable",
+      statsBefore && statsAfter
+        ? statsBefore.isInteractive + " → " + statsAfter.isInteractive
+        : "stats unavailable",
     );
     // Restore interactive mode for whoever looks at the desktop next.
     if (statsAfter && !statsAfter.isInteractive) {
-      await mainPage.evaluate(() => window.electronAPI?.enableWindowInteraction?.()).catch(() => {});
+      await mainPage
+        .evaluate(() => window.electronAPI?.enableWindowInteraction?.())
+        .catch(() => {});
     }
 
     // ── 16. Gemini status shape ─────────────────────────────────────────

@@ -159,6 +159,8 @@
           window.electronAPI.onTranscriptionLlmResponseStart(function () {
             _streamBuf = "";
             _streamActive = true;
+            const responseRoot = document.getElementById("response-content");
+            if (responseRoot) responseRoot.removeAttribute("data-llm-complete");
             showLoadingState();
           });
 
@@ -180,6 +182,8 @@
           // Listen for LLM response
           window.electronAPI.onDisplayLlmResponse(function () {
             _streamActive = false;
+            const responseRoot = document.getElementById("response-content");
+            if (responseRoot) responseRoot.setAttribute("data-llm-complete", "true");
             if (_streamTimer) {
               cancelAnimationFrame(_streamTimer);
               _streamTimer = null;

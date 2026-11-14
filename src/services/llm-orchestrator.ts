@@ -3,6 +3,8 @@
  * TypeScript rewrite with proper type annotations.
  */
 
+import fs from "node:fs";
+
 const CHANNEL_TRANSCRIPTION_LLM_RESPONSE = "transcription-llm-response";
 const IPC_TRANSCRIPTION_RESPONSE_START = "transcription-llm-response-start";
 const IPC_TRANSCRIPTION_RESPONSE_CHUNK = "transcription-llm-response-chunk";
@@ -128,6 +130,24 @@ function overlayCenter(windowManager: WindowManager): { x: number; y: number } |
   }
 }
 
+/**
+ * Test-only capture source. Guarded twice: the suite must opt into test mode
+ * and name an explicit fixture path, so a stray environment value cannot
+ * replace a real screenshot. The stealth verifier captures through its own
+ * desktopCapturer path and is intentionally unaffected.
+ */
+function readTestCaptureFixture(): CaptureResult | null {
+  if (process.env.STEALTH_TEST_MODE !== "1") return null;
+  const fixturePath = process.env.STEALTH_TEST_CAPTURE_IMAGE;
+  if (!fixturePath) return null;
+  const imageBuffer = fs.readFileSync(fixturePath);
+  if (!imageBuffer.length) {
+    throw new Error(`Test capture fixture is empty: ${fixturePath}`);
+  }
+  process.stderr.write(`[Orchestrator] Using test capture fixture (${imageBuffer.length} bytes)\n`);
+  return { imageBuffer, mimeType: "image/png" };
+}
+
 export async function processScreenshotOCR(
   deps: OrchestratorDeps,
   state: MutableState,
@@ -139,7 +159,8 @@ export async function processScreenshotOCR(
   process.stderr.write("[Orchestrator] Screenshot OCR started\n");
   // Capture the display the user is looking at: the one under the overlay.
   const anchorPoint = overlayCenter(windowManager);
-  const capture = await captureService.captureAndProcess({ anchorPoint });
+  const capture =
+    readTestCaptureFixture() ?? (await captureService.captureAndProcess({ anchorPoint }));
   process.stderr.write(
     "[Orchestrator] Capture done: buffer=" +
       (capture.imageBuffer?.length || 0) +
