@@ -104,18 +104,27 @@ class LLMService {
 
   getGenerationConfig(overrides = {}) {
     const defaults = config.get("llm.gemini.generation") || {};
-    const fallback = {
-      temperature: 0.7,
-      topK: 40,
-      topP: 0.95,
-      maxOutputTokens: 2048,
-      thinkingConfig: { thinkingLevel: "low" },
-    };
-
-    const merged = { ...fallback, ...defaults, ...overrides };
+    const merged = { ...defaults, ...overrides };
     return Object.fromEntries(
       Object.entries(merged).filter(([, value]) => value !== undefined && value !== null),
     );
+  }
+
+  /** Image/DSA trades latency for quality; every other path stays fast. */
+  getThinkingLevel(activeSkill, { image = false } = {}) {
+    const base = config.get("llm.gemini.generation.thinkingConfig") || {};
+    const skillLevels = config.get("llm.gemini.skillThinkingLevels") || {};
+    if (!image) return skillLevels.default || base.thinkingLevel || "low";
+    const skill = String(activeSkill || "").toLowerCase();
+    return skillLevels[skill] || skillLevels.default || base.thinkingLevel || "low";
+  }
+
+  /** Apply per-skill thinking without duplicating the generation defaults. */
+  getGenerationOverridesForSkill(activeSkill, options = {}) {
+    const base = config.get("llm.gemini.generation.thinkingConfig") || {};
+    return {
+      thinkingConfig: { ...base, thinkingLevel: this.getThinkingLevel(activeSkill, options) },
+    };
   }
 
   applyGenerationDefaults(request, overrides = {}) {
@@ -229,7 +238,10 @@ class LLMService {
         ],
       };
 
-      this.applyGenerationDefaults(request);
+      this.applyGenerationDefaults(
+        request,
+        this.getGenerationOverridesForSkill(activeSkill, { image: true }),
+      );
 
       if (skillPrompt && skillPrompt.trim().length > 0) {
         (request as any).systemInstruction = { parts: [{ text: skillPrompt }] };
@@ -279,6 +291,8 @@ class LLMService {
         this.model +
         " mime=" +
         mimeType +
+        " thinking=" +
+        this.getThinkingLevel(activeSkill, { image: true }) +
         " isInit=" +
         this.isInitialized,
     );
@@ -308,7 +322,10 @@ class LLMService {
           },
         ],
       };
-      this.applyGenerationDefaults(geminiRequest);
+      this.applyGenerationDefaults(
+        geminiRequest,
+        this.getGenerationOverridesForSkill(activeSkill, { image: true }),
+      );
       if (skillPrompt && skillPrompt.trim().length > 0) {
         geminiRequest.systemInstruction = { parts: [{ text: skillPrompt }] };
       }
@@ -599,7 +616,7 @@ class LLMService {
       contents: [],
     };
 
-    this.applyGenerationDefaults(request);
+    this.applyGenerationDefaults(request, this.getGenerationOverridesForSkill(activeSkill));
 
     // Use the skill prompt that already has programming language injected
     if (requestComponents.shouldUseModelMemory && requestComponents.skillPrompt) {
@@ -627,7 +644,7 @@ class LLMService {
       contents: [],
     };
 
-    this.applyGenerationDefaults(request);
+    this.applyGenerationDefaults(request, this.getGenerationOverridesForSkill(activeSkill));
 
     // Use the skill prompt from context (which may already include programming language)
     if (skillContext.skillPrompt) {
@@ -700,7 +717,7 @@ class LLMService {
       contents: [],
     };
 
-    this.applyGenerationDefaults(request);
+    this.applyGenerationDefaults(request, this.getGenerationOverridesForSkill(activeSkill));
 
     // Add intelligent filtering system instruction
     const intelligentPrompt = this.getIntelligentTranscriptionPrompt(
@@ -734,7 +751,7 @@ class LLMService {
       contents: [],
     };
 
-    this.applyGenerationDefaults(request);
+    this.applyGenerationDefaults(request, this.getGenerationOverridesForSkill(activeSkill));
 
     // For chat/transcription messages, DO NOT include the full skill prompt; use only the intelligent filter prompt
     const intelligentPrompt = this.getIntelligentTranscriptionPrompt(

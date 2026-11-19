@@ -24,13 +24,17 @@ function loadConfiguration(): void {
 
     llm: {
       gemini: {
-        // Newest free-tier model (Gemini 4 Hydrogen, GA 2026-11-12). It
-        // requires thinkingLevel and rejects thinkingBudget. Fallbacks are
-        // distinct free-tier models with separate quotas: 3.8 Flash (20 RPD)
-        // and 3.5 Flash-Lite (500 RPD). All three support thinkingLevel.
+        // Newest free-tier model (Gemini 4 Hydrogen, GA 2026-11-12).
+        // Gemini 4 Neon (2026-11-18) is paid-only, so it is not a free-tier
+        // fallback. Hydrogen requires thinkingLevel and rejects thinkingBudget.
+        // Fallbacks have separate free-tier quotas: 3.8 Flash (20 RPD) and
+        // 3.5 Flash-Lite (500 RPD); all three support thinking levels.
         model: "gemini-4-hydrogen",
         idleTimeoutMs: 60000,
         fallbackModels: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+        // Image/DSA work gets more reasoning than latency-sensitive chat/voice.
+        // Every configured fallback supports both levels.
+        skillThinkingLevels: { dsa: "medium", capture: "low", default: "low" },
         maxRetries: 1,
         fallbackEnabled: true,
         enableFallbackMethod: true,
