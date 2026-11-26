@@ -341,6 +341,18 @@ async function main() {
       "#infoButton",
       "#exitButton",
     ];
+    // The main window is discoverable over CDP before index.html finishes
+    // parsing, so an unguarded read can see the first three buttons and call
+    // the last two "missing". Wait (bounded) for all five icons, then measure:
+    // a genuinely dropped or broken icon still fails below, by name.
+    await mainPage
+      .waitForFunction(
+        (selectors) =>
+          selectors.every((selector) => document.querySelector(`${selector} .tb-icon`)),
+        TOOLBAR_BUTTONS,
+        { timeout: UI_BUDGET_MS },
+      )
+      .catch(() => {});
     const toolbarIcons = await mainPage.evaluate(
       (selectors) =>
         selectors.map((selector) => {
@@ -629,13 +641,38 @@ async function main() {
         `${fullText.length} chars${looksError(fullText) ? " [ERROR-TEXT]" : ""} — "${fullText.slice(0, 90)}${fullText.length > 90 ? "…" : ""}"`,
       );
 
-      const fixtureUsed = fs
-        .readFileSync(appLogPath, "utf8")
-        .includes("Using test capture fixture");
+      const appLogText = fs.readFileSync(appLogPath, "utf8");
+      const fixtureUsed = appLogText.includes("Using test capture fixture");
       record(
         "DSA fixture capture used",
         fixtureUsed,
         fixtureUsed ? "test image injected" : "app captured the screen instead",
+      );
+
+      const imageRequestLine =
+        appLogText
+          .split(String.fromCharCode(10))
+          .find((line) => line.includes("[LLM] processImageWithSkillStream start")) || "";
+      const imageRequestFields = Object.fromEntries(
+        [...imageRequestLine.matchAll(/(\w+)=(\S+)/g)].map((m) => [m[1], m[2]]),
+      );
+      const expectedImageRequest = { model: "gemini-4-hydrogen", thinking: "low" };
+      const wrongImageFields = Object.entries(expectedImageRequest).filter(
+        ([key, value]) => imageRequestFields[key] !== value,
+      );
+      record(
+        "DSA image request uses Hydrogen with low thinking",
+        imageRequestLine !== "" && wrongImageFields.length === 0,
+        imageRequestLine === ""
+          ? "no image request logged"
+          : wrongImageFields.length
+            ? wrongImageFields
+                .map(
+                  ([key, value]) =>
+                    `${key}=${imageRequestFields[key] ?? "missing"} (expected ${value})`,
+                )
+                .join(", ")
+            : imageRequestLine.trim(),
       );
 
       const dsaCodeBlocks = await llmPage.evaluate(() =>

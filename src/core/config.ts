@@ -32,9 +32,6 @@ function loadConfiguration(): void {
         model: "gemini-4-hydrogen",
         idleTimeoutMs: 60000,
         fallbackModels: ["gemini-3.8-flash", "gemini-3.5-flash-lite"],
-        // Image/DSA work gets more reasoning than latency-sensitive chat/voice.
-        // Every configured fallback supports both levels.
-        skillThinkingLevels: { dsa: "medium", capture: "low", default: "low" },
         maxRetries: 1,
         fallbackEnabled: true,
         enableFallbackMethod: true,
@@ -43,6 +40,8 @@ function loadConfiguration(): void {
           topK: 16,
           topP: 0.9,
           maxOutputTokens: 8192,
+          // One level for every path (DSA, code, chat, voice): low keeps
+          // latency down, and Hydrogen rejects thinkingBudget entirely.
           thinkingConfig: { thinkingLevel: "low" },
         },
       },
