@@ -187,9 +187,10 @@ For Azure Speech, create a Speech resource in the [Azure Portal](https://portal.
 
 Invisibility during sharing is not an assumption — it is measured. The app photographs the screen twice (overlay shown, then hidden), crops both frames to each protected window, and folds them into a verdict: `protected`, `degraded`, `unprotected`, `uncertain`, or `unknown`. The weakest window wins, and a verdict of `protected` is only ever reported from measurement, never assumed. Run it from Settings, press `Cmd/Ctrl + Shift + K`, or let the boot check toast if anything looks wrong.
 
-Two safeguards keep the measurement honest on real machines:
+Three safeguards keep the measurement honest on real machines:
 
 - **White underlay re-measurement.** If the desktop behind the overlays is too dark, shown and hidden frames match _and_ are near-black — indistinguishable, so the engine reports `uncertain` rather than guess. On that outcome it flashes a focusless white surface beneath the windows for one extra pass: identical bright frames prove protection; an overlay standing out against white proves a leak. Verification never depends on ambient desktop content.
+- **Settled frames, confirmed verdicts.** `setContentProtection` takes effect with the next desktop composition, not when the call returns, so a single capture taken shortly after a show or hide can still contain the window. The engine samples until two consecutive frames match, re-asserts exclusion before each sample, and re-measures before believing a bad verdict: a pending composition clears, a real leak does not. Only a pass that measures `protected` is ever reported as such.
 - **Bad-boot relaunch fallback.** On Windows 11, the compositor can latch a bad capture path for an entire boot: windows leak into captures no matter how often protection is re-asserted, while the same binary relaunches clean. The test suite (`node scripts/test-live.mjs`) treats `unprotected` as a bad-boot latch, relaunches once, and re-measures.
 
 ## Keyboard shortcuts

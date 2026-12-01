@@ -20,8 +20,26 @@ import { verifyFrames, VERDICT, type CaptureVerdictType } from "./stealth-verify
 /** Window types whose invisibility must be proven. */
 const CHECKED_WINDOW_TYPES = ["main", "llmResponse"] as const;
 
-/** ms for the compositor to produce a frame after show/hide. */
-const COMPOSITOR_SETTLE_MS = 350;
+/**
+ * Frame settling.
+ *
+ * `setContentProtection` "takes effect with the next desktop composition, not
+ * when the call returns" (Electron's own documentation), so a capture taken a
+ * fixed delay after a show/hide can still contain a window whose exclusion is
+ * merely pending. That is the boot-timing dependence: a loaded boot presents
+ * that pending frame for longer. Frames are therefore sampled until two
+ * consecutive ones match, and only then trusted.
+ */
+const FRAME_SETTLE_MIN_MS = 450;
+const FRAME_SETTLE_MAX_MS = 3000;
+const FRAME_POLL_MS = 120;
+
+/**
+ * How many times the whole measurement may be repeated before a non-protected
+ * verdict is believed. A pending composition resolves on the next pass; a real
+ * leak is still there. Repeating confirms, it never relaxes the requirement.
+ */
+const MAX_MEASURE_PASSES = 3;
 
 interface Rect {
   x: number;
@@ -112,6 +130,55 @@ async function captureDisplay(point: {
   };
 }
 
+/** Re-assert capture exclusion on windows that are about to be photographed. */
+function assertContentProtection(windows: Array<{ win: Electron.BrowserWindow }>): void {
+  for (const { win } of windows) {
+    try {
+      if (!win.isDestroyed()) win.setContentProtection(true);
+    } catch {
+      /* window died mid-check */
+    }
+  }
+}
+
+/** True when two captures of the same display are the same picture. */
+function sameFrame(
+  previous: { bitmap: Buffer; width: number; height: number } | null,
+  frame: { bitmap: Buffer; width: number; height: number },
+): boolean {
+  return (
+    !!previous &&
+    previous.width === frame.width &&
+    previous.height === frame.height &&
+    previous.bitmap.equals(frame.bitmap)
+  );
+}
+
+/**
+ * Photograph the display once it has stopped changing.
+ *
+ * Each accepted frame is one the compositor re-presented after the previous
+ * sample, so anything still pending -- an exclusion that has not reached the
+ * compositor yet -- has landed before the frame is trusted. A frame that never
+ * settles is returned anyway: the caller judges it, and the multi-pass check
+ * re-measures instead of reporting the transient.
+ */
+async function captureSettledDisplay(point: { x: number; y: number }) {
+  const startedAt = Date.now();
+  let previous: Awaited<ReturnType<typeof captureDisplay>> = null;
+  for (;;) {
+    const frame = await captureDisplay(point);
+    if (!frame) return null;
+    const elapsed = Date.now() - startedAt;
+    if (elapsed >= FRAME_SETTLE_MIN_MS && sameFrame(previous, frame)) {
+      return frame;
+    }
+    if (elapsed >= FRAME_SETTLE_MAX_MS) return frame;
+    previous = frame;
+    await delay(FRAME_POLL_MS);
+  }
+}
+
 /** Union of window bounds; also records prior visibility for restore. */
 function collectWindowLayout(windows: Array<{ type: string; win: Electron.BrowserWindow }>) {
   let bounds: Rect | null = null;
@@ -152,16 +219,20 @@ async function captureShownHiddenPair(
 
   try {
     for (const { win } of windows) {
-      if (!win.isVisible()) win.showInactive();
+      if (!win.isVisible()) {
+        // Assert before presenting, so the frame that first shows the window
+        // is already excluded.
+        assertContentProtection([{ win }]);
+        win.showInactive();
+      }
     }
-    await delay(COMPOSITOR_SETTLE_MS);
-    shown = await captureDisplay(anchor);
+    assertContentProtection(windows);
+    shown = await captureSettledDisplay(anchor);
 
     for (const { win } of windows) {
       win.hide();
     }
-    await delay(COMPOSITOR_SETTLE_MS);
-    hidden = await captureDisplay(anchor);
+    hidden = await captureSettledDisplay(anchor);
   } catch (error) {
     captureError = (error as Error).message || String(error);
   } finally {
@@ -169,6 +240,7 @@ async function captureShownHiddenPair(
     for (let i = 0; i < windows.length; i += 1) {
       try {
         if (priorVisibility.get(types[i])) {
+          assertContentProtection([windows[i]]);
           windows[i].win.showInactive();
         }
       } catch {
@@ -352,13 +424,15 @@ async function rescueUncertainVerdict(
   }
 }
 
-/**
- * Verify that the app's windows are truly invisible to screen capture.
- * Safe to call at any time; never throws.
- */
-export async function runStealthCheck(
+interface MeasureAttempt extends StealthCheckResult {
+  /** True only when frames were actually compared — the basis for retrying. */
+  measured: boolean;
+}
+
+/** One full measurement: show/capture, hide/capture, compare, rescue if dark. */
+async function measureOnce(
   getWindow: (type: string) => Electron.BrowserWindow | undefined,
-): Promise<StealthCheckResult> {
+): Promise<MeasureAttempt> {
   // Only on-screen overlays are worth verifying: a hidden window is not
   // leaking anything, and forcing one visible for the measurement would
   // flash a window the user never asked to see.
@@ -376,6 +450,7 @@ export async function runStealthCheck(
       reason: "No overlay window was on screen to verify.",
       worstWindow: null,
       windows: [],
+      measured: false,
     };
   }
 
@@ -400,6 +475,7 @@ export async function runStealthCheck(
         : "Screen capture returned no usable frame.",
       worstWindow: null,
       windows: [],
+      measured: false,
     };
   }
   if (shown.displayId !== hidden.displayId) {
@@ -408,6 +484,7 @@ export async function runStealthCheck(
       reason: "The two captures landed on different displays; measurement is meaningless.",
       worstWindow: null,
       windows: [],
+      measured: false,
     };
   }
 
@@ -436,5 +513,77 @@ export async function runStealthCheck(
     reason: state.reason,
     worstWindow: state.worstWindow,
     windows: state.results,
+    measured: true,
   };
+}
+
+/** Re-assert exclusion on every window type the check covers. */
+function assertCheckedWindows(
+  getWindow: (type: string) => Electron.BrowserWindow | undefined,
+): void {
+  for (const type of CHECKED_WINDOW_TYPES) {
+    const win = getWindow(type);
+    if (!win || win.isDestroyed()) continue;
+    try {
+      win.setContentProtection(true);
+    } catch {
+      /* window died mid-check */
+    }
+  }
+}
+
+/**
+ * Measure, and measure again when the first pass reports a leak.
+ *
+ * A capture can reach the compositor while an exclusion change is still
+ * pending, which reads as "the overlay is visible". Re-asserting exclusion and
+ * re-measuring over settled frames separates that transient from a real leak:
+ * the transient clears on the next pass, the leak does not. Only a pass that
+ * reports `protected` is ever returned as such.
+ */
+async function runStealthCheckWithConfirmation(
+  getWindow: (type: string) => Electron.BrowserWindow | undefined,
+): Promise<StealthCheckResult> {
+  let attempt = await measureOnce(getWindow);
+  for (
+    let pass = 1;
+    pass < MAX_MEASURE_PASSES && attempt.measured && attempt.verdict !== VERDICT.PROTECTED;
+    pass += 1
+  ) {
+    assertCheckedWindows(getWindow);
+    const repeat = await measureOnce(getWindow);
+    if (!repeat.measured) break; // nothing better to say than the pass we have
+    attempt = repeat;
+  }
+  return {
+    verdict: attempt.verdict,
+    reason: attempt.reason,
+    worstWindow: attempt.worstWindow,
+    windows: attempt.windows,
+  };
+}
+
+/**
+ * Checks share the screen: two passes running at once would hide and show each
+ * other's windows mid-measurement. Run one at a time, in arrival order.
+ */
+let checkQueue: Promise<unknown> = Promise.resolve();
+
+function serializeCheck<T>(task: () => Promise<T>): Promise<T> {
+  const run = checkQueue.then(task, task);
+  checkQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/**
+ * Verify that the app's windows are truly invisible to screen capture.
+ * Safe to call at any time; never throws.
+ */
+export function runStealthCheck(
+  getWindow: (type: string) => Electron.BrowserWindow | undefined,
+): Promise<StealthCheckResult> {
+  return serializeCheck(() => runStealthCheckWithConfirmation(getWindow));
 }

@@ -947,6 +947,11 @@ class WindowManager {
       win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
       win.setAlwaysOnTop(true);
       win.show();
+      // Exclusion is composition-deferred, and a hide/show cycle (including
+      // the stealth check's own) can present a frame without it. Re-assert as
+      // part of every show so the frame the window first appears in is already
+      // excluded, instead of waiting for the 30s enforcement heartbeat.
+      this._enableContentProtection(win);
       win.focus();
       win.setSkipTaskbar(true);
 
@@ -955,6 +960,7 @@ class WindowManager {
       setTimeout(() => {
         if (win.isDestroyed()) return;
         if (!isLLM) win.setVisibleOnAllWorkspaces(false);
+        this._enableContentProtection(win);
         win.setAlwaysOnTop(true);
       }, 500);
     }

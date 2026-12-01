@@ -160,6 +160,37 @@ async function waitForEndpoint(url) {
   }
 }
 
+/**
+ * Wait for the app's own boot-time capture-stealth verdict in `logPath`.
+ *
+ * The app measures protection once at boot and logs the outcome. That line is
+ * the readiness signal for a measurement after a relaunch: a fresh boot's
+ * compositor needs a moment before its exclusion is presented, and a fixed
+ * sleep is either too early (reading a pending composition as "unprotected") or
+ * wasted time. Returns the verdict word, or null if none appeared in budget.
+ */
+async function waitForBootStealthVerdict(logPath, budgetMs = 120000) {
+  const startedAt = Date.now();
+  for (;;) {
+    let text = "";
+    try {
+      text = fs.readFileSync(logPath, "utf8");
+    } catch {
+      /* the log is created with the process; not written yet */
+    }
+    const hit = text.match(/\[Stealth\] boot check verdict=(\w+)/);
+    if (hit) {
+      console.log(`[stealth] relaunched app reports boot verdict=${hit[1]}`);
+      return hit[1];
+    }
+    if (Date.now() - startedAt > budgetMs) {
+      console.log(`[stealth] no boot verdict within ${budgetMs}ms — measuring anyway`);
+      return null;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 /** Poll until the child process is gone (Windows taskkill is async) — no cap. */
 async function waitChildExit(child) {
   if (!child || child.killed || child.exitCode !== null) return;
@@ -820,10 +851,11 @@ async function main() {
       );
       mainPage = relaunchedPage;
       wire(mainPage, "main-relaunched");
-      // A fresh boot's compositor needs a moment before a protection
-      // measurement is meaningful — 3s here produced false "unprotected"
-      // reads on good boots.
-      await new Promise((r) => setTimeout(r, 10000));
+      // Wait for the relaunched app's own boot measurement instead of a fixed
+      // sleep: a constant is either too early on a slow boot (reading a
+      // composition that has not presented the exclusion yet, which is what
+      // produced the false "unprotected" reads) or pure wasted time.
+      await waitForBootStealthVerdict(relaunch.appLogPath);
       stealth = await runStealth(mainPage);
     }
     if (!stealth) {
