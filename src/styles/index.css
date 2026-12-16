@@ -1,41 +1,63 @@
 /* Toolbar — Tailwind utilities drive layout/colors (see index.html).
-   This file keeps only stateful/special rules Tailwind cannot express. */
+   This file keeps only stateful/special rules Tailwind cannot express.
+   No CSS transitions here: the toolbar must stay still in the capture-stealth
+   checks (scripts/test-live.mjs asserts no element in index.html animates). */
 body {
   background: transparent;
   overflow: hidden;
 }
 
-/* Recording pulse + danger hover accent states toggled by renderer JS */
+/* Interaction states toggled by the renderer on .tb buttons */
+.tb.interactive {
+  color: var(--accent-strong);
+}
+.tb.non-interactive {
+  opacity: 0.55;
+}
+.tb:active {
+  transform: scale(0.96);
+}
+
+/* Recording state */
 .tb.recording {
   color: var(--danger);
+  background: rgba(239, 68, 68, 0.14);
 }
 
 /* Status dot color states (JS toggles interactive/non-interactive) */
 .dot.interactive,
 .dot.green {
   background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .dot.non-interactive {
-  background: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.65);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
 }
 
 /* Select dropdown arrow (painted chevron, no image asset needed) */
 select.lang {
-  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 5'%3E%3Cpath fill='%2364748b' d='M2 0L0 2h4zm0 5L0 3h4z'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml;charset=US-ASCII,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%2394a3b8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 3px center;
-  background-size: 5px 5px;
+  background-position: right 5px center;
+  background-size: 7px 5px;
 }
 select.lang option {
-  background: #1a1e2e;
-  color: #e2e8f0;
+  background: #0b0f16;
+  color: #e6eaf2;
 }
+
+/* Shortcuts popover reveal (opacity/visibility only — no transition) */
 .shortcuts-popover {
   visibility: hidden;
-  transform: translateY(-4px);
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transform-origin: top right;
+  pointer-events: none;
 }
 .shortcuts-popover.is-open {
   visibility: visible;
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
 }

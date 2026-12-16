@@ -2,13 +2,14 @@
 
 /* Tailwind theme mapped to the app's existing design tokens */
 @theme {
-  --color-surface: #0e1218;
-  --color-surface-deep: #0a0e14;
-  --color-border-soft: rgba(255, 255, 255, 0.06);
-  --color-hover: rgba(255, 255, 255, 0.07);
+  --color-surface: #121821;
+  --color-surface-deep: #0b0f16;
+  --color-border-soft: rgba(255, 255, 255, 0.08);
+  --color-hover: rgba(255, 255, 255, 0.08);
   --color-accent: #10b981;
   --color-danger: #ef4444;
-  --color-muted: rgba(255, 255, 255, 0.45);
-  --color-text-soft: rgba(241, 245, 249, 0.85);
-  --font-ui: "JetBrains Mono", "Segoe UI", system-ui, sans-serif;
+  --color-muted: rgba(226, 232, 240, 0.52);
+  --color-text-soft: rgba(241, 245, 249, 0.9);
+  --font-ui: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
 }

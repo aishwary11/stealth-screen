@@ -11,17 +11,19 @@
     <script src="src/renderer/shared/mathrender.js"></script>
   </head>
 
-  <body class="h-dvh w-full overflow-hidden rounded-[10px] bg-surface-deep/45 text-white">
+  <body class="h-dvh w-full overflow-hidden rounded-[14px] bg-surface-deep/60 text-white">
     <main class="relative h-dvh w-full overflow-hidden">
       <!-- Loading State -->
       <div
         id="loading"
-        class="loading absolute inset-0 z-20 grid place-items-center bg-surface-deep/45"
+        class="loading absolute inset-0 z-20 grid place-items-center bg-surface-deep/70 backdrop-blur-xl"
       >
-        <div class="loading-compact">
+        <div
+          class="loading-compact rounded-full border border-white/10 bg-white/[0.04] px-4 py-2 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.06)]"
+        >
           <svg
-            width="18"
-            height="18"
+            width="16"
+            height="16"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -34,8 +36,11 @@
             <line x1="12" y1="19" x2="12" y2="22" />
             <path d="M8 22h8" />
           </svg>
-          <span class="text-[13px] font-semibold tracking-wide text-white/85">Analyzing</span>
-          <span id="elapsed-timer" class="ml-1.5 text-[11px] font-normal text-white/50"></span>
+          <span class="text-[12px] font-semibold tracking-wide text-white/85">Analyzing</span>
+          <span
+            id="elapsed-timer"
+            class="ml-1.5 text-[11px] font-normal tabular-nums text-white/45"
+          ></span>
           <div class="dots-container">
             <div class="bouncing-dot"></div>
             <div class="bouncing-dot"></div>
@@ -51,33 +56,33 @@
         <!-- Split Layout -->
         <div
           id="split-layout"
-          class="split-layout hidden grid h-full grid-cols-[1.6fr_1fr] gap-1.5 p-1.5"
+          class="split-layout hidden grid h-full grid-cols-[1.6fr_1fr] gap-2 p-2"
         >
           <!-- Code Panel (left, wider) -->
           <section
-            class="code-panel relative min-h-0 overflow-hidden rounded-lg bg-surface/25"
+            class="code-panel relative min-h-0 overflow-hidden rounded-xl bg-[#080b11]/70 ring-1 ring-white/[0.06]"
             aria-label="Code"
           >
-            <div class="panel-content h-full overflow-y-auto p-3" tabindex="0">
+            <div class="panel-content h-full overflow-y-auto p-3.5" tabindex="0">
               <div id="code-content"></div>
             </div>
           </section>
 
           <!-- Text Panel (right) -->
           <section
-            class="text-panel relative min-h-0 overflow-hidden rounded-lg bg-surface/55"
+            class="text-panel relative min-h-0 overflow-hidden rounded-xl bg-surface/70 ring-1 ring-white/[0.06]"
             aria-label="Text response"
           >
-            <div class="panel-content h-full overflow-y-auto p-3" tabindex="0">
+            <div class="panel-content h-full overflow-y-auto p-3.5" tabindex="0">
               <div id="text-content" class="markdown-content"></div>
             </div>
           </section>
         </div>
 
         <!-- Full Content (when no code detected) -->
-        <div id="full-content" class="full-content hidden h-full p-1.5">
+        <div id="full-content" class="full-content hidden h-full p-2">
           <div
-            class="full-content-inner h-full overflow-y-auto rounded-lg bg-surface/55 p-3"
+            class="full-content-inner h-full overflow-y-auto rounded-xl bg-surface/70 p-3.5 ring-1 ring-white/[0.06]"
             tabindex="0"
           >
             <div id="full-markdown" class="markdown-content"></div>

@@ -10,10 +10,10 @@
   </head>
   <body>
     <div
-      class="toolbar relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-white/5 bg-surface/95 px-2.5 backdrop-blur-xl [-webkit-app-region:drag]"
+      class="toolbar relative inline-flex h-8 shrink-0 items-center gap-0.5 rounded-xl border border-white/10 bg-surface-deep/90 px-1.5 text-text-soft shadow-[0_12px_32px_-12px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.07)] backdrop-blur-2xl [-webkit-app-region:drag]"
     >
       <div
-        class="tb flex h-6 min-w-6 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[5px] px-1.5 text-[13px] leading-none text-muted hover:bg-hover hover:text-text-soft [-webkit-app-region:no-drag]"
+        class="tb flex h-7 min-w-7 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-lg px-1 text-muted hover:bg-white/10 hover:text-white [-webkit-app-region:no-drag]"
         id="screenshotButton"
         title="Capture - built-in functions"
       >
@@ -24,7 +24,7 @@
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="2.2"
+          stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
@@ -35,9 +35,9 @@
           <circle cx="12" cy="13" r="4" />
         </svg>
       </div>
-      <div class="sep h-3 w-px shrink-0 bg-white/8"></div>
+      <div class="sep h-3.5 w-px shrink-0 rounded-full bg-white/10"></div>
       <div
-        class="tb flex h-6 min-w-6 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[5px] px-1.5 text-[13px] leading-none text-muted hover:bg-hover hover:text-text-soft [-webkit-app-region:no-drag]"
+        class="tb flex h-7 min-w-7 shrink-0 cursor-pointer select-none items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1.5 text-muted hover:bg-white/10 hover:text-white [-webkit-app-region:no-drag]"
         id="skillIndicator"
         title="DSA - pure algorithms"
         onclick="
@@ -55,7 +55,7 @@
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="2.2"
+          stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
@@ -67,11 +67,11 @@
             d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z"
           />
         </svg>
-        ><span class="tb-label ml-0.5 text-[9px] font-bold tracking-wide">DSA</span>
+        <span class="tb-label text-[9px] font-bold uppercase tracking-[0.08em]">DSA</span>
       </div>
-      <div class="sep h-3 w-px shrink-0 bg-white/8"></div>
+      <div class="sep h-3.5 w-px shrink-0 rounded-full bg-white/10"></div>
       <div
-        class="tb flex h-6 min-w-6 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[5px] px-1.5 text-[13px] leading-none text-muted hover:bg-hover hover:text-text-soft [-webkit-app-region:no-drag]"
+        class="tb flex h-7 min-w-7 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-lg px-1 text-muted hover:bg-white/10 hover:text-white [-webkit-app-region:no-drag]"
         id="micButton"
         title="Voice"
       >
@@ -82,7 +82,7 @@
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="2.2"
+          stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
@@ -93,14 +93,14 @@
           <line x1="8" y1="23" x2="16" y2="23" />
         </svg>
       </div>
-      <div class="sep h-3 w-px shrink-0 bg-white/8"></div>
+      <div class="sep h-3.5 w-px shrink-0 rounded-full bg-white/10"></div>
       <div
-        class="tb flex h-6 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[5px] px-1.5 hover:bg-hover hover:text-text-soft [-webkit-app-region:no-drag]"
+        class="tb flex h-7 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-lg px-1 hover:bg-white/10 [-webkit-app-region:no-drag]"
         id="languageSelector"
         title="Language"
       >
         <select
-          class="lang cursor-pointer appearance-none bg-transparent px-1 pr-4 text-[9px] font-semibold text-muted outline-none hover:text-text-soft"
+          class="lang cursor-pointer appearance-none bg-transparent py-1 pl-1.5 pr-4 text-[10px] font-semibold tracking-wide text-muted outline-none hover:text-white"
           id="codingLanguage"
           aria-label="Coding language"
         >
@@ -125,9 +125,9 @@
           <option value="lua">Lua</option>
         </select>
       </div>
-      <div class="sep h-3 w-px shrink-0 bg-white/8"></div>
+      <div class="sep h-3.5 w-px shrink-0 rounded-full bg-white/10"></div>
       <div
-        class="tb flex h-6 min-w-6 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[5px] px-1.5 text-[13px] leading-none text-muted hover:bg-hover hover:text-text-soft [-webkit-app-region:no-drag]"
+        class="tb flex h-7 min-w-7 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-lg px-1 text-muted hover:bg-white/10 hover:text-white [-webkit-app-region:no-drag]"
         id="infoButton"
         title="Shortcuts"
       >
@@ -138,7 +138,7 @@
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="2.2"
+          stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
@@ -148,15 +148,11 @@
           <line x1="12" y1="8" x2="12.01" y2="8" />
         </svg>
       </div>
-      <div class="sep h-3 w-px shrink-0 bg-white/8"></div>
+      <div class="sep h-3.5 w-px shrink-0 rounded-full bg-white/10"></div>
+      <div class="dot green h-1.5 w-1.5 shrink-0 rounded-full" id="statusDot" title="Status"></div>
+      <div class="sep h-3.5 w-px shrink-0 rounded-full bg-white/10"></div>
       <div
-        class="dot green h-[5px] w-[5px] shrink-0 rounded-full"
-        id="statusDot"
-        title="Status"
-      ></div>
-      <div class="sep h-3 w-px shrink-0 bg-white/8"></div>
-      <div
-        class="tb danger flex h-6 min-w-6 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-[5px] px-1.5 text-[13px] leading-none text-muted hover:bg-danger/15 hover:text-red-300 [-webkit-app-region:no-drag]"
+        class="tb danger flex h-7 min-w-7 shrink-0 cursor-pointer select-none items-center justify-center whitespace-nowrap rounded-lg px-1 text-muted hover:bg-danger/15 hover:text-red-300 [-webkit-app-region:no-drag]"
         id="exitButton"
         title="Exit"
       >
@@ -167,7 +163,7 @@
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="2.2"
+          stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
           aria-hidden="true"
@@ -179,21 +175,27 @@
     </div>
     <div
       id="shortcutsPopover"
-      class="shortcuts-popover fixed right-2 top-9 z-[1000] min-w-[300px] rounded-lg border border-white/10 bg-surface/95 p-3 opacity-0 shadow-lg backdrop-blur-xl"
+      class="shortcuts-popover fixed right-2 top-9 z-[1000] min-w-[300px] rounded-2xl border border-white/10 bg-surface-deep/95 p-3.5 shadow-[0_24px_60px_-16px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl"
     >
-      <div class="shortcuts-title mb-2 text-[10px] font-semibold tracking-wide text-muted">
-        ⚡ Shortcuts
+      <div
+        class="shortcuts-title mb-2.5 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted"
+      >
+        <span
+          class="h-1.5 w-1.5 rounded-full bg-accent shadow-[0_0_8px_rgba(16,185,129,0.7)]"
+          aria-hidden="true"
+        ></span>
+        Shortcuts
       </div>
       <table class="shortcuts-table w-full border-collapse text-[11px]">
         <thead>
           <tr>
             <th
-              class="w-[45%] border-b border-white/5 py-1 pr-1.5 text-left text-[9px] font-semibold uppercase tracking-wide text-muted"
+              class="w-[45%] border-b border-white/[0.06] py-1.5 pr-1.5 text-left text-[9px] font-semibold uppercase tracking-[0.1em] text-muted"
             >
               Shortcut
             </th>
             <th
-              class="border-b border-white/5 py-1 text-left text-[9px] font-semibold uppercase tracking-wide text-muted"
+              class="border-b border-white/[0.06] py-1.5 text-left text-[9px] font-semibold uppercase tracking-[0.1em] text-muted"
             >
               Action
             </th>
@@ -201,104 +203,116 @@
         </thead>
         <tbody>
           <tr>
-            <td class="border-b border-white/5 py-1 pr-1.5">
+            <td class="border-b border-white/[0.06] py-1.5 pr-1.5">
               <span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Ctrl</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Shift</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >S</span
               >
             </td>
-            <td class="border-b border-white/5 py-1">Capture screenshot</td>
+            <td class="border-b border-white/[0.06] py-1.5 text-white/80">Capture screenshot</td>
           </tr>
 
           <tr>
-            <td class="border-b border-white/5 py-1 pr-1.5">
+            <td class="border-b border-white/[0.06] py-1.5 pr-1.5">
               <span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Ctrl</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Shift</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >K</span
               >
             </td>
-            <td class="border-b border-white/5 py-1">Verify capture shield</td>
+            <td class="border-b border-white/[0.06] py-1.5 text-white/80">Verify capture shield</td>
           </tr>
           <tr>
-            <td class="border-b border-white/5 py-1 pr-1.5">
+            <td class="border-b border-white/[0.06] py-1.5 pr-1.5">
               <span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Ctrl</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Shift</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >A</span
               >
             </td>
-            <td class="border-b border-white/5 py-1">Toggle interaction</td>
+            <td class="border-b border-white/[0.06] py-1.5 text-white/80">Toggle interaction</td>
           </tr>
           <tr>
-            <td class="border-b border-white/5 py-1 pr-1.5">
+            <td class="border-b border-white/[0.06] py-1.5 pr-1.5">
               <span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Ctrl</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Shift</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >C</span
               >
             </td>
-            <td class="border-b border-white/5 py-1">Open chat</td>
+            <td class="border-b border-white/[0.06] py-1.5 text-white/80">Open chat</td>
           </tr>
           <tr>
-            <td class="border-b border-white/5 py-1 pr-1.5">
+            <td class="border-b border-white/[0.06] py-1.5 pr-1.5">
               <span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Ctrl</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Shift</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >R</span
               >
             </td>
-            <td class="border-b border-white/5 py-1">Toggle speech</td>
+            <td class="border-b border-white/[0.06] py-1.5 text-white/80">Toggle speech</td>
           </tr>
           <tr>
-            <td class="py-1 pr-1.5">
+            <td class="py-1.5 pr-1.5">
               <span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Ctrl</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >Shift</span
-              >+<span
-                class="kbd inline-flex h-[18px] items-center gap-0.5 rounded-[3px] border border-white/10 bg-slate-800/50 px-1.5 text-[9px] font-semibold text-slate-200/80"
+              ><span class="px-0.5 text-white/30">+</span
+              ><span
+                class="kbd inline-flex h-5 min-w-5 items-center justify-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 text-[9px] font-semibold text-white/75 shadow-[inset_0_-1.5px_0_rgba(0,0,0,0.35)]"
                 >,</span
               >
             </td>
-            <td class="py-1">Open settings</td>
+            <td class="py-1.5 text-white/80">Open settings</td>
           </tr>
         </tbody>
       </table>
       <div
-        class="shortcuts-footer mt-1 flex items-center justify-between border-t border-white/5 pt-2 text-[9px] text-muted"
+        class="shortcuts-footer mt-2 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[10px] text-muted"
       >
         <span>Arrows to scroll</span
         ><a
-          class="text-blue-400/70 no-underline"
+          class="font-medium text-accent no-underline hover:text-emerald-300"
           href="https://aishwary11.github.io"
           target="_blank"
           rel="noopener"
