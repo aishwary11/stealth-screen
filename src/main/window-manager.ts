@@ -2,6 +2,7 @@ import { BrowserWindow, screen, shell } from "electron";
 import {
   delay,
   setAlwaysOnTopSafe,
+  raiseAlwaysOnTop,
   enforceAlwaysOnTop as enforceAOT,
   SCREEN_SAVER_LEVEL,
   POPUP_MENU_LEVEL,
@@ -204,7 +205,7 @@ class WindowManager {
         window.setAlwaysOnTop(true, "floating", 2);
       }
     } else {
-      window.setAlwaysOnTop(true);
+      raiseAlwaysOnTop(window);
     }
   }
 
@@ -606,7 +607,7 @@ class WindowManager {
             await this.delay(50);
             if (!window.isDestroyed()) window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
           } else {
-            window.setAlwaysOnTop(true);
+            raiseAlwaysOnTop(window);
           }
         } catch (error) {
           console.error("Error setting always-on-top level:", error);
@@ -653,33 +654,41 @@ class WindowManager {
     if (this._enforcementTimer) {
       return; // already running
     }
-    this._enforcementTimer = setInterval(
-      () => {
-        let alive = 0;
-        this.windows.forEach((window) => {
-          if (window.isDestroyed()) return;
-          alive += 1;
-          try {
-            if (process.platform === "darwin") {
-              window.setAlwaysOnTop(true, "floating", 1);
-            } else {
-              window.setAlwaysOnTop(true);
-            }
-            // Cheap insurance: re-assert capture exclusion in case anything
-            // (graphics driver reset, third-party tool) cleared the flag.
-            this._repairContentProtection(window);
-          } catch (error) {
-            console.error("Error in enforcement heartbeat:", error);
+    // Windows/Linux: a fullscreen or topmost app can take the top of the
+    // topmost band at any moment, so re-raise every 2 s (a real z-order
+    // transition, see raiseAlwaysOnTop) to return above it within a moment.
+    // macOS levels drop after events too, so it keeps its 3 s loop.
+    const heartbeatMs = process.platform === "darwin" ? 3000 : 2000;
+    // Capture exclusion only needs the slow sanity net (30 s) on win32/linux;
+    // macOS keeps re-asserting it every tick as before.
+    const repairEvery = process.platform === "darwin" ? 1 : 15;
+    let tick = 0;
+    this._enforcementTimer = setInterval(() => {
+      tick += 1;
+      const repairProtection = tick % repairEvery === 0;
+      let alive = 0;
+      this.windows.forEach((window) => {
+        if (window.isDestroyed()) return;
+        alive += 1;
+        try {
+          if (process.platform === "darwin") {
+            window.setAlwaysOnTop(true, "floating", 1);
+          } else {
+            raiseAlwaysOnTop(window);
           }
-        });
-        // Self-retire when the last window dies (app teardown).
-        if (alive === 0 && this._enforcementTimer) {
-          clearInterval(this._enforcementTimer);
-          this._enforcementTimer = null;
+          // Cheap insurance: re-assert capture exclusion in case anything
+          // (graphics driver reset, third-party tool) cleared the flag.
+          if (repairProtection) this._repairContentProtection(window);
+        } catch (error) {
+          console.error("Error in enforcement heartbeat:", error);
         }
-      },
-      process.platform === "darwin" ? 3000 : 30000,
-    );
+      });
+      // Self-retire when the last window dies (app teardown).
+      if (alive === 0 && this._enforcementTimer) {
+        clearInterval(this._enforcementTimer);
+        this._enforcementTimer = null;
+      }
+    }, heartbeatMs);
   }
 
   /** Stop the shared enforcement heartbeat (used by destroyAllWindows). */
@@ -729,7 +738,7 @@ class WindowManager {
   /** macOS cascade or plain always-on-top enforcement, whichever the platform supports. */
   async _enforceInitialAotLevel(window: Electron.BrowserWindow) {
     if (process.platform !== "darwin") {
-      window.setAlwaysOnTop(true);
+      raiseAlwaysOnTop(window);
       return;
     }
     try {
@@ -945,7 +954,7 @@ class WindowManager {
       aotSafe();
     } else {
       win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-      win.setAlwaysOnTop(true);
+      win.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL as any);
       win.show();
       // Exclusion is composition-deferred, and a hide/show cycle (including
       // the stealth check's own) can present a frame without it. Re-assert as
@@ -961,7 +970,7 @@ class WindowManager {
         if (win.isDestroyed()) return;
         if (!isLLM) win.setVisibleOnAllWorkspaces(false);
         this._enableContentProtection(win);
-        win.setAlwaysOnTop(true);
+        raiseAlwaysOnTop(win);
       }, 500);
     }
   }
@@ -1142,7 +1151,7 @@ class WindowManager {
             if (!window.isDestroyed()) window.setAlwaysOnTop(true, "floating", 2);
           }
         } else {
-          window.setAlwaysOnTop(true);
+          raiseAlwaysOnTop(window);
         }
 
         (results as any)[type] = {
@@ -1541,7 +1550,7 @@ class WindowManager {
         if (process.platform === "darwin") {
           window.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL, 1);
         } else {
-          window.setAlwaysOnTop(true);
+          raiseAlwaysOnTop(window);
         }
 
         // Ensure window appears on current desktop if it's visible

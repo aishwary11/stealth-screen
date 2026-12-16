@@ -37,6 +37,35 @@ export function setAlwaysOnTopSafe(
 }
 
 /**
+ * Put a window back at the top of the topmost band.
+ *
+ * Windows has one topmost tier (`HWND_TOPMOST`): the most recent
+ * `SetWindowPos` wins. When another app takes the foreground — a browser or
+ * meeting in fullscreen, or a topmost overlay window — it lands above ours.
+ * Re-issuing `setAlwaysOnTop(true)` on a window that is already topmost is
+ * cached away by Chromium and never reaches `SetWindowPos`, so the overlay
+ * stays buried. Flipping the flag off and on in the same tick forces a real
+ * z-order change; the compositor never presents the intermediate state.
+ */
+export function raiseAlwaysOnTop(win: Electron.BrowserWindow): void {
+  if (!win || win.isDestroyed()) return;
+  try {
+    if (process.platform === "win32") {
+      if (win.isAlwaysOnTop()) win.setAlwaysOnTop(false);
+      win.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL as any);
+      return;
+    }
+    win.setAlwaysOnTop(true, SCREEN_SAVER_LEVEL as any);
+  } catch {
+    try {
+      win.setAlwaysOnTop(true);
+    } catch {
+      /* window is being torn down */
+    }
+  }
+}
+
+/**
  * Enforce always-on-top with platform-specific retry pattern.
  * On macOS, tries multiple levels with delays between attempts.
  */
@@ -53,6 +82,6 @@ export async function enforceAlwaysOnTop(
     await useDelay(100);
     if (!win.isDestroyed()) setAlwaysOnTopSafe(win, SCREEN_SAVER_LEVEL, 1);
   } else {
-    win.setAlwaysOnTop(true);
+    raiseAlwaysOnTop(win);
   }
 }
