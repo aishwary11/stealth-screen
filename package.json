@@ -212,7 +212,7 @@
     "rebuild": "npm run build",
     "release": "npm run build:all",
     "start": "npm run build:app && electron .",
-    "test": "npm run compile && node --test",
+    "test": "npm run compile && node --test test/",
     "test:live": "node scripts/test-live.mjs",
     "typecheck": "tsc --noEmit",
     "watch": "tsc --watch"
