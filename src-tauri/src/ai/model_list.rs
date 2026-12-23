@@ -30,6 +30,9 @@ pub fn models_url(provider: LlmProviderId, base_url: Option<&str>) -> Result<Str
         LlmProviderId::Openrouter => "https://openrouter.ai/api/v1/models".to_string(),
         LlmProviderId::Openai => "https://api.openai.com/v1/models".to_string(),
         LlmProviderId::Anthropic => ANTHROPIC_MODELS_URL.to_string(),
+        LlmProviderId::Deepseek => "https://api.deepseek.com/models".to_string(),
+        LlmProviderId::Xai => "https://api.x.ai/v1/models".to_string(),
+        LlmProviderId::Nvidia => "https://integrate.api.nvidia.com/v1/models".to_string(),
         LlmProviderId::Ollama => {
             let base = base
                 .unwrap_or("http://127.0.0.1:11434")

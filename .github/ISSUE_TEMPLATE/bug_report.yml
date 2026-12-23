@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report something broken, crashing, or behaving weirdly in OpenCluely V2
+description: Report something broken, crashing, or behaving weirdly in Stealth-Screen
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -10,9 +10,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: OpenCluely Version
-      description: Found in Preferences -> About (e.g. v2.0.4)
-      placeholder: v2.0.4
+      label: Stealth-Screen Version
+      description: Found in Preferences -> About (e.g. v2.1.0)
+      placeholder: v2.1.0
     validations:
       required: true
   - type: input
@@ -34,7 +34,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Open OpenCluely and set provider to...
+        1. Open Stealth-Screen and set provider to...
         2. Press Ctrl+Shift+S...
         3. See error...
     validations:

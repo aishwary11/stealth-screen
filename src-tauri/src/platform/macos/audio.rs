@@ -450,13 +450,13 @@ impl AudioCapture for MacosAudioCapture {
                 let status = microphone_authorization_status();
                 if status == "not_determined" && !request_microphone_access() {
                     return Err(
-                        "macOS Microphone permission denied. Allow OpenCluely in System Settings > Privacy & Security > Microphone."
+                        "macOS Microphone permission denied. Allow Stealth-Screen in System Settings > Privacy & Security > Microphone."
                             .to_string(),
                     );
                 }
                 if status == "denied" {
                     return Err(
-                        "macOS Microphone permission denied. Enable OpenCluely in System Settings > Privacy & Security > Microphone."
+                        "macOS Microphone permission denied. Enable Stealth-Screen in System Settings > Privacy & Security > Microphone."
                             .to_string(),
                     );
                 }

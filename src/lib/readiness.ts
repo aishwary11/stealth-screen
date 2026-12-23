@@ -13,6 +13,9 @@ const PROVIDER_LABELS: Record<LlmProviderId, string> = {
   openrouter: 'OpenRouter',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
+  deepseek: 'DeepSeek',
+  xai: 'xAI',
+  nvidia: 'NVIDIA',
   ollama: 'Ollama',
   custom: 'Custom',
 };
@@ -103,6 +106,9 @@ const AI_KEY_PROVIDERS: LlmProviderId[] = [
   'openrouter',
   'openai',
   'anthropic',
+  'deepseek',
+  'xai',
+  'nvidia',
 ];
 
 /** Checks whether ANY AI provider key is configured or Ollama/custom endpoint is active. */

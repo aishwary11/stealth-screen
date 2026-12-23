@@ -7,6 +7,7 @@
     Clipboard,
     Code2,
     CornerDownLeft,
+    FileText,
     GripHorizontal,
     Keyboard,
     Loader2,
@@ -25,6 +26,7 @@
   } from 'lucide-svelte';
   import { handleDragRegionMouseDown } from '../lib/drag';
   import { getOsLabels } from '../lib/platform';
+  import { buildChatMarkdown } from '../lib/chatExport';
   import { renderAssistantMarkdown } from '../lib/markdown';
   import { errorNeedsSettingsAction } from '../lib/readiness';
   import { stripReasoningTags } from '../lib/sanitizer';
@@ -62,6 +64,7 @@
     onPauseAutoType?: () => void;
     onResumeAutoType?: () => void;
     onStopAutoType?: () => void;
+    onStopAnswer?: (requestId: string) => void;
     onClearHistory: () => void;
     onClose: () => void;
     onInputFocusChange: (focused: boolean) => void;
@@ -99,6 +102,7 @@
     onPauseAutoType,
     onResumeAutoType,
     onStopAutoType,
+    onStopAnswer,
     onClearHistory,
     onClose,
     onInputFocusChange,
@@ -106,6 +110,7 @@
 
   let followUp = $state('');
   let copiedFeedback = $state(false);
+  let chatCopied = $state(false);
   let sidebarCopied = $state(false);
   let showCodeSidebar = $state(true);
   let selectedSnippetIndex = $state(0);
@@ -265,6 +270,22 @@
     }, 1200);
   }
 
+  function handleCopyChat() {
+    if (entries.length === 0) return;
+    const chat: ChatSession = activeChat ?? {
+      id: activeSessionId || 'default-chat',
+      title: 'Chat',
+      createdAt: 0,
+      updatedAt: 0,
+      entries,
+    };
+    onCopyText(buildChatMarkdown({ ...chat, entries }));
+    chatCopied = true;
+    setTimeout(() => {
+      chatCopied = false;
+    }, 1200);
+  }
+
   function handleCopySidebarSnippet() {
     if (!activeSnippet) return;
     onCopyText(activeSnippet.code);
@@ -395,6 +416,20 @@
             <span>Code ({allCodeSnippets.length})</span>
           </button>
         {/if}
+
+        <button
+          type="button"
+          onclick={handleCopyChat}
+          disabled={entries.length === 0}
+          class="rounded-md px-1.5 py-1 text-[11px] text-slate-300 hover:bg-white/10 hover:text-white disabled:opacity-30 transition-colors cursor-pointer"
+          title="Copy full chat as Markdown"
+        >
+          {#if chatCopied}
+            <span class="text-emerald-300 font-mono text-[10px]">OK</span>
+          {:else}
+            <FileText class="w-3.5 h-3.5" />
+          {/if}
+        </button>
 
         <button
           type="button"
@@ -630,6 +665,16 @@
                 <div class="rounded-xl border border-emerald-400/20 bg-emerald-500/[0.06] px-3 py-2.5 inline-flex items-center gap-2 text-xs text-emerald-200">
                   <Loader2 class="w-3.5 h-3.5 animate-spin text-emerald-300" />
                   <span>Analyzing context & generating answer...</span>
+                  {#if onStopAnswer}
+                    <button
+                      type="button"
+                      onclick={() => onStopAnswer?.(item.entry.id)}
+                      class="ml-1 inline-flex items-center gap-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 px-1.5 py-0.5 text-[10px] text-rose-200 cursor-pointer"
+                      title="Stop generating"
+                    >
+                      <Square class="w-2.5 h-2.5" /> Stop
+                    </button>
+                  {/if}
                 </div>
               {:else}
                 {#if item.rendered.html.trim()}
@@ -660,6 +705,16 @@
                   <div class="mt-1 inline-flex items-center gap-1.5 text-[11px] text-emerald-300 font-mono">
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 led-pulse"></span>
                     <span>streaming</span>
+                    {#if onStopAnswer}
+                      <button
+                        type="button"
+                        onclick={() => onStopAnswer?.(item.entry.id)}
+                        class="ml-1 inline-flex items-center gap-1 rounded bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 px-1.5 py-0.5 text-[10px] text-rose-200 cursor-pointer"
+                        title="Stop generating and keep the text so far"
+                      >
+                        <Square class="w-2.5 h-2.5" /> Stop
+                      </button>
+                    {/if}
                   </div>
                 {/if}
               {/if}
@@ -686,7 +741,7 @@
       </div>
 
       {#if showCodeSidebar && allCodeSnippets.length > 0 && activeSnippet}
-        <aside class="w-[265px] shrink-0 border-l border-white/10 bg-black/30 flex flex-col min-h-0">
+        <aside class="w-1/2 shrink-0 border-l border-white/10 bg-black/30 flex flex-col min-h-0">
           <div class="px-2.5 py-2 border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0">
             <div class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
               <Code2 class="w-3.5 h-3.5" />
@@ -830,17 +885,10 @@
         <div class="flex items-center gap-2.5">
           <button
             type="button"
-            onclick={() => onOpenUrl?.('https://techycsr.dev')}
+            onclick={() => onOpenUrl?.('https://github.com/aishwary11')}
             class="hover:text-emerald-300 transition-colors cursor-pointer"
           >
-            @TechyCSR
-          </button>
-          <button
-            type="button"
-            onclick={() => onOpenUrl?.('https://x.com/OpenCluely')}
-            class="hover:text-emerald-300 transition-colors cursor-pointer"
-          >
-            X @OpenCluely
+            @aishwary11
           </button>
         </div>
       </div>

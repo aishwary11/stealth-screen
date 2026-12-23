@@ -1,4 +1,9 @@
 [env]
+# libclang for whisper-rs-sys bindgen (installed via `pip install libclang`).
+# Change this path if Python's site-packages moves.
+LIBCLANG_PATH = "C:\\Users\\Aishwary\\AppData\\Roaming\\Python\\Python315\\site-packages\\clang\\native"
+# cmake / ninja installed via `pip install cmake ninja`.
+CMAKE = "C:\\Users\\Aishwary\\AppData\\Roaming\\Python\\Python315\\Scripts\\cmake.exe"
 CMAKE_POLICY_DEFAULT_CMP0091 = "NEW"
 CMAKE_MSVC_RUNTIME_LIBRARY = "MultiThreaded"
 # Disable host-CPU auto-detection so CI runners with AVX-512 never emit illegal instructions for end-user CPUs.

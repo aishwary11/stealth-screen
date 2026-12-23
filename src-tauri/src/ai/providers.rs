@@ -1,3 +1,4 @@
+use crate::ai::cancel::CancelToken;
 use crate::config::settings::LlmProviderId;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -44,6 +45,9 @@ pub fn endpoint_for_provider(
         LlmProviderId::Openrouter => "https://openrouter.ai/api/v1/chat/completions".to_string(),
         LlmProviderId::Openai => "https://api.openai.com/v1/chat/completions".to_string(),
         LlmProviderId::Anthropic => "https://api.anthropic.com/v1/messages".to_string(),
+        LlmProviderId::Deepseek => "https://api.deepseek.com/chat/completions".to_string(),
+        LlmProviderId::Xai => "https://api.x.ai/v1/chat/completions".to_string(),
+        LlmProviderId::Nvidia => "https://integrate.api.nvidia.com/v1/chat/completions".to_string(),
         LlmProviderId::Ollama => {
             let base = custom_base
                 .map(str::trim)
@@ -162,11 +166,46 @@ pub async fn stream_provider_response<F>(
     base_url: Option<&str>,
     api_key: Option<&str>,
     req: &InferenceRequest,
+    on_raw_chunk: F,
+) -> Result<(), String>
+where
+    F: FnMut(&str),
+{
+    stream_provider_response_with_cancel(
+        client,
+        provider,
+        model,
+        base_url,
+        api_key,
+        req,
+        None,
+        on_raw_chunk,
+    )
+    .await
+}
+
+/// Error text returned when the user stopped an answer. The router checks the token itself, so
+/// this text is only shown if a caller cancels without a token check.
+pub const REQUEST_STOPPED: &str = "Request stopped";
+
+/// Streams one provider reply and stops as soon as `cancel` is set.
+#[allow(clippy::too_many_arguments)]
+pub async fn stream_provider_response_with_cancel<F>(
+    client: &reqwest::Client,
+    provider: LlmProviderId,
+    model: &str,
+    base_url: Option<&str>,
+    api_key: Option<&str>,
+    req: &InferenceRequest,
+    cancel: Option<&CancelToken>,
     mut on_raw_chunk: F,
 ) -> Result<(), String>
 where
     F: FnMut(&str),
 {
+    if cancel.is_some_and(CancelToken::is_cancelled) {
+        return Err(REQUEST_STOPPED.to_string());
+    }
     if provider == LlmProviderId::Custom && custom_base_url(base_url).is_none() {
         return Err(
             "Custom route has no Base URL. Set your endpoint in Settings -> AI Models.".to_string(),
@@ -174,125 +213,144 @@ where
     }
     let url = endpoint_for_provider(provider, base_url, model);
 
-    let response = match provider {
-        LlmProviderId::Gemini => {
-            let key = api_key.ok_or_else(|| "Missing Gemini API key".to_string())?;
-            let mut contents = Vec::new();
-            for msg in &req.history {
-                let role = if msg.role == "assistant" {
-                    "model"
+    let response_fut = async {
+        Ok::<reqwest::Response, String>(match provider {
+            LlmProviderId::Gemini => {
+                let key = api_key.ok_or_else(|| "Missing Gemini API key".to_string())?;
+                let mut contents = Vec::new();
+                for msg in &req.history {
+                    let role = if msg.role == "assistant" {
+                        "model"
+                    } else {
+                        "user"
+                    };
+                    contents.push(json!({
+                        "role": role,
+                        "parts": [{ "text": msg.text }]
+                    }));
+                }
+                let mut user_parts = vec![json!({ "text": req.user_prompt })];
+                if let Some(jpeg) = &req.image_jpeg {
+                    user_parts.push(json!({
+                        "inline_data": {
+                            "mime_type": "image/jpeg",
+                            "data": BASE64.encode(jpeg),
+                        }
+                    }));
+                }
+                contents.push(json!({ "role": "user", "parts": user_parts }));
+
+                let payload = json!({
+                    "system_instruction": { "parts": [{ "text": req.system_prompt }] },
+                    "contents": contents,
+                    "generationConfig": { "temperature": 0.25 }
+                });
+
+                client
+                    .post(url)
+                    .header("x-goog-api-key", key)
+                    .json(&payload)
+                    .send()
+                    .await
+                    .map_err(|e| format!("Gemini connection error: {e}"))?
+            }
+            LlmProviderId::Anthropic => {
+                let key = api_key.ok_or_else(|| "Missing Anthropic API key".to_string())?;
+                let mut messages = Vec::new();
+                for msg in &req.history {
+                    messages.push(json!({
+                        "role": if msg.role == "assistant" { "assistant" } else { "user" },
+                        "content": msg.text
+                    }));
+                }
+                let user_content = if let Some(jpeg) = &req.image_jpeg {
+                    json!([
+                        { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": BASE64.encode(jpeg) } },
+                        { "type": "text", "text": req.user_prompt }
+                    ])
                 } else {
-                    "user"
+                    json!(req.user_prompt)
                 };
-                contents.push(json!({
-                    "role": role,
-                    "parts": [{ "text": msg.text }]
-                }));
+                messages.push(json!({ "role": "user", "content": user_content }));
+
+                let payload = json!({
+                    "model": model,
+                    "max_tokens": 16000,
+                    "stream": true,
+                    "system": req.system_prompt,
+                    "messages": messages
+                });
+
+                client
+                    .post(url)
+                    .header("x-api-key", key)
+                    .header("anthropic-version", "2023-06-01")
+                    .json(&payload)
+                    .send()
+                    .await
+                    .map_err(|e| format!("Anthropic connection error: {e}"))?
             }
-            let mut user_parts = vec![json!({ "text": req.user_prompt })];
-            if let Some(jpeg) = &req.image_jpeg {
-                user_parts.push(json!({
-                    "inline_data": {
-                        "mime_type": "image/jpeg",
-                        "data": BASE64.encode(jpeg),
-                    }
-                }));
+            LlmProviderId::Groq
+            | LlmProviderId::Openrouter
+            | LlmProviderId::Openai
+            | LlmProviderId::Deepseek
+            | LlmProviderId::Xai
+            | LlmProviderId::Nvidia
+            | LlmProviderId::Ollama
+            | LlmProviderId::Custom => {
+                let mut messages = vec![json!({ "role": "system", "content": req.system_prompt })];
+                for msg in &req.history {
+                    messages.push(json!({ "role": msg.role, "content": msg.text }));
+                }
+                let user_content = if let Some(jpeg) = &req.image_jpeg {
+                    json!([
+                        { "type": "text", "text": req.user_prompt },
+                        { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{}", BASE64.encode(jpeg)) } }
+                    ])
+                } else {
+                    json!(req.user_prompt)
+                };
+                messages.push(json!({ "role": "user", "content": user_content }));
+
+                let mut payload = json!({
+                    "model": model,
+                    "stream": true,
+                    "messages": messages
+                });
+                // Newer OpenAI reasoning models accept only the default temperature.
+                if provider != LlmProviderId::Openai {
+                    payload["temperature"] = json!(0.25);
+                }
+
+                let mut builder = client.post(url).json(&payload);
+                if let Some(key) = api_key.filter(|k| !k.is_empty()) {
+                    builder = builder.bearer_auth(key);
+                } else if provider != LlmProviderId::Ollama && provider != LlmProviderId::Custom {
+                    return Err(format!("Missing API key for `{provider:?}`"));
+                }
+                if provider == LlmProviderId::Openrouter {
+                    builder = builder
+                        .header(
+                            "HTTP-Referer",
+                            "https://github.com/aishwary11/Stealth-Screen",
+                        )
+                        .header("X-Title", "Stealth-Screen");
+                }
+
+                builder
+                    .send()
+                    .await
+                    .map_err(|e| format!("{provider:?} connection error: {e}"))?
             }
-            contents.push(json!({ "role": "user", "parts": user_parts }));
+        })
+    };
 
-            let payload = json!({
-                "system_instruction": { "parts": [{ "text": req.system_prompt }] },
-                "contents": contents,
-                "generationConfig": { "temperature": 0.25 }
-            });
-
-            client
-                .post(url)
-                .header("x-goog-api-key", key)
-                .json(&payload)
-                .send()
-                .await
-                .map_err(|e| format!("Gemini connection error: {e}"))?
-        }
-        LlmProviderId::Anthropic => {
-            let key = api_key.ok_or_else(|| "Missing Anthropic API key".to_string())?;
-            let mut messages = Vec::new();
-            for msg in &req.history {
-                messages.push(json!({
-                    "role": if msg.role == "assistant" { "assistant" } else { "user" },
-                    "content": msg.text
-                }));
-            }
-            let user_content = if let Some(jpeg) = &req.image_jpeg {
-                json!([
-                    { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": BASE64.encode(jpeg) } },
-                    { "type": "text", "text": req.user_prompt }
-                ])
-            } else {
-                json!(req.user_prompt)
-            };
-            messages.push(json!({ "role": "user", "content": user_content }));
-
-            let payload = json!({
-                "model": model,
-                "max_tokens": 4096,
-                "stream": true,
-                "system": req.system_prompt,
-                "messages": messages
-            });
-
-            client
-                .post(url)
-                .header("x-api-key", key)
-                .header("anthropic-version", "2023-06-01")
-                .json(&payload)
-                .send()
-                .await
-                .map_err(|e| format!("Anthropic connection error: {e}"))?
-        }
-        LlmProviderId::Groq
-        | LlmProviderId::Openrouter
-        | LlmProviderId::Openai
-        | LlmProviderId::Ollama
-        | LlmProviderId::Custom => {
-            let mut messages = vec![json!({ "role": "system", "content": req.system_prompt })];
-            for msg in &req.history {
-                messages.push(json!({ "role": msg.role, "content": msg.text }));
-            }
-            let user_content = if let Some(jpeg) = &req.image_jpeg {
-                json!([
-                    { "type": "text", "text": req.user_prompt },
-                    { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{}", BASE64.encode(jpeg)) } }
-                ])
-            } else {
-                json!(req.user_prompt)
-            };
-            messages.push(json!({ "role": "user", "content": user_content }));
-
-            let payload = json!({
-                "model": model,
-                "stream": true,
-                "temperature": 0.25,
-                "messages": messages
-            });
-
-            let mut builder = client.post(url).json(&payload);
-            if let Some(key) = api_key.filter(|k| !k.is_empty()) {
-                builder = builder.bearer_auth(key);
-            } else if provider != LlmProviderId::Ollama && provider != LlmProviderId::Custom {
-                return Err(format!("Missing API key for `{provider:?}`"));
-            }
-            if provider == LlmProviderId::Openrouter {
-                builder = builder
-                    .header("HTTP-Referer", "https://github.com/TechyCSR/OpenCluely")
-                    .header("X-Title", "OpenCluely");
-            }
-
-            builder
-                .send()
-                .await
-                .map_err(|e| format!("{provider:?} connection error: {e}"))?
-        }
+    let response = match cancel {
+        Some(token) => tokio::select! {
+            _ = token.cancelled() => return Err(REQUEST_STOPPED.to_string()),
+            res = response_fut => res?,
+        },
+        None => response_fut.await?,
     };
 
     let status = response.status();
@@ -335,7 +393,17 @@ where
         }
     } else {
         let mut sse = response.bytes_stream().eventsource();
-        while let Some(event_res) = sse.next().await {
+        loop {
+            let next = match cancel {
+                Some(token) => tokio::select! {
+                    _ = token.cancelled() => return Err(REQUEST_STOPPED.to_string()),
+                    item = sse.next() => item,
+                },
+                None => sse.next().await,
+            };
+            let Some(event_res) = next else {
+                break;
+            };
             let event = event_res.map_err(|e| format!("SSE stream error: {e}"))?;
             got_text |=
                 handle_stream_event(provider, &event.event, &event.data, &mut on_raw_chunk)?;
@@ -523,6 +591,24 @@ pub async fn verify_provider_api_key(
             .send()
             .await
             .map_err(|e| format!("Anthropic check failed: {e}"))?,
+        LlmProviderId::Deepseek => client
+            .get("https://api.deepseek.com/models")
+            .bearer_auth(key)
+            .send()
+            .await
+            .map_err(|e| format!("DeepSeek check failed: {e}"))?,
+        LlmProviderId::Xai => client
+            .get("https://api.x.ai/v1/models")
+            .bearer_auth(key)
+            .send()
+            .await
+            .map_err(|e| format!("xAI check failed: {e}"))?,
+        LlmProviderId::Nvidia => client
+            .get("https://integrate.api.nvidia.com/v1/models")
+            .bearer_auth(key)
+            .send()
+            .await
+            .map_err(|e| format!("NVIDIA check failed: {e}"))?,
         LlmProviderId::Ollama => {
             let url = crate::ai::model_list::models_url(provider, base_url)?;
             client
@@ -946,5 +1032,140 @@ mod tests {
             None
         );
         assert_eq!(answer_from_json("not json"), None);
+    }
+
+    #[test]
+    fn reasoning_deltas_are_ignored_and_content_deltas_are_read() {
+        let reasoning =
+            r#"{"choices":[{"delta":{"content":null,"reasoning_content":"thinking"}}]}"#;
+        assert_eq!(extract_openai_sse_delta(reasoning), None);
+        let content = r#"{"choices":[{"delta":{"content":"OK"}}]}"#;
+        assert_eq!(extract_openai_sse_delta(content), Some("OK".to_string()));
+    }
+
+    #[test]
+    fn deepseek_and_xai_use_openai_compatible_endpoints() {
+        assert_eq!(
+            endpoint_for_provider(LlmProviderId::Deepseek, None, "deepseek-flash"),
+            "https://api.deepseek.com/chat/completions"
+        );
+        assert_eq!(
+            endpoint_for_provider(LlmProviderId::Xai, None, "grok-4.7"),
+            "https://api.x.ai/v1/chat/completions"
+        );
+        assert_eq!(
+            endpoint_for_provider(
+                LlmProviderId::Nvidia,
+                None,
+                "nvidia/nemotron-3.5-super-vl-120b-a12b"
+            ),
+            "https://integrate.api.nvidia.com/v1/chat/completions"
+        );
+    }
+
+    #[tokio::test]
+    async fn cancel_stops_a_slow_stream_after_the_text_that_already_arrived() {
+        use std::time::Duration;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = socket.read(&mut buf).await.unwrap();
+                request.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&request);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length = text[..end]
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    if request.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+                if n == 0 {
+                    break;
+                }
+            }
+            let headers = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n";
+            socket.write_all(headers.as_bytes()).await.unwrap();
+            let frame = "data: {\"choices\":[{\"delta\":{\"content\":\"Hello \"}}]}\n\n";
+            let chunk = format!("{:x}\r\n{}\r\n", frame.len(), frame);
+            socket.write_all(chunk.as_bytes()).await.unwrap();
+            socket.flush().await.unwrap();
+            // Keep the stream open: without cancel, the client would wait here forever.
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        });
+
+        let token = CancelToken::new();
+        let stop_after_first = token.clone();
+        let mut text = String::new();
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            stream_provider_response_with_cancel(
+                &reqwest::Client::new(),
+                LlmProviderId::Custom,
+                "m",
+                Some(&format!("http://{addr}/v1")),
+                None,
+                &sample_request(),
+                Some(&token),
+                |chunk| {
+                    text.push_str(chunk);
+                    stop_after_first.cancel();
+                },
+            ),
+        )
+        .await
+        .expect("cancel must stop the stream promptly");
+        assert!(result.is_err());
+        assert_eq!(text, "Hello ");
+    }
+
+    #[tokio::test]
+    async fn cancel_stops_a_request_before_the_server_answers() {
+        use std::time::Duration;
+        use tokio::io::AsyncReadExt;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = socket.read(&mut buf).await;
+            // Accept the request but never send response headers.
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        });
+
+        let token = CancelToken::new();
+        let stopper = token.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            stopper.cancel();
+        });
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            stream_provider_response_with_cancel(
+                &reqwest::Client::new(),
+                LlmProviderId::Custom,
+                "m",
+                Some(&format!("http://{addr}/v1")),
+                None,
+                &sample_request(),
+                Some(&token),
+                |_| {},
+            ),
+        )
+        .await
+        .expect("cancel must stop a request that waits for headers");
+        assert_eq!(result.unwrap_err(), REQUEST_STOPPED);
     }
 }

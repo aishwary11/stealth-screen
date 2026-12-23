@@ -27,10 +27,6 @@
     WhisperModelSpec,
   } from './lib/types';
   import CommandPill from './windows/CommandPill.svelte';
-  import AnswerDeck from './windows/AnswerDeck.svelte';
-  import SnipperOverlay from './windows/SnipperOverlay.svelte';
-  import SettingsDrawer from './windows/SettingsDrawer.svelte';
-  import Onboarding from './windows/Onboarding.svelte';
 
   function resolveSurface(): HudWindowLabel {
     try {
@@ -49,6 +45,22 @@
 
   const surface = resolveSurface();
   const hud = createHudClient();
+
+  // Each window loads only its own surface, so the small pill window does not load the
+  // Markdown/KaTeX renderer or the large Settings and Onboarding components.
+  let AnswerDeckView = $state<typeof import('./windows/AnswerDeck.svelte').default | null>(null);
+  let SnipperView = $state<typeof import('./windows/SnipperOverlay.svelte').default | null>(null);
+  let SettingsView = $state<typeof import('./windows/SettingsDrawer.svelte').default | null>(null);
+  let OnboardingView = $state<typeof import('./windows/Onboarding.svelte').default | null>(null);
+  if (surface === 'answer') {
+    void import('./windows/AnswerDeck.svelte').then((m) => (AnswerDeckView = m.default));
+  } else if (surface === 'snipper') {
+    void import('./windows/SnipperOverlay.svelte').then((m) => (SnipperView = m.default));
+  } else if (surface === 'settings') {
+    void import('./windows/SettingsDrawer.svelte').then((m) => (SettingsView = m.default));
+  } else if (surface === 'onboarding') {
+    void import('./windows/Onboarding.svelte').then((m) => (OnboardingView = m.default));
+  }
 
   let platformOs = $state<string>('windows');
   let macosPermissions = $state<MacosPermissionsStatus | null>(null);
@@ -324,15 +336,17 @@
     }
   }
 
-  onMount(() => {
-    const onWindowFocus = () => {
+  function onWindowFocus() {
+    void refreshLiveReadiness();
+  }
+
+  function onDocumentVisibility() {
+    if (document.visibilityState === 'visible') {
       void refreshLiveReadiness();
-    };
-    const onDocumentVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        void refreshLiveReadiness();
-      }
-    };
+    }
+  }
+
+  onMount(() => {
     window.addEventListener('focus', onWindowFocus);
     document.addEventListener('visibilitychange', onDocumentVisibility);
 
@@ -619,7 +633,8 @@
     onDismissFeedback={dismissFeedback}
   />
 {:else if surface === 'answer'}
-  <AnswerDeck
+  {#if AnswerDeckView}
+  <AnswerDeckView
     {platformOs}
     {settings}
     sessions={chatSessions}
@@ -658,6 +673,7 @@
     onPauseAutoType={() => void hud.pauseAutoType()}
     onResumeAutoType={() => void hud.resumeAutoType()}
     onStopAutoType={() => void hud.cancelAutoType()}
+    onStopAnswer={(requestId) => void hud.cancelAiRequest(requestId)}
     onClearHistory={() => void hud.createChatSession()}
     onClose={() => {
       answerOpen = false;
@@ -665,14 +681,18 @@
     }}
     onInputFocusChange={(focused) => void hud.setFocusUnlock('answer', focused)}
   />
+  {/if}
 {:else if surface === 'snipper'}
-  <SnipperOverlay
+  {#if SnipperView}
+  <SnipperView
     openTick={snipperOpenTick}
     onConfirmRegion={(rect) => void handleRegionSnip(rect)}
     onCancel={() => void hud.closeSnipper()}
   />
+  {/if}
 {:else if surface === 'settings'}
-  <SettingsDrawer
+  {#if SettingsView}
+  <SettingsView
     {platformOs}
     {macosPermissions}
     {settings}
@@ -733,8 +753,10 @@
     onClose={() => void hud.toggleSettings(false)}
     onQuit={() => void hud.quitApp()}
   />
+  {/if}
 {:else}
-  <Onboarding
+  {#if OnboardingView}
+  <OnboardingView
     {platformOs}
     {macosPermissions}
     {settings}
@@ -752,4 +774,5 @@
     onOpenUrl={(url) => void hud.openExternalUrl(url)}
     onFinish={(next) => void hud.completeOnboarding(next)}
   />
+  {/if}
 {/if}

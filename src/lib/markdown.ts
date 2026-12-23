@@ -10,7 +10,7 @@ export interface MarkdownRenderOptions {
   stripCodeBlocksToSidebar?: boolean;
 }
 
-const MATH_TOKEN_PREFIX = 'OPENCLUELY_MATH_TOKEN_';
+const MATH_TOKEN_PREFIX = 'STEALTH_SCREEN_MATH_TOKEN_';
 
 function escapeHtml(raw: string): string {
   return raw

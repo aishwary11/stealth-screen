@@ -60,9 +60,9 @@ describe('Test button in AI Models', () => {
     expect(ui.onVerifyKey).toHaveBeenCalledTimes(1);
     expect(ui.onTestRoute).toHaveBeenCalledTimes(1);
     const [route, key] = ui.onTestRoute.mock.calls[0];
-    expect(route).toMatchObject({ provider: 'gemini', model: 'gemini-2.5-flash' });
+    expect(route).toMatchObject({ provider: 'gemini', model: 'gemini-helium' });
     expect(key).toBeUndefined();
-    expect(ui.line()).toBe('Chat OK: gemini-2.5-flash replied "OK" in 1.2 s');
+    expect(ui.line()).toBe('Chat OK: gemini-helium replied "OK" in 1.2 s');
     ui.done();
   });
 
@@ -73,7 +73,7 @@ describe('Test button in AI Models', () => {
       },
       async () => {
         throw new Error(
-          'Request failed (HTTP 402 Payment Required from Gemini): credits are depleted (address: https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse)'
+          'Request failed (HTTP 402 Payment Required from Gemini): credits are depleted (address: https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:streamGenerateContent?alt=sse)'
         );
       }
     );

@@ -1,4 +1,7 @@
-use crate::ai::providers::{InferenceRequest, custom_base_url, stream_provider_response};
+use crate::ai::cancel::CancelToken;
+use crate::ai::providers::{
+    InferenceRequest, custom_base_url, stream_provider_response_with_cancel,
+};
 use crate::ai::sanitizer::StreamSanitizer;
 use crate::config::secrets::{load_api_key, redact_sensitive_tokens};
 use crate::config::settings::{LlmProviderId, ProviderRoute};
@@ -24,6 +27,9 @@ pub(crate) fn provider_name(id: LlmProviderId) -> &'static str {
         LlmProviderId::Openrouter => "openrouter",
         LlmProviderId::Openai => "openai",
         LlmProviderId::Anthropic => "anthropic",
+        LlmProviderId::Deepseek => "deepseek",
+        LlmProviderId::Xai => "xai",
+        LlmProviderId::Nvidia => "nvidia",
         LlmProviderId::Ollama => "ollama",
         LlmProviderId::Custom => "custom",
     }
@@ -36,6 +42,9 @@ fn provider_label(id: LlmProviderId) -> &'static str {
         LlmProviderId::Openrouter => "OpenRouter",
         LlmProviderId::Openai => "OpenAI",
         LlmProviderId::Anthropic => "Anthropic",
+        LlmProviderId::Deepseek => "DeepSeek",
+        LlmProviderId::Xai => "xAI",
+        LlmProviderId::Nvidia => "NVIDIA",
         LlmProviderId::Ollama => "Ollama",
         LlmProviderId::Custom => "Custom",
     }
@@ -131,6 +140,7 @@ pub async fn run_with_failover<F>(
     routes: &[ProviderRoute],
     request_id: &str,
     req: &InferenceRequest,
+    cancel: Option<&CancelToken>,
     mut emit: F,
 ) -> Result<(), String>
 where
@@ -145,6 +155,9 @@ where
     let mut errors = Vec::new();
 
     for route in candidates {
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            return Ok(());
+        }
         let p_name = provider_name(route.provider);
         let key = load_api_key(p_name);
         if key.is_none()
@@ -170,13 +183,14 @@ where
             latency_ms: None,
         });
 
-        let result = stream_provider_response(
+        let result = stream_provider_response_with_cancel(
             client,
             route.provider,
             &route.model,
             route.base_url.as_deref(),
             key.as_deref(),
             req,
+            cancel,
             |raw| {
                 let clean = sanitizer.push(raw);
                 if !clean.is_empty() {
@@ -197,6 +211,34 @@ where
             },
         )
         .await;
+
+        if cancel.is_some_and(CancelToken::is_cancelled) {
+            // Keep the text that already streamed and close the turn cleanly, without failover.
+            let tail = sanitizer.flush();
+            if !tail.is_empty() {
+                emit(StreamDelta {
+                    request_id: request_id.to_string(),
+                    kind: "chunk",
+                    provider: Some(p_name.to_string()),
+                    model: Some(route.model.clone()),
+                    text: Some(tail),
+                    error: None,
+                    latency_ms: first_token_ms,
+                });
+            }
+            emit(StreamDelta {
+                request_id: request_id.to_string(),
+                kind: "done",
+                provider: Some(p_name.to_string()),
+                model: Some(route.model.clone()),
+                text: None,
+                error: None,
+                latency_ms: Some(
+                    first_token_ms.unwrap_or_else(|| started.elapsed().as_millis() as u64),
+                ),
+            });
+            return Ok(());
+        }
 
         match result {
             Ok(()) => {
@@ -393,5 +435,87 @@ mod tests {
         }];
         let picked = select_candidate_routes_with(&routes, |p| p == LlmProviderId::Gemini);
         assert_eq!(picked.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn cancel_mid_stream_keeps_partial_text_and_ends_with_done() {
+        use crate::ai::providers::InferenceRequest;
+        use std::time::Duration;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = socket.read(&mut buf).await.unwrap();
+                request.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&request);
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length = text[..end]
+                        .lines()
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    if request.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+                if n == 0 {
+                    break;
+                }
+            }
+            let headers = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n";
+            socket.write_all(headers.as_bytes()).await.unwrap();
+            let frame = "data: {\"choices\":[{\"delta\":{\"content\":\"Partial answer\"}}]}\n\n";
+            let chunk = format!("{:x}\r\n{}\r\n", frame.len(), frame);
+            socket.write_all(chunk.as_bytes()).await.unwrap();
+            socket.flush().await.unwrap();
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        });
+
+        let routes = vec![route(
+            LlmProviderId::Custom,
+            Some(&format!("http://{addr}/v1")),
+            true,
+        )];
+        let req = InferenceRequest {
+            system_prompt: "sys".to_string(),
+            history: Vec::new(),
+            user_prompt: "question".to_string(),
+            image_jpeg: None,
+        };
+        let token = CancelToken::new();
+        let stop = token.clone();
+        let mut chunks = String::new();
+        let mut kinds = Vec::new();
+        let result = tokio::time::timeout(
+            Duration::from_secs(5),
+            run_with_failover(
+                &reqwest::Client::new(),
+                &routes,
+                "r1",
+                &req,
+                Some(&token),
+                |delta| {
+                    kinds.push(delta.kind);
+                    if delta.kind == "chunk" {
+                        chunks.push_str(delta.text.as_deref().unwrap_or(""));
+                        stop.cancel();
+                    }
+                },
+            ),
+        )
+        .await
+        .expect("cancel must end the stream promptly");
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(chunks, "Partial answer");
+        assert_eq!(kinds.last().copied(), Some("done"));
+        assert!(!kinds.contains(&"error"));
     }
 }

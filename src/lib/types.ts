@@ -8,6 +8,9 @@ export type LlmProviderId =
   | 'openrouter'
   | 'openai'
   | 'anthropic'
+  | 'deepseek'
+  | 'xai'
+  | 'nvidia'
   | 'ollama'
   | 'custom';
 

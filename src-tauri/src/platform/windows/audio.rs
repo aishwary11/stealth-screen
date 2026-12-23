@@ -56,7 +56,10 @@ impl WindowsAudioCapture {
                     let _ = etx.send((source, err));
                 }
             }
-            deinitialize();
+            // SAFETY: this thread initialized COM above and is about to exit.
+            unsafe {
+                deinitialize();
+            }
         })
     }
 }

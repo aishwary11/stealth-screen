@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, RwLock, mpsc};
 use std::thread;
 use std::time::Duration;
 
-const OPENCLUELY_INJECTED_TAG: i64 = 0x4F43_4C59;
+const STEALTH_SCREEN_INJECTED_TAG: i64 = 0x4F43_4C59;
 const VK_LEFT_ARROW: u16 = 123;
 const VK_ESCAPE: u16 = 53;
 const VK_LEFT_SHIFT: u16 = 56;
@@ -99,7 +99,10 @@ fn release_physical_shift_macos() {
             && let Ok(up) = CGEvent::new_keyboard_event(source.clone(), vk, false)
         {
             up.set_flags(CGEventFlags::empty());
-            up.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, OPENCLUELY_INJECTED_TAG);
+            up.set_integer_value_field(
+                EventField::EVENT_SOURCE_USER_DATA,
+                STEALTH_SCREEN_INJECTED_TAG,
+            );
             up.post(CGEventTapLocation::HID);
         }
     }
@@ -111,12 +114,18 @@ fn send_key_with_flags(keycode: u16, flags: CGEventFlags) -> Result<(), String> 
     let down = CGEvent::new_keyboard_event(source.clone(), keycode, true)
         .map_err(|_| "failed creating keydown CGEvent".to_string())?;
     down.set_flags(flags);
-    down.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, OPENCLUELY_INJECTED_TAG);
+    down.set_integer_value_field(
+        EventField::EVENT_SOURCE_USER_DATA,
+        STEALTH_SCREEN_INJECTED_TAG,
+    );
 
     let up = CGEvent::new_keyboard_event(source, keycode, false)
         .map_err(|_| "failed creating keyup CGEvent".to_string())?;
     up.set_flags(flags);
-    up.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, OPENCLUELY_INJECTED_TAG);
+    up.set_integer_value_field(
+        EventField::EVENT_SOURCE_USER_DATA,
+        STEALTH_SCREEN_INJECTED_TAG,
+    );
 
     down.post(CGEventTapLocation::HID);
     up.post(CGEventTapLocation::HID);
@@ -163,13 +172,19 @@ fn send_unicode_char(ch: char) -> Result<(), String> {
         .map_err(|_| "failed creating unicode keydown CGEvent".to_string())?;
     down.set_flags(CGEventFlags::empty());
     down.set_string_from_utf16_unchecked(slice);
-    down.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, OPENCLUELY_INJECTED_TAG);
+    down.set_integer_value_field(
+        EventField::EVENT_SOURCE_USER_DATA,
+        STEALTH_SCREEN_INJECTED_TAG,
+    );
 
     let up = CGEvent::new_keyboard_event(source, 0, false)
         .map_err(|_| "failed creating unicode keyup CGEvent".to_string())?;
     up.set_flags(CGEventFlags::empty());
     up.set_string_from_utf16_unchecked(slice);
-    up.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, OPENCLUELY_INJECTED_TAG);
+    up.set_integer_value_field(
+        EventField::EVENT_SOURCE_USER_DATA,
+        STEALTH_SCREEN_INJECTED_TAG,
+    );
 
     down.post(CGEventTapLocation::HID);
     up.post(CGEventTapLocation::HID);
@@ -300,7 +315,7 @@ impl MacosKeyTyper {
             let _ = request_accessibility_access();
             self.finish_if_gen(expected_gen);
             return Err(
-                "Accessibility permission required for Auto-Type on macOS. Allow OpenCluely in System Settings > Privacy & Security > Accessibility."
+                "Accessibility permission required for Auto-Type on macOS. Allow Stealth-Screen in System Settings > Privacy & Security > Accessibility."
                     .to_string(),
             );
         }
@@ -379,7 +394,7 @@ impl MacosKeyTyper {
         if !has_accessibility_access() {
             let _ = request_accessibility_access();
             return Err(
-                "Accessibility permission required for Tap-to-Type on macOS. Allow OpenCluely in System Settings > Privacy & Security > Accessibility."
+                "Accessibility permission required for Tap-to-Type on macOS. Allow Stealth-Screen in System Settings > Privacy & Security > Accessibility."
                     .to_string(),
             );
         }
@@ -416,7 +431,7 @@ impl MacosKeyTyper {
                         return CallbackResult::Keep;
                     }
                     let tag = event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA);
-                    if tag == OPENCLUELY_INJECTED_TAG {
+                    if tag == STEALTH_SCREEN_INJECTED_TAG {
                         return CallbackResult::Keep;
                     }
 

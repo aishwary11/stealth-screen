@@ -30,6 +30,7 @@
     BUILTIN_SKILLS,
     CODING_LANGUAGES,
     PROVIDER_PRESETS,
+    SPEECH_LANGUAGES,
   } from '../lib/catalog';
   import type {
     AppSettings,
@@ -314,9 +315,9 @@
         </span>
         <button
           type="button"
-          onclick={() => onOpenUrl?.(githubStats?.repoUrl ?? 'https://github.com/TechyCSR/OpenCluely')}
+          onclick={() => onOpenUrl?.(githubStats?.repoUrl ?? 'https://github.com/aishwary11/Stealth-Screen')}
           class="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 hover:bg-amber-500/20 px-2 py-0.5 text-[10px] font-mono text-amber-200 transition-colors cursor-pointer shrink-0"
-          title="Star TechyCSR/OpenCluely on GitHub"
+          title="Star aishwary11/Stealth-Screen on GitHub"
         >
           <Star class="w-3 h-3 text-amber-300 fill-amber-300" />
           <span>{githubStats ? githubStats.stars.toLocaleString() : 'GitHub'}</span>
@@ -362,7 +363,7 @@
               ? (updateState.error ?? 'Update check failed. Click to retry')
               : updateState?.status === 'up_to_date'
                 ? `On latest version (v${updateState.currentVersion}). Click to check again`
-                : 'Check for the latest OpenCluely version'}
+                : 'Check for the latest Stealth-Screen version'}
           >
             <RefreshCw class="w-3 h-3 {updateState?.status === 'checking' ? 'animate-spin' : ''}" />
             <span>
@@ -442,7 +443,7 @@
         { id: 'logs', label: 'Guide & Logs', icon: BookOpen },
         { id: 'about', label: 'About', icon: Sparkles },
       ] as tab (tab.id)}
-        {@const Icon = tab.icon}
+        {const Icon = $derived(tab.icon)}
         <button
           type="button"
           onclick={() => {
@@ -472,8 +473,8 @@
             {/if}
           </div>
           {#each draft.routes as route, idx (route.provider)}
-            {@const preset = PROVIDER_PRESETS.find((p) => p.id === route.provider)}
-            {@const hasStoredKey = apiKeysConfigured[route.provider] ?? false}
+            {const preset = $derived(PROVIDER_PRESETS.find((p) => p.id === route.provider))}
+            {const hasStoredKey = $derived(apiKeysConfigured[route.provider] ?? false)}
             <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex flex-col gap-2">
               <div class="flex items-center justify-between">
                 <div>
@@ -612,7 +613,7 @@
                 </div>
               {/if}
               {#if routeTests[route.provider]}
-                {@const test = routeTests[route.provider]}
+                {const test = $derived(routeTests[route.provider])}
                 <p
                   data-testid="route-test-{route.provider}"
                   class="text-[10px] leading-snug break-words {test.ok ? 'text-emerald-300' : 'text-rose-300'}"
@@ -720,6 +721,37 @@
             {#if openInfoKey === 'liveCaptions'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
                 On: the speech engine re-reads the sentence about every second to show live text. Off: each sentence is transcribed once, when it ends, so a local Whisper model does several times less work. Gemini Live streams all audio either way; Off only hides its live words. Applies right away, even while listening.
+              </p>
+            {/if}
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="flex items-center gap-1.5 font-medium">
+                  <span>Spoken Language</span>
+                  <button type="button" onclick={() => toggleInfo('speechLang')} class="text-slate-400 hover:text-emerald-300 cursor-pointer" title="What does this do?">
+                    <Info class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div class="text-[11px] text-slate-400">{SPEECH_LANGUAGES.length - 1} languages + auto-detect for voice input</div>
+              </div>
+              <DropdownMenu
+                compact={false}
+                align="right"
+                maxHeightClass="max-h-[280px]"
+                value={draft.whisperLanguage}
+                options={SPEECH_LANGUAGES.map((l) => ({ id: l.id, label: l.label }))}
+                onSelect={(id) => {
+                  const next = clonePlain(draft);
+                  next.whisperLanguage = id;
+                  commit(next);
+                }}
+              />
+            </div>
+            {#if openInfoKey === 'speechLang'}
+              <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
+                Used for Offline Whisper, Groq Cloud Voice, Deepgram, Azure Speech, and Gemini Live. Auto-detect works with Whisper and cloud engines. English-only models like base.en need English; choose small or large-v3-turbo for other languages. Applies on the next listen.
               </p>
             {/if}
           </div>
@@ -978,7 +1010,7 @@
                   <Info class="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div class="text-[11px] text-slate-400">Tailors how OpenCluely formats solutions</div>
+              <div class="text-[11px] text-slate-400">Tailors how Stealth-Screen formats solutions</div>
             </div>
             <DropdownMenu
               compact={false}
@@ -1011,6 +1043,7 @@
             <DropdownMenu
               compact={false}
               align="right"
+              maxHeightClass="max-h-[280px]"
               value={draft.codingLanguage}
               options={CODING_LANGUAGES.map((l) => ({ id: l.id, label: l.label }))}
               onSelect={(id) => {
@@ -1177,7 +1210,7 @@
             </div>
             {#if openInfoKey === 'trimIndent'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                VS Code, LeetCode, and online editors auto-indent after Enter. When ON, OpenCluely clears the editor's guessed indent on each newline and types the snippet's exact spaces so Python dedents and brace languages stay aligned.
+                VS Code, LeetCode, and online editors auto-indent after Enter. When ON, Stealth-Screen clears the editor's guessed indent on each newline and types the snippet's exact spaces so Python dedents and brace languages stay aligned.
               </p>
             {/if}
           </div>
@@ -1209,7 +1242,7 @@
             </div>
             {#if openInfoKey === 'tapType'}
               <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                How it works: when enabled and ticked on a snippet in the Code Sidebar, OpenCluely installs a temporary {osLabels.isMac ? 'CGEventTap keyboard hook' : 'low-level keyboard hook'} that intercepts printable keys (ignoring system modifier chords) and types one character of the selected snippet per tap, matching your exact hand pace and pausing whenever you stop. Press Esc or untick the snippet box to stop anytime.
+                How it works: when enabled and ticked on a snippet in the Code Sidebar, Stealth-Screen installs a temporary {osLabels.isMac ? 'CGEventTap keyboard hook' : 'low-level keyboard hook'} that intercepts printable keys (ignoring system modifier chords) and types one character of the selected snippet per tap, matching your exact hand pace and pausing whenever you stop. Press Esc or untick the snippet box to stop anytime.
               </p>
             {/if}
           </div>
@@ -1295,7 +1328,7 @@
               </div>
               {#if openInfoKey === 'hideShare'}
                 <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                  You see OpenCluely normally on your monitor, while anyone watching your screen share or recording sees only your desktop behind it.
+                  You see Stealth-Screen normally on your monitor, while anyone watching your screen share or recording sees only your desktop behind it.
                 </p>
               {/if}
             </div>
@@ -1382,7 +1415,7 @@
               </div>
               {#if openInfoKey === 'clickThrough'}
                 <p class="text-[10px] text-emerald-200/90 bg-emerald-500/10 rounded-lg px-2.5 py-1.5">
-                  Lets you click buttons behind OpenCluely without moving it. Press {osLabels.clickThroughKey} anytime to turn clicks back on. Settings stays clickable.
+                  Lets you click buttons behind Stealth-Screen without moving it. Press {osLabels.clickThroughKey} anytime to turn clicks back on. Settings stays clickable.
                 </p>
               {/if}
             </div>
@@ -1543,7 +1576,7 @@
         </div>
       {:else}
         <div class="space-y-3.5">
-          <!-- @OpenCluely V2 App Card -->
+          <!-- Stealth-Screen App Card -->
           <div class="rounded-2xl border border-emerald-400/20 bg-gradient-to-br from-emerald-500/12 via-white/[0.02] to-cyan-500/10 p-4 space-y-3">
             <div class="flex items-start justify-between gap-3 flex-wrap">
               <div class="flex items-center gap-3">
@@ -1552,7 +1585,7 @@
                 </div>
                 <div>
                   <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-semibold text-white">@OpenCluely V2</h2>
+                    <h2 class="text-sm font-semibold text-white">Stealth-Screen</h2>
                     <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200">
                       v{updateState?.currentVersion ?? packageVersion}
                     </span>
@@ -1669,46 +1702,32 @@
             {/if}
           </div>
 
-          <!-- Author Card (@TechyCSR) -->
+          <!-- Author Card (@aishwary11) -->
           <div class="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-2.5">
             <div class="flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <div class="text-[10px] font-mono uppercase tracking-wider text-emerald-300">Author & Maintainer</div>
-                <div class="text-sm font-semibold text-white mt-0.5">@TechyCSR</div>
+                <div class="text-sm font-semibold text-white mt-0.5">@aishwary11</div>
               </div>
               <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white/10 text-slate-300">Open Source Creator</span>
             </div>
             <p class="text-[11px] text-slate-300 leading-relaxed">
-              Built & maintained by <strong class="text-white">@TechyCSR</strong>. Focused on fast, private, local-first desktop AI tools built in Rust, Tauri, and Svelte.
+              Built & maintained by <strong class="text-white">@aishwary11</strong>. Focused on fast, private, local-first desktop AI tools built in Rust, Tauri, and Svelte.
             </p>
             <div class="flex items-center gap-2 flex-wrap pt-0.5">
               <button
                 type="button"
-                onclick={() => onOpenUrl?.('https://techycsr.dev')}
+                onclick={() => onOpenUrl?.('https://github.com/aishwary11')}
                 class="rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 px-3 py-1.5 text-[11px] font-medium text-emerald-100 cursor-pointer"
               >
-                Website · techycsr.dev
+                GitHub · @aishwary11
               </button>
               <button
                 type="button"
-                onclick={() => onOpenUrl?.('https://github.com/TechyCSR')}
+                onclick={() => onOpenUrl?.('https://github.com/aishwary11/Stealth-Screen')}
                 class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-[11px] font-medium text-slate-100 cursor-pointer"
               >
-                GitHub · @TechyCSR
-              </button>
-              <button
-                type="button"
-                onclick={() => onOpenUrl?.('https://github.com/TechyCSR/OpenCluely')}
-                class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-[11px] font-medium text-slate-100 cursor-pointer"
-              >
-                OpenCluely Repo
-              </button>
-              <button
-                type="button"
-                onclick={() => onOpenUrl?.('https://x.com/OpenCluely')}
-                class="rounded-lg bg-white/10 hover:bg-white/20 px-3 py-1.5 text-[11px] font-medium text-slate-100 cursor-pointer"
-              >
-                X · @OpenCluely
+                Stealth-Screen Repo
               </button>
             </div>
           </div>
@@ -1749,10 +1768,10 @@
                 </div>
               {/if}
               <p>
-                <strong class="text-slate-200">Accessibility Fallback:</strong> If Accessibility is not enabled for Auto-Type, OpenCluely copies your snippet automatically so you can press <kbd class="font-mono text-slate-200">Cmd+V</kbd>.
+                <strong class="text-slate-200">Accessibility Fallback:</strong> If Accessibility is not enabled for Auto-Type, Stealth-Screen copies your snippet automatically so you can press <kbd class="font-mono text-slate-200">Cmd+V</kbd>.
               </p>
               <p>
-                <strong class="text-slate-200">Gatekeeper on Direct Builds:</strong> If an unsigned <code class="font-mono">.dmg</code> build shows a Gatekeeper warning, right-click Open or run <code class="font-mono text-slate-200">xattr -cr /Applications/OpenCluely.app</code>.
+                <strong class="text-slate-200">Gatekeeper on Direct Builds:</strong> If an unsigned <code class="font-mono">.dmg</code> build shows a Gatekeeper warning, right-click Open or run <code class="font-mono text-slate-200">xattr -cr /Applications/Stealth-Screen.app</code>.
               </p>
             </div>
           {:else}
@@ -1760,7 +1779,7 @@
             <div class="rounded-xl border border-white/10 bg-white/[0.03] p-3.5 space-y-1.5 text-[11px] text-slate-400">
               <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-300">Windows Notes</div>
               <p>
-                <strong class="text-slate-200">Administrator Windows:</strong> Windows blocks standard apps from auto-typing into apps running as Administrator. If blocked, OpenCluely copies your snippet to clipboard automatically so you can press <kbd class="font-mono text-slate-200">Ctrl+V</kbd>.
+                <strong class="text-slate-200">Administrator Windows:</strong> Windows blocks standard apps from auto-typing into apps running as Administrator. If blocked, Stealth-Screen copies your snippet to clipboard automatically so you can press <kbd class="font-mono text-slate-200">Ctrl+V</kbd>.
               </p>
               <p>
                 <strong class="text-slate-200">SmartScreen on Direct Downloads:</strong> Unsigned public builds show <em>More info → Run anyway</em> on first install until signed with an Authenticode certificate.
@@ -1773,21 +1792,14 @@
 
     <!-- Footer -->
     <div class="px-4 py-2 border-t border-white/10 bg-black/25 flex items-center justify-between text-[10px] text-slate-500 shrink-0">
-      <span>@OpenCluely V2 · 100% Local & Private</span>
+      <span>Stealth-Screen · 100% Local & Private</span>
       <div class="flex items-center gap-3">
         <button
           type="button"
-          onclick={() => onOpenUrl?.('https://techycsr.dev')}
+          onclick={() => onOpenUrl?.('https://github.com/aishwary11')}
           class="hover:text-emerald-300 transition-colors cursor-pointer"
         >
-          @TechyCSR
-        </button>
-        <button
-          type="button"
-          onclick={() => onOpenUrl?.('https://x.com/OpenCluely')}
-          class="hover:text-emerald-300 transition-colors cursor-pointer"
-        >
-          X @OpenCluely
+          @aishwary11
         </button>
       </div>
     </div>

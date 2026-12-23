@@ -8,6 +8,7 @@ pub mod stt;
 pub mod updater;
 pub mod window_coordinator;
 
+use ai::cancel::CancelToken;
 use ai::providers::verify_provider_api_key;
 use ai::router::{StreamDelta, ai_routes_readiness_error};
 use config::chats::{
@@ -62,6 +63,7 @@ pub struct AppState {
     pub pipeline: Arc<PipelineRuntime>,
     pub download_control: DownloadControl,
     pub active_download: AtomicBool,
+    pub active_requests: Mutex<HashMap<String, CancelToken>>,
     pub panic_generation: AtomicU64,
     pub updater: UpdaterRuntime,
     #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -116,6 +118,9 @@ fn key_presence_map() -> HashMap<String, bool> {
         "openrouter",
         "openai",
         "anthropic",
+        "deepseek",
+        "xai",
+        "nvidia",
         "custom",
         "deepgram",
         "azure_speech",
@@ -160,9 +165,9 @@ fn get_app_state(_app: AppHandle, state: State<AppState>) -> AppBootstrapPayload
 }
 
 const GITHUB_STATS_TTL: std::time::Duration = std::time::Duration::from_secs(300);
-const GITHUB_REPO_API: &str = "https://api.github.com/repos/TechyCSR/OpenCluely";
+const GITHUB_REPO_API: &str = "https://api.github.com/repos/aishwary11/Stealth-Screen";
 const GITHUB_RELEASES_API: &str =
-    "https://api.github.com/repos/TechyCSR/OpenCluely/releases?per_page=100";
+    "https://api.github.com/repos/aishwary11/Stealth-Screen/releases?per_page=100";
 
 #[tauri::command]
 async fn get_github_repo_stats(state: State<'_, AppState>) -> Result<GitHubRepoStats, String> {
@@ -176,13 +181,13 @@ async fn get_github_repo_stats(state: State<'_, AppState>) -> Result<GitHubRepoS
     let client = state.pipeline.http_client.clone();
     let repo_req = client
         .get(GITHUB_REPO_API)
-        .header("User-Agent", "OpenCluely-App")
+        .header("User-Agent", "Stealth-Screen-App")
         .header("Accept", "application/vnd.github+json")
         .timeout(std::time::Duration::from_secs(6))
         .send();
     let releases_req = client
         .get(GITHUB_RELEASES_API)
-        .header("User-Agent", "OpenCluely-App")
+        .header("User-Agent", "Stealth-Screen-App")
         .header("Accept", "application/vnd.github+json")
         .timeout(std::time::Duration::from_secs(6))
         .send();
@@ -220,7 +225,7 @@ async fn get_github_repo_stats(state: State<'_, AppState>) -> Result<GitHubRepoS
         stars,
         downloads,
         forks,
-        repo_url: "https://github.com/TechyCSR/OpenCluely".to_string(),
+        repo_url: "https://github.com/aishwary11/Stealth-Screen".to_string(),
     };
     if let Ok(mut cache) = state.github_stats_cache.lock() {
         *cache = Some((std::time::Instant::now(), stats.clone()));
@@ -371,6 +376,12 @@ fn stop_auto_watch(app: &AppHandle, state: &AppState) {
 
 fn execute_panic_wipe(app: &AppHandle, state: &AppState) -> Result<HudVisibilitySnapshot, String> {
     state.panic_generation.fetch_add(1, Ordering::SeqCst);
+    if let Ok(mut guard) = state.active_requests.lock() {
+        for token in guard.values() {
+            token.cancel();
+        }
+        guard.clear();
+    }
     // Drop queued audio instead of the graceful drain, which can send speech to a cloud STT.
     let _ = state.pipeline.abort_listening();
     stop_auto_watch(app, state);
@@ -393,6 +404,24 @@ fn execute_panic_wipe(app: &AppHandle, state: &AppState) -> Result<HudVisibility
 #[tauri::command]
 fn panic_wipe_hud(app: AppHandle, state: State<AppState>) -> Result<HudVisibilitySnapshot, String> {
     execute_panic_wipe(&app, &state)
+}
+
+/// Stops one in-flight answer. The text that already streamed stays in the chat.
+#[tauri::command]
+fn cancel_ai_request(state: State<AppState>, request_id: String) -> bool {
+    let token = state
+        .active_requests
+        .lock()
+        .ok()
+        .and_then(|guard| guard.get(&request_id).cloned());
+    match token {
+        Some(token) => {
+            token.cancel();
+            info!(request_id = %request_id, "answer generation stopped by user");
+            true
+        }
+        None => false,
+    }
 }
 
 #[tauri::command]
@@ -822,6 +851,10 @@ async fn dispatch_answer_prompt(
     let mut last_latency: Option<u64> = None;
     let mut last_error: Option<String> = None;
     let mut partial_answer = String::new();
+    let cancel = CancelToken::new();
+    if let Ok(mut guard) = state.active_requests.lock() {
+        guard.insert(request_id_copy.clone(), cancel.clone());
+    }
 
     let stream_res = state
         .pipeline
@@ -835,6 +868,7 @@ async fn dispatch_answer_prompt(
                 image_jpeg: req.image_jpeg,
                 history_override: Some(history_for_session),
             },
+            Some(&cancel),
             |delta| {
                 if app
                     .state::<AppState>()
@@ -872,12 +906,17 @@ async fn dispatch_answer_prompt(
             },
         )
         .await;
+    if let Ok(mut guard) = state.active_requests.lock() {
+        guard.remove(&request_id_copy);
+    }
 
     if state.panic_generation.load(Ordering::Acquire) != start_panic_gen {
         return Err("Cancelled by panic wipe".to_string());
     }
 
+    let stopped = cancel.is_cancelled();
     let (final_content, final_error) = match &stream_res {
+        Ok(answer) if stopped && answer.trim().is_empty() => (Some("Stopped.".to_string()), None),
         Ok(answer) => (Some(answer.clone()), None),
         // Keep the text that already streamed; a stream cut mid-answer used to blank the entry.
         Err(err) => (
@@ -1233,6 +1272,9 @@ async fn verify_provider_key(
         LlmProviderId::Openrouter => "openrouter",
         LlmProviderId::Openai => "openai",
         LlmProviderId::Anthropic => "anthropic",
+        LlmProviderId::Deepseek => "deepseek",
+        LlmProviderId::Xai => "xai",
+        LlmProviderId::Nvidia => "nvidia",
         LlmProviderId::Ollama => "ollama",
         LlmProviderId::Custom => "custom",
     };
@@ -1509,14 +1551,14 @@ fn handle_typer_result(app: &AppHandle, err: String, fallback_text: &str) -> Res
     if err.contains("Administrator") {
         let _ = app.clipboard().write_text(fallback_text);
         return Err(
-            "Target window is running as Administrator (Windows UIPI blocks typing from standard apps). Snippet copied to clipboard: press Ctrl+V to paste, or run OpenCluely V2 as Administrator."
+            "Target window is running as Administrator (Windows UIPI blocks typing from standard apps). Snippet copied to clipboard: press Ctrl+V to paste, or run Stealth-Screen V2 as Administrator."
                 .to_string(),
         );
     }
     if err.contains("Accessibility") {
         let _ = app.clipboard().write_text(fallback_text);
         return Err(
-            "Accessibility permission required for Auto-Type on macOS. Snippet copied to clipboard: press Cmd+V to paste, or enable OpenCluely in System Settings > Privacy & Security > Accessibility."
+            "Accessibility permission required for Auto-Type on macOS. Snippet copied to clipboard: press Cmd+V to paste, or enable Stealth-Screen in System Settings > Privacy & Security > Accessibility."
                 .to_string(),
         );
     }
@@ -1837,7 +1879,7 @@ fn register_global_shortcuts(app: &AppHandle) {
 
 pub fn run() {
     let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| "opencluely=info".into());
+        .unwrap_or_else(|_| "stealth_screen_lib=info".into());
     tracing_subscriber::registry()
         .with(env_filter)
         .with(tracing_subscriber::fmt::layer())
@@ -1876,8 +1918,12 @@ pub fn run() {
             let local_data = app
                 .path()
                 .app_local_data_dir()
-                .unwrap_or_else(|_| std::env::temp_dir().join("OpenCluely"));
-            logger::init_log_file(local_data.join("logs").join("opencluely.log"));
+                .unwrap_or_else(|_| std::env::temp_dir().join("Stealth-Screen"));
+            logger::init_log_file(local_data.join("logs").join("stealth-screen.log"));
+            let imported_env_keys = secrets::import_dotenv_keys();
+            if imported_env_keys > 0 {
+                info!(count = imported_env_keys, "loaded API keys from .env");
+            }
             let models_dir = local_data.join("models");
 
             let coordinator = WindowCoordinator::default();
@@ -1896,6 +1942,7 @@ pub fn run() {
                 pipeline,
                 download_control: DownloadControl::default(),
                 active_download: AtomicBool::new(false),
+                active_requests: Mutex::new(HashMap::new()),
                 panic_generation: AtomicU64::new(0),
                 updater: UpdaterRuntime::new(env!("CARGO_PKG_VERSION")),
                 #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -1923,7 +1970,7 @@ pub fn run() {
                     whisper_idle.unload_if_idle();
                 }
             });
-            info!("OpenCluely V2 HUD & Native Core active");
+            info!("Stealth-Screen V2 HUD & Native Core active");
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1954,6 +2001,7 @@ pub fn run() {
             toggle_hud_visibility,
             panic_wipe_hud,
             toggle_click_through,
+            cancel_ai_request,
             set_pill_popover,
             set_pill_banner,
             open_answer_deck,
@@ -2004,7 +2052,7 @@ pub fn run() {
             cancel_app_update
         ])
         .build(tauri::generate_context!())
-        .expect("error while building OpenCluely")
+        .expect("error while building Stealth-Screen")
         .run(|app, event| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event
@@ -2067,9 +2115,11 @@ mod tests {
     #[test]
     fn web_links_keep_query_parameters_and_shell_metacharacters_intact() {
         assert_eq!(
-            checked_web_url("  https://github.com/TechyCSR/OpenCluely/issues?q=is%3Aopen&page=2 ")
-                .as_deref(),
-            Ok("https://github.com/TechyCSR/OpenCluely/issues?q=is%3Aopen&page=2")
+            checked_web_url(
+                "  https://github.com/aishwary11/Stealth-Screen/issues?q=is%3Aopen&page=2 "
+            )
+            .as_deref(),
+            Ok("https://github.com/aishwary11/Stealth-Screen/issues?q=is%3Aopen&page=2")
         );
         assert_eq!(
             checked_web_url("https://example.com/?a=1&calc").as_deref(),

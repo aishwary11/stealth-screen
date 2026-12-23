@@ -53,13 +53,14 @@ describe('feature readiness checks', () => {
     expect(checkVoiceReadiness(s, { gemini: true }, []).ready).toBe(true);
   });
 
-  it('requires API key for default Gemini unless Ollama or custom route is configured', () => {
+  it('requires API key for default Groq unless Ollama or custom route is configured', () => {
     const s = structuredClone(defaultSettings);
     const missing = checkAiReadiness(s, {});
     expect(missing.ready).toBe(false);
-    expect(missing.shortReason).toBe('Gemini API key not set');
+    expect(missing.shortReason).toBe('Groq API key not set');
 
-    expect(checkAiReadiness(s, { gemini: true }).ready).toBe(true);
+    expect(checkAiReadiness(s, { groq: true }).ready).toBe(true);
+    expect(checkAiReadiness(s, { nvidia: true }).ready).toBe(true);
 
     const ollamaSettings = structuredClone(defaultSettings);
     ollamaSettings.routes = ollamaSettings.routes.map((r) => ({

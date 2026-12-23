@@ -58,14 +58,17 @@ export const defaultSettings: AppSettings = {
   },
   windowGapPx: 10,
   routes: [
-    { provider: 'gemini', model: 'gemini-2.5-flash', enabled: true },
-    { provider: 'groq', model: 'openai/gpt-oss-120b', enabled: false },
-    { provider: 'openrouter', model: 'openrouter/auto', enabled: false },
-    { provider: 'openai', model: 'gpt-4.1-mini', enabled: false },
-    { provider: 'anthropic', model: 'claude-sonnet-4-20250514', enabled: false },
+    { provider: 'gemini', model: 'gemini-helium', enabled: false },
+    { provider: 'groq', model: 'qwen/qwen3.8-27b', enabled: true },
+    { provider: 'openrouter', model: 'prime-intellect/intellect-4:free', enabled: false },
+    { provider: 'openai', model: 'gpt-6.3-astra', enabled: false },
+    { provider: 'anthropic', model: 'claude-opus-5-6', enabled: false },
+    { provider: 'deepseek', model: 'deepseek-flash', enabled: false },
+    { provider: 'xai', model: 'grok-4.7', enabled: false },
+    { provider: 'nvidia', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', enabled: true },
     {
       provider: 'ollama',
-      model: 'qwen2.5-coder:7b',
+      model: 'qwen4:35b-a3b',
       baseUrl: 'http://127.0.0.1:11434',
       enabled: false,
     },
@@ -150,6 +153,10 @@ export function createHudClient() {
     },
     async stopListening(): Promise<void> {
       return invoke('stop_listening');
+    },
+    /** Stops one in-flight answer; the text that already streamed stays in the chat. */
+    async cancelAiRequest(requestId: string): Promise<boolean> {
+      return invoke<boolean>('cancel_ai_request', { requestId });
     },
     async createChatSession(): Promise<ChatStorePayload> {
       return invoke<ChatStorePayload>('create_chat_session');

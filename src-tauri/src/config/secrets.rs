@@ -1,7 +1,26 @@
+use std::fs;
+use std::path::PathBuf;
+
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-const CREDENTIAL_PREFIX: &str = "OpenCluely:BYOK:";
+const CREDENTIAL_PREFIX: &str = "Stealth-Screen:BYOK:";
 #[cfg(target_os = "macos")]
-const KEYCHAIN_SERVICE: &str = "OpenCluely:BYOK";
+const KEYCHAIN_SERVICE: &str = "Stealth-Screen:BYOK";
+
+/// `.env` variable names mapped to the provider IDs used in saved keys.
+const DOTENV_KEY_PROVIDERS: &[(&str, &str)] = &[
+    ("GEMINI_API_KEY", "gemini"),
+    ("GROQ_API_KEY", "groq"),
+    ("OPENROUTER_API_KEY", "openrouter"),
+    ("OPENAI_API_KEY", "openai"),
+    ("ANTHROPIC_API_KEY", "anthropic"),
+    ("DEEPSEEK_API_KEY", "deepseek"),
+    ("XAI_API_KEY", "xai"),
+    ("NVIDIA_API_KEY", "nvidia"),
+    ("CUSTOM_API_KEY", "custom"),
+    ("DEEPGRAM_API_KEY", "deepgram"),
+    ("AZURE_SPEECH_KEY", "azure_speech"),
+    ("AZURE_SPEECH_REGION", "azure_region"),
+];
 
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 fn target_name(provider: &str) -> String {
@@ -29,7 +48,7 @@ mod imp {
 
         let target = HSTRING::from(target_name(provider));
         let mut secret_bytes = trimmed.as_bytes().to_vec();
-        let user = HSTRING::from("opencluely-local-user");
+        let user = HSTRING::from("stealth-screen-local-user");
 
         let cred = CREDENTIALW {
             Flags: Default::default(),
@@ -151,6 +170,86 @@ pub fn delete_api_key(provider: &str) -> Result<(), String> {
     imp::delete_api_key(provider)
 }
 
+/// Reads simple `KEY=value` lines from `.env` text. It skips blank lines and `#` comments,
+/// allows an `export ` prefix, and strips matching single or double quotes around values.
+fn parse_dotenv(text: &str) -> Vec<(String, String)> {
+    let mut entries = Vec::new();
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let line = line
+            .strip_prefix("export ")
+            .map(str::trim_start)
+            .unwrap_or(line);
+        let Some((name, raw_value)) = line.split_once('=') else {
+            continue;
+        };
+        let name = name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let raw_value = raw_value.trim();
+        let value = if raw_value.starts_with(['"', '\'']) {
+            let quote = raw_value.chars().next().unwrap_or('"');
+            raw_value[1..].split(quote).next().unwrap_or("").trim()
+        } else {
+            raw_value
+                .find(" #")
+                .map(|idx| raw_value[..idx].trim_end())
+                .unwrap_or(raw_value)
+        };
+        entries.push((name.to_ascii_uppercase(), value.to_string()));
+    }
+    entries
+}
+
+/// Maps a `.env` variable name to its provider ID.
+fn dotenv_provider_for(name: &str) -> Option<&'static str> {
+    DOTENV_KEY_PROVIDERS
+        .iter()
+        .find(|(env_name, _)| *env_name == name)
+        .map(|(_, provider)| *provider)
+}
+
+fn dotenv_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join(".env"));
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        for dir in exe.ancestors().skip(1).take(6) {
+            candidates.push(dir.join(".env"));
+        }
+    }
+    candidates
+}
+
+/// Imports known API keys from the nearest `.env` file into OS storage. A key already saved
+/// by the user (Settings -> AI Models) is never replaced. Returns the number of keys imported.
+pub fn import_dotenv_keys() -> usize {
+    let Some(path) = dotenv_candidates().into_iter().find(|p| p.is_file()) else {
+        return 0;
+    };
+    let Ok(text) = fs::read_to_string(path) else {
+        return 0;
+    };
+    let mut imported = 0;
+    for (name, value) in parse_dotenv(&text) {
+        let Some(provider) = dotenv_provider_for(&name) else {
+            continue;
+        };
+        if value.is_empty() || load_api_key(provider).is_some() {
+            continue;
+        }
+        if store_api_key(provider, &value).is_ok() {
+            imported += 1;
+        }
+    }
+    imported
+}
+
 /// Redacts common API key prefixes and bearer secrets before writing diagnostics or logs.
 pub fn redact_sensitive_tokens(text: &str) -> String {
     text.split_whitespace()
@@ -186,6 +285,33 @@ mod tests {
 
     #[test]
     fn target_name_normalizes_provider_case() {
-        assert_eq!(target_name("  Gemini "), "OpenCluely:BYOK:gemini");
+        assert_eq!(target_name("  Gemini "), "Stealth-Screen:BYOK:gemini");
+    }
+
+    #[test]
+    fn parse_dotenv_reads_quotes_comments_export_and_blank_values() {
+        let text = "# comment\n\nGEMINI_API_KEY=AIza-demo\nexport GROQ_API_KEY=\"gsk_quoted\"\nNVIDIA_API_KEY='nvapi-quoted' # trailing\nOPENAI_API_KEY=\nMALFORMED LINE\n";
+        let parsed = parse_dotenv(text);
+        assert_eq!(
+            parsed,
+            vec![
+                ("GEMINI_API_KEY".to_string(), "AIza-demo".to_string()),
+                ("GROQ_API_KEY".to_string(), "gsk_quoted".to_string()),
+                ("NVIDIA_API_KEY".to_string(), "nvapi-quoted".to_string()),
+                ("OPENAI_API_KEY".to_string(), String::new()),
+            ]
+        );
+    }
+
+    #[test]
+    fn dotenv_names_map_to_provider_ids() {
+        assert_eq!(dotenv_provider_for("GEMINI_API_KEY"), Some("gemini"));
+        assert_eq!(dotenv_provider_for("GROQ_API_KEY"), Some("groq"));
+        assert_eq!(dotenv_provider_for("NVIDIA_API_KEY"), Some("nvidia"));
+        assert_eq!(
+            dotenv_provider_for("AZURE_SPEECH_REGION"),
+            Some("azure_region")
+        );
+        assert_eq!(dotenv_provider_for("WHISPER_COMMAND"), None);
     }
 }

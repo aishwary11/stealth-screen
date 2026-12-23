@@ -188,7 +188,7 @@ fn apply_ns_window_properties(
     let focusable = allow_focus || !config.non_activating;
     let _ = window.set_focusable(focusable);
 
-    // If locking focus away from a currently active key window, deactivate OpenCluely cleanly so
+    // If locking focus away from a currently active key window, deactivate Stealth-Screen cleanly so
     // the user's IDE or browser immediately regains focus while overlays remain visible.
     if !focusable && ns_window.isKeyWindow() {
         NSApplication::sharedApplication(mtm).deactivate();

@@ -80,7 +80,7 @@ impl ScreenGrabber for MacosScreenGrabber {
         if !has_screen_recording_access() {
             let _ = request_screen_recording_access();
             return Err(
-                "macOS Screen Recording permission required. Enable OpenCluely in System Settings > Privacy & Security > Screen & System Audio Recording, then try again."
+                "macOS Screen Recording permission required. Enable Stealth-Screen in System Settings > Privacy & Security > Screen & System Audio Recording, then try again."
                     .to_string(),
             );
         }

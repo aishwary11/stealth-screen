@@ -212,7 +212,7 @@ describe('Onboarding Step 2 API key setup', () => {
           stars: 1229,
           downloads: 10626,
           forks: 289,
-          repoUrl: 'https://github.com/TechyCSR/OpenCluely',
+          repoUrl: 'https://github.com/aishwary11/Stealth-Screen',
         },
         onSaveKey,
         onOpenUrl,
@@ -221,7 +221,7 @@ describe('Onboarding Step 2 API key setup', () => {
     });
     flushSync();
 
-    expect(target.textContent).toContain('@OpenCluely V2');
+    expect(target.textContent).toContain('Stealth-Screen');
     expect(target.querySelector('.opaque-mode')).not.toBeNull();
     expect(target.textContent).toContain('Initializing Invisible Copilot');
     expect(target.textContent).toContain('1,229 stars');
@@ -236,11 +236,11 @@ describe('Onboarding Step 2 API key setup', () => {
     expect(target.textContent).toContain('Stealth Screen & Focus');
     expect(target.textContent).toContain('Snip & Code Auto-Type');
 
-    const repoBadge = target.querySelector('button[title="Open TechyCSR/OpenCluely on GitHub"]') as HTMLButtonElement;
+    const repoBadge = target.querySelector('button[title="Open aishwary11/Stealth-Screen on GitHub"]') as HTMLButtonElement;
     expect(repoBadge.textContent).toContain('1,229');
     expect(repoBadge.textContent).toContain('10,626');
     repoBadge.click();
-    expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/TechyCSR/OpenCluely');
+    expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/aishwary11/Stealth-Screen');
 
     const continueBtn = Array.from(target.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Continue')
@@ -248,9 +248,9 @@ describe('Onboarding Step 2 API key setup', () => {
     continueBtn.click();
     flushSync();
 
-    expect(target.textContent).toContain('gemini API Key');
+    expect(target.textContent).toContain('groq API Key');
     const keyInput = target.querySelector('input[type="password"]') as HTMLInputElement;
-    keyInput.value = 'AIza-demo-test-key';
+    keyInput.value = 'gsk-demo-test-key';
     keyInput.dispatchEvent(new Event('input', { bubbles: true }));
     flushSync();
 
@@ -260,7 +260,7 @@ describe('Onboarding Step 2 API key setup', () => {
     saveKeyBtn.click();
     flushSync();
 
-    expect(onSaveKey).toHaveBeenCalledWith('gemini', 'AIza-demo-test-key');
+    expect(onSaveKey).toHaveBeenCalledWith('groq', 'gsk-demo-test-key');
 
     unmount(instance);
     target.remove();
@@ -420,7 +420,7 @@ describe('AnswerDeck auto-type Play/Pause/End & Pill settings click', () => {
 });
 
 describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper controls', () => {
-  it('renders single-session multi-source turns, loading state, voice button, New Session, and @TechyCSR link', () => {
+  it('renders single-session multi-source turns, loading state, voice button, New Session, and @aishwary11 link', () => {
     const target = document.createElement('div');
     document.body.appendChild(target);
 
@@ -489,8 +489,9 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     expect(target.textContent).toContain('def two_sum');
     expect(target.querySelector('.prose-hud')?.textContent).not.toContain('def two_sum');
     expect(target.textContent).toContain('2/2 · Chat 2');
-    expect(target.textContent).toContain('@TechyCSR');
-    expect(target.textContent).toContain('@OpenCluely');
+    expect(target.textContent).toContain('@aishwary11');
+    expect(target.textContent).not.toContain('TechyCSR');
+    expect(target.textContent).not.toContain('OpenCluely');
 
     const prevChatBtn = target.querySelector('button[title="Previous saved chat"]') as HTMLButtonElement;
     prevChatBtn.click();
@@ -535,16 +536,10 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     expect(onDeleteSession).toHaveBeenCalledWith('c2');
 
     const authorBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('@TechyCSR')
+      b.textContent?.includes('@aishwary11')
     ) as HTMLButtonElement;
     authorBtn.click();
-    expect(onOpenUrl).toHaveBeenCalledWith('https://techycsr.dev');
-
-    const xBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('@OpenCluely')
-    ) as HTMLButtonElement;
-    xBtn.click();
-    expect(onOpenUrl).toHaveBeenCalledWith('https://x.com/OpenCluely');
+    expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/aishwary11');
 
     unmount(instance);
     target.remove();
@@ -586,7 +581,7 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
           stars: 1229,
           downloads: 10626,
           forks: 289,
-          repoUrl: 'https://github.com/TechyCSR/OpenCluely',
+          repoUrl: 'https://github.com/aishwary11/Stealth-Screen',
         },
         logs: [
           { id: 1, timestampMs: 1700000000000, level: 'ERROR', source: 'ai::router', message: 'test err' },
@@ -611,10 +606,10 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     expect(target.querySelector('button[title="Start from the Onboarding setup screen"]')).toBeNull();
-    const starsBtn = target.querySelector('button[title="Star TechyCSR/OpenCluely on GitHub"]') as HTMLButtonElement;
+    const starsBtn = target.querySelector('button[title="Star aishwary11/Stealth-Screen on GitHub"]') as HTMLButtonElement;
     expect(starsBtn.textContent).toContain('1,229');
     starsBtn.click();
-    expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/TechyCSR/OpenCluely');
+    expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/aishwary11/Stealth-Screen');
 
     const resetBtn = target.querySelector('button[title="Reset all settings to default values"]') as HTMLButtonElement;
     resetBtn.click();
@@ -653,8 +648,9 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     expect(onRefreshLogs).toHaveBeenCalledTimes(1);
     expect(target.textContent).toContain('Quick Start (0 to 10 Workflow)');
     expect(target.textContent).toContain('test err');
-    expect(target.textContent).toContain('@TechyCSR');
-    expect(target.textContent).toContain('@OpenCluely');
+    expect(target.textContent).toContain('@aishwary11');
+    expect(target.textContent).not.toContain('TechyCSR');
+    expect(target.textContent).not.toContain('OpenCluely');
 
     const onboardingBtn = Array.from(target.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Start from Onboarding')
@@ -667,20 +663,20 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     ) as HTMLButtonElement;
     aboutTab.click();
     flushSync();
-    expect(target.textContent).toContain('@OpenCluely V2');
+    expect(target.textContent).toContain('Stealth-Screen');
     expect(target.textContent).toContain('Author & Maintainer');
-    expect(target.textContent).toContain('Website · techycsr.dev');
-    const websiteBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Website · techycsr.dev')
+    expect(target.textContent).toContain('GitHub · @aishwary11');
+    const githubBtn = Array.from(target.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('GitHub · @aishwary11')
     ) as HTMLButtonElement;
-    websiteBtn.click();
-    expect(onOpenUrl).toHaveBeenCalledWith('https://techycsr.dev');
+    githubBtn.click();
+    expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/aishwary11');
 
-    const xBtn = Array.from(target.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('@OpenCluely')
+    const repoBtn = Array.from(target.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Stealth-Screen Repo')
     ) as HTMLButtonElement;
-    xBtn.click();
-    expect(onOpenUrl).toHaveBeenCalledWith('https://x.com/OpenCluely');
+    repoBtn.click();
+    expect(onOpenUrl).toHaveBeenCalledWith('https://github.com/aishwary11/Stealth-Screen');
 
     unmount(instance);
     target.remove();
@@ -1267,7 +1263,7 @@ describe('Single-session AnswerDeck, Voice Input, Guide & Logs, and Whisper cont
     flushSync();
 
     const headerCheckBtn = target.querySelector(
-      'button[title="Check for the latest OpenCluely version"]'
+      'button[title="Check for the latest Stealth-Screen version"]'
     ) as HTMLButtonElement | null;
     expect(headerCheckBtn).not.toBeNull();
     expect(headerCheckBtn!.textContent).toContain('Check Updates');

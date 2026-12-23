@@ -202,7 +202,7 @@
     ></div>
 
     {#if showLoader}
-      <!-- @OpenCluely Brand Splash Loader -->
+      <!-- Stealth-Screen Brand Splash Loader -->
       <div class="relative z-10 flex-1 flex flex-col justify-between p-6">
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
@@ -211,7 +211,7 @@
         >
           <div class="inline-flex items-center gap-1.5 text-[11px] font-mono text-slate-400 pointer-events-none">
             <GripHorizontal class="w-3.5 h-3.5 text-slate-500" />
-            <span>@OpenCluely V2</span>
+            <span>Stealth-Screen</span>
           </div>
           <button
             type="button"
@@ -233,7 +233,7 @@
           <div class="space-y-1.5">
             <div class="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-0.5 text-[11px] font-mono text-emerald-200">
               <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 led-pulse"></span>
-              <span>@OpenCluely V2</span>
+              <span>Stealth-Screen</span>
             </div>
             <h1 class="text-xl font-semibold tracking-tight text-white">
               Initializing Invisible Copilot
@@ -255,7 +255,7 @@
               ></div>
             </div>
             <div class="text-[10px] font-mono text-slate-500">
-              Loading @OpenCluely · {loadProgress}%
+              Loading Stealth-Screen · {loadProgress}%
             </div>
           </div>
 
@@ -281,18 +281,10 @@
         <div class="flex items-center justify-center gap-4 text-[10px] text-slate-500">
           <button
             type="button"
-            onclick={() => onOpenUrl?.('https://techycsr.dev')}
+            onclick={() => onOpenUrl?.('https://github.com/aishwary11')}
             class="hover:text-emerald-300 transition-colors cursor-pointer"
           >
-            @TechyCSR
-          </button>
-          <span>·</span>
-          <button
-            type="button"
-            onclick={() => onOpenUrl?.('https://x.com/OpenCluely')}
-            class="hover:text-emerald-300 transition-colors cursor-pointer"
-          >
-            X @OpenCluely
+            @aishwary11
           </button>
         </div>
       </div>
@@ -312,7 +304,7 @@
                 <Sparkles class="w-3.5 h-3.5 text-emerald-300" />
               </div>
               <div>
-                <div class="text-xs font-semibold tracking-wide text-white leading-tight">@OpenCluely V2</div>
+                <div class="text-xs font-semibold tracking-wide text-white leading-tight">Stealth-Screen</div>
                 <div class="text-[9px] font-mono text-slate-400 leading-tight">First-Time Setup</div>
               </div>
             </div>
@@ -352,9 +344,9 @@
 
                   <button
                     type="button"
-                    onclick={() => onOpenUrl?.(githubStats?.repoUrl ?? 'https://github.com/TechyCSR/OpenCluely')}
+                    onclick={() => onOpenUrl?.(githubStats?.repoUrl ?? 'https://github.com/aishwary11/Stealth-Screen')}
                     class="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/35 hover:bg-black/55 px-2.5 py-0.5 text-[10px] font-mono transition-colors cursor-pointer"
-                    title="Open TechyCSR/OpenCluely on GitHub"
+                    title="Open aishwary11/Stealth-Screen on GitHub"
                   >
                     <span class="inline-flex items-center gap-1 text-amber-300">
                       <Star class="w-3 h-3 fill-amber-300" />
@@ -373,7 +365,7 @@
 
                 <h1 class="text-lg font-semibold text-white">Undetectable AI Copilot Built for Live Screens</h1>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                  Zero accounts, zero telemetry. OpenCluely hides from Zoom, Teams, Meet, Discord & OBS, hears audio invisibly offline, and types clean code without touching your clipboard.
+                  Zero accounts, zero telemetry. Stealth-Screen hides from Zoom, Teams, Meet, Discord & OBS, hears audio invisibly offline, and types clean code without touching your clipboard.
                 </p>
               </div>
 
@@ -408,7 +400,7 @@
                 <div>
                   <h1 class="text-lg font-semibold text-white">Connect Your AI Engine</h1>
                   <p class="text-xs text-slate-400 mt-0.5">
-                    Pick a default provider & paste your key, or switch anytime among 7 providers in Settings (<kbd class="font-mono text-slate-200">{osLabels.settingsKey}</kbd>).
+                    Pick a default provider & paste your key, or switch anytime among 10 providers in Settings (<kbd class="font-mono text-slate-200">{osLabels.settingsKey}</kbd>).
                   </p>
                 </div>
                 <div class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-400/30">
@@ -639,17 +631,10 @@
             </button>
             <button
               type="button"
-              onclick={() => onOpenUrl?.('https://techycsr.dev')}
+              onclick={() => onOpenUrl?.('https://github.com/aishwary11')}
               class="text-[10px] text-slate-500 hover:text-emerald-300 transition-colors cursor-pointer"
             >
-              @TechyCSR
-            </button>
-            <button
-              type="button"
-              onclick={() => onOpenUrl?.('https://x.com/OpenCluely')}
-              class="text-[10px] text-slate-500 hover:text-emerald-300 transition-colors cursor-pointer"
-            >
-              X @OpenCluely
+              @aishwary11
             </button>
           </div>
 
@@ -667,7 +652,7 @@
               onclick={finish}
               class="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 px-4 py-1.5 text-xs font-semibold text-slate-950 transition-all cursor-pointer shadow-sm shadow-emerald-950/50"
             >
-              Launch OpenCluely <ArrowRight class="w-3.5 h-3.5" />
+              Launch Stealth-Screen <ArrowRight class="w-3.5 h-3.5" />
             </button>
           {/if}
         </div>

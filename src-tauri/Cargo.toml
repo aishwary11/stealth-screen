@@ -1,14 +1,14 @@
 [package]
-name = "opencluely"
+name = "stealth-screen"
 version = "2.1.0"
 description = "Private stealth desktop AI copilot built with Tauri v2 and Rust"
-authors = ["TechyCSR", "OpenCluely Contributors"]
+authors = ["aishwary11", "Stealth-Screen Contributors"]
 license = "MIT"
 edition = "2024"
 rust-version = "1.92"
 
 [lib]
-name = "opencluely_lib"
+name = "stealth_screen_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 # Optional GPU backends for local Whisper. The default build stays CPU-only, so the
@@ -32,8 +32,8 @@ tokio = { version = "1", features = ["full"] }
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-base64 = "0.22"
-sha2 = "0.10"
+base64 = "0.23"
+sha2 = "0.11"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 reqwest = { version = "0.13", features = ["json", "stream", "multipart"] }
 eventsource-stream = "0.2"
@@ -44,8 +44,8 @@ whisper-rs = "0.16"
 tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]
-wasapi = "0.27"
-windows = { version = "0.62", features = [
+wasapi = "0.28"
+windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",

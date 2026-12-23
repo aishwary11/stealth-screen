@@ -555,6 +555,9 @@ async fn connect(config: &GeminiLiveConfig) -> Result<LiveSocket, SessionEnd> {
     // The TLS connector needs a process default rustls provider. rustls cannot choose one alone
     // here (reqwest turns on aws-lc-rs, the updater turns on ring), and the updater installs ring
     // only when it checks for updates. Install the same one, so a session never waits on a check.
+    // rustls 0.23.48+ deprecates the ring provider (no post-quantum key exchange), but the
+    // updater enables ring, so keep installing ring to match the provider the process uses.
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     match timeout(CONNECT_TIMEOUT, tokio_tungstenite::connect_async(request)).await {
         Err(_) => Err(SessionEnd::Lost("connection timed out".to_string())),

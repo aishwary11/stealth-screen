@@ -149,7 +149,7 @@ jobs:
       - name: Upload Windows build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: opencluely-v2-windows-x64
+          name: stealth-screen-windows-x64
           path: release-artifacts-windows/*
           retention-days: 30
 
@@ -283,14 +283,14 @@ jobs:
           cp "$DMG_PATH" "$STAGING/$DMG_NAME"
           shasum -a 256 "$STAGING/$DMG_NAME" | awk -v name="$DMG_NAME" '{print tolower($1) "  " name}' > "$STAGING/SHA256SUMS.macos-${{ matrix.suffix }}.txt"
 
-          TAR_PATH="$BUNDLE_DIR/macos/OpenCluely.app.tar.gz"
-          TAR_OUT="OpenCluely_${VERSION}_${{ matrix.suffix }}.app.tar.gz"
+          TAR_PATH="$BUNDLE_DIR/macos/Stealth-Screen.app.tar.gz"
+          TAR_OUT="Stealth-Screen_${VERSION}_${{ matrix.suffix }}.app.tar.gz"
           if [ -f "$TAR_PATH" ]; then
             cp "$TAR_PATH" "$STAGING/$TAR_OUT"
             shasum -a 256 "$STAGING/$TAR_OUT" | awk -v name="$TAR_OUT" '{print tolower($1) "  " name}' >> "$STAGING/SHA256SUMS.macos-${{ matrix.suffix }}.txt"
           fi
 
-          SIG_PATH="$BUNDLE_DIR/macos/OpenCluely.app.tar.gz.sig"
+          SIG_PATH="$BUNDLE_DIR/macos/Stealth-Screen.app.tar.gz.sig"
           if [ -f "$SIG_PATH" ]; then
             cp "$SIG_PATH" "$STAGING/${TAR_OUT}.sig"
           fi
@@ -298,7 +298,7 @@ jobs:
       - name: Upload macOS build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: opencluely-v2-macos-${{ matrix.suffix }}
+          name: stealth-screen-macos-${{ matrix.suffix }}
           path: release-artifacts-macos-${{ matrix.suffix }}/*
           retention-days: 30
 
@@ -369,8 +369,8 @@ jobs:
             $handle = $null
             if ($entry -match '(?:\d+\+)?([A-Za-z0-9-]+)@users\.noreply\.github\.com') {
               $handle = "@$($Matches[1])"
-            } elseif ($entry -match 'csr\.info\.in@gmail\.com|^CSR\|') {
-              $handle = "@TechyCSR"
+            } elseif ($entry -match 'aishwary46@gmail\.com|^Aishwary\|') {
+              $handle = "@aishwary11"
             } elseif ($entry -match 'ypranay56@gmail\.com|^Dev-On-Repeat\|') {
               $handle = "@Dev-On-Repeat"
             } elseif ($entry -match '^([^|<]+)') {
@@ -384,12 +384,7 @@ jobs:
           }
 
           $lines = @(
-            "## OpenCluely $tag"
-            ""
-            "### Quick Install"
-            ""
-            "- **Windows (CMD / PowerShell):** ``powershell -NoProfile -Command `"irm https://opencluely.techycsr.dev/install-win.ps1 | iex`"``"
-            "- **macOS (Terminal, Apple Silicon & Intel):** ``curl -fsSL https://opencluely.techycsr.dev/install-mac.sh | bash``"
+            "## Stealth-Screen $tag"
             ""
             "### Downloads"
           )
@@ -402,7 +397,7 @@ jobs:
             "<summary>Manual install troubleshooting (if needed)</summary>"
             ""
             "- **Windows SmartScreen:** Click **More info -> Run anyway**."
-            "- **macOS manual .dmg:** Drag **OpenCluely.app** to **Applications**; if blocked, run ``xattr -cr /Applications/OpenCluely.app``."
+            "- **macOS manual .dmg:** Drag **Stealth-Screen.app** to **Applications**; if blocked, run ``xattr -cr /Applications/Stealth-Screen.app``."
             "- **macOS permissions:** Allow **Screen & System Audio Recording** and **Microphone** in Onboarding (plus **Accessibility** for Auto-Type)."
             ""
             "</details>"
@@ -423,19 +418,19 @@ jobs:
           if ($exe -and (Test-Path "$($exe.FullName).sig")) {
             $platforms["windows-x86_64"] = @{
               signature = (Get-Content "$($exe.FullName).sig" -Raw).Trim()
-              url       = "https://github.com/TechyCSR/OpenCluely/releases/download/$tag/$($exe.Name)"
+              url       = "https://github.com/aishwary11/Stealth-Screen/releases/download/$tag/$($exe.Name)"
             }
           }
           if ($armTar -and (Test-Path "$($armTar.FullName).sig")) {
             $platforms["darwin-aarch64"] = @{
               signature = (Get-Content "$($armTar.FullName).sig" -Raw).Trim()
-              url       = "https://github.com/TechyCSR/OpenCluely/releases/download/$tag/$($armTar.Name)"
+              url       = "https://github.com/aishwary11/Stealth-Screen/releases/download/$tag/$($armTar.Name)"
             }
           }
           if ($x64Tar -and (Test-Path "$($x64Tar.FullName).sig")) {
             $platforms["darwin-x86_64"] = @{
               signature = (Get-Content "$($x64Tar.FullName).sig" -Raw).Trim()
-              url       = "https://github.com/TechyCSR/OpenCluely/releases/download/$tag/$($x64Tar.Name)"
+              url       = "https://github.com/aishwary11/Stealth-Screen/releases/download/$tag/$($x64Tar.Name)"
             }
           }
 
@@ -452,7 +447,7 @@ jobs:
       - name: Upload combined release bundle artifact
         uses: actions/upload-artifact@v4
         with:
-          name: opencluely-v2-release-bundle
+          name: stealth-screen-release-bundle
           path: release-artifacts/*
           retention-days: 30
 
@@ -461,7 +456,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: 'OpenCluely ${{ github.ref_name }}'
+          name: 'Stealth-Screen ${{ github.ref_name }}'
           body_path: RELEASE_NOTES.md
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}

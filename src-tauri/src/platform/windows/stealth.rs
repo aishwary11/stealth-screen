@@ -760,7 +760,7 @@ mod tests {
             CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
                 w!("STATIC"),
-                w!("OpenCluelyHiddenTest"),
+                w!("StealthScreenHiddenTest"),
                 WS_POPUP,
                 0,
                 0,
@@ -783,7 +783,7 @@ mod tests {
             CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
                 w!("STATIC"),
-                w!("OpenCluelyPopupTest"),
+                w!("StealthScreenPopupTest"),
                 WS_POPUP,
                 0,
                 0,

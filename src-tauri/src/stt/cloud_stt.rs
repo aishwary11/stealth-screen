@@ -61,7 +61,7 @@ struct AzureSttResponse {
     display_text: Option<String>,
 }
 
-/// Maps a bare ISO 639-1 code (what whisper.cpp and the rest of OpenCluely use, e.g. "hi", "ja")
+/// Maps a bare ISO 639-1 code (what whisper.cpp and the rest of Stealth-Screen use, e.g. "hi", "ja")
 /// to the BCP-47 locale Azure Speech-to-Text's REST API requires. Before, every non-English
 /// code (every value `whisper_language` can hold besides "en"/"auto") went to Azure unchanged,
 /// so Azure rejected it as an unsupported locale. A code that already has a region (e.g.
@@ -100,6 +100,25 @@ fn azure_stt_locale(language: &str) -> &str {
         "fi" => "fi-FI",
         "da" => "da-DK",
         "no" | "nb" => "nb-NO",
+        "cs" => "cs-CZ",
+        "sk" => "sk-SK",
+        "hu" => "hu-HU",
+        "ro" => "ro-RO",
+        "bg" => "bg-BG",
+        "el" => "el-GR",
+        "hr" => "hr-HR",
+        "sr" => "sr-RS",
+        "sl" => "sl-SI",
+        "lt" => "lt-LT",
+        "lv" => "lv-LV",
+        "et" => "et-EE",
+        "ca" => "ca-ES",
+        "ur" => "ur-PK",
+        "fa" => "fa-IR",
+        "ms" => "ms-MY",
+        "tl" => "fil-PH",
+        "sw" => "sw-KE",
+        "af" => "af-ZA",
         other => other,
     }
 }
@@ -230,6 +249,9 @@ mod tests {
         assert_eq!(azure_stt_locale("hi"), "hi-IN");
         assert_eq!(azure_stt_locale("ja"), "ja-JP");
         assert_eq!(azure_stt_locale("zh"), "zh-CN");
+        assert_eq!(azure_stt_locale("cs"), "cs-CZ");
+        assert_eq!(azure_stt_locale("tl"), "fil-PH");
+        assert_eq!(azure_stt_locale("sw"), "sw-KE");
         // A code that already carries a region passes through unchanged.
         assert_eq!(azure_stt_locale("en-GB"), "en-GB");
         // An unmapped code is passed through rather than guessed at.

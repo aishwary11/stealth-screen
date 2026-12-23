@@ -154,7 +154,7 @@ impl UpdaterRuntime {
                 if let Ok(mut slot) = self.pending_update.lock() {
                     *slot = Some(update);
                 }
-                info!(version = %version, "new OpenCluely release available");
+                info!(version = %version, "new Stealth-Screen release available");
                 self.update_and_emit(app, |s| {
                     s.status = "available";
                     s.available_version = Some(version);
@@ -458,7 +458,7 @@ pub fn format_check_error(err: &UpdaterError) -> String {
             format!("No update package is published yet for `{target}`.")
         }
         UpdaterError::TempDirNotOnSameMountPoint => {
-            "Move OpenCluely into /Applications (writable volume) before installing updates."
+            "Move Stealth-Screen into /Applications (writable volume) before installing updates."
                 .to_string()
         }
         other => format!("Could not check for updates: {other}"),

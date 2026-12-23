@@ -6,7 +6,7 @@
 @import "katex/dist/katex.min.css";
 
 @font-face {
-  font-family: "OpenCluelySystemInter";
+  font-family: "StealthScreenInter";
   src: local("Inter");
 }
 
@@ -18,7 +18,7 @@
     --hud-opaque-bg: #11141b;
     --hud-border: rgba(255, 255, 255, 0.12);
     --hud-border-subtle: rgba(255, 255, 255, 0.07);
-    font-family: "OpenCluelySystemInter", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: "StealthScreenInter", "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   }
 
   html,

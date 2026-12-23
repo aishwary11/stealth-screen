@@ -68,7 +68,7 @@ export function getGlobalShortcutsForOs(os?: string | null): readonly ShortcutMe
   return [
     { keys: labels.snapKey, action: 'Snap full screen & solve' },
     { keys: labels.snipKey, action: 'Snip screen area & solve' },
-    { keys: labels.hideKey, action: 'Hide / show OpenCluely' },
+    { keys: labels.hideKey, action: 'Hide / show Stealth-Screen' },
     { keys: labels.clickThroughKey, action: 'Click through overlay toggle' },
     { keys: labels.micKey, action: 'Start / stop voice listening' },
     { keys: labels.chatKey, action: 'Open Answer & Chat box' },

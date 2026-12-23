@@ -23,6 +23,9 @@ pub enum LlmProviderId {
     Openrouter,
     Openai,
     Anthropic,
+    Deepseek,
+    Xai,
+    Nvidia,
     Ollama,
     Custom,
 }
@@ -135,37 +138,55 @@ impl Default for AppSettings {
             routes: vec![
                 ProviderRoute {
                     provider: LlmProviderId::Gemini,
-                    model: "gemini-2.5-flash".to_string(),
+                    model: DEFAULT_GEMINI_MODEL.to_string(),
                     base_url: None,
-                    enabled: true,
+                    enabled: false,
                 },
                 ProviderRoute {
                     provider: LlmProviderId::Groq,
                     model: DEFAULT_GROQ_MODEL.to_string(),
                     base_url: None,
-                    enabled: false,
+                    enabled: true,
                 },
                 ProviderRoute {
                     provider: LlmProviderId::Openrouter,
-                    model: "openrouter/auto".to_string(),
+                    model: DEFAULT_OPENROUTER_MODEL.to_string(),
                     base_url: None,
                     enabled: false,
                 },
                 ProviderRoute {
                     provider: LlmProviderId::Openai,
-                    model: "gpt-4.1-mini".to_string(),
+                    model: DEFAULT_OPENAI_MODEL.to_string(),
                     base_url: None,
                     enabled: false,
                 },
                 ProviderRoute {
                     provider: LlmProviderId::Anthropic,
-                    model: "claude-sonnet-4-20250514".to_string(),
+                    model: DEFAULT_ANTHROPIC_MODEL.to_string(),
                     base_url: None,
                     enabled: false,
                 },
                 ProviderRoute {
+                    provider: LlmProviderId::Deepseek,
+                    model: DEFAULT_DEEPSEEK_MODEL.to_string(),
+                    base_url: None,
+                    enabled: false,
+                },
+                ProviderRoute {
+                    provider: LlmProviderId::Xai,
+                    model: DEFAULT_XAI_MODEL.to_string(),
+                    base_url: None,
+                    enabled: false,
+                },
+                ProviderRoute {
+                    provider: LlmProviderId::Nvidia,
+                    model: DEFAULT_NVIDIA_MODEL.to_string(),
+                    base_url: None,
+                    enabled: true,
+                },
+                ProviderRoute {
                     provider: LlmProviderId::Ollama,
-                    model: "qwen2.5-coder:7b".to_string(),
+                    model: DEFAULT_OLLAMA_MODEL.to_string(),
                     base_url: Some("http://127.0.0.1:11434".to_string()),
                     enabled: false,
                 },
@@ -185,16 +206,71 @@ impl Default for AppSettings {
     }
 }
 
-/// Groq model for new Groq routes. Groq names it as the replacement for the retired model.
-const DEFAULT_GROQ_MODEL: &str = "openai/gpt-oss-120b";
+const DEFAULT_GEMINI_MODEL: &str = "gemini-helium";
+const DEFAULT_GROQ_MODEL: &str = "qwen/qwen3.8-27b";
+const DEFAULT_OPENROUTER_MODEL: &str = "prime-intellect/intellect-4:free";
+const DEFAULT_OPENAI_MODEL: &str = "gpt-6.3-astra";
+const DEFAULT_ANTHROPIC_MODEL: &str = "claude-opus-5-6";
+const DEFAULT_DEEPSEEK_MODEL: &str = "deepseek-flash";
+const DEFAULT_XAI_MODEL: &str = "grok-4.7";
+const DEFAULT_NVIDIA_MODEL: &str = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+const DEFAULT_OLLAMA_MODEL: &str = "qwen4:35b-a3b";
 /// Groq shut this model down on 2026-08-16, so a route that names it gets only errors.
 const RETIRED_GROQ_MODEL: &str = "llama-3.3-70b-versatile";
+
+/// Old default models that an upgrade replaces with the current latest model.
+fn latest_default_model(provider: LlmProviderId, model: &str) -> Option<&'static str> {
+    let model = model.trim();
+    match provider {
+        LlmProviderId::Gemini if model == "gemini-2.5-flash" => Some(DEFAULT_GEMINI_MODEL),
+        LlmProviderId::Groq if model == RETIRED_GROQ_MODEL || model == "openai/gpt-oss-120b" => {
+            Some(DEFAULT_GROQ_MODEL)
+        }
+        LlmProviderId::Openrouter if model == "openrouter/auto" => Some(DEFAULT_OPENROUTER_MODEL),
+        LlmProviderId::Openai if model == "gpt-4.1-mini" => Some(DEFAULT_OPENAI_MODEL),
+        LlmProviderId::Anthropic if model == "claude-sonnet-4-20250514" => {
+            Some(DEFAULT_ANTHROPIC_MODEL)
+        }
+        LlmProviderId::Deepseek if model == "deepseek-chat" => Some(DEFAULT_DEEPSEEK_MODEL),
+        LlmProviderId::Xai if model == "grok-4" => Some(DEFAULT_XAI_MODEL),
+        LlmProviderId::Nvidia
+            if model == "meta/llama-3.3-70b-instruct"
+                || model == "nvidia/nemotron-3.5-lightning-30b-a3b" =>
+        {
+            Some(DEFAULT_NVIDIA_MODEL)
+        }
+        LlmProviderId::Ollama if model == "qwen2.5-coder:7b" => Some(DEFAULT_OLLAMA_MODEL),
+        _ => None,
+    }
+}
+
+/// The old default had only Gemini active. Move that saved layout to the new default:
+/// Groq first, then NVIDIA NIM, with Gemini off. A layout the user changed on purpose
+/// (any other active route) stays as it is.
+fn migrate_gemini_only_default(mut settings: AppSettings) -> AppSettings {
+    let enabled: Vec<LlmProviderId> = settings
+        .routes
+        .iter()
+        .filter(|r| r.enabled)
+        .map(|r| r.provider)
+        .collect();
+    if enabled == [LlmProviderId::Gemini] {
+        for route in &mut settings.routes {
+            match route.provider {
+                LlmProviderId::Gemini => route.enabled = false,
+                LlmProviderId::Groq | LlmProviderId::Nvidia => route.enabled = true,
+                _ => {}
+            }
+        }
+    }
+    settings
+}
 
 /// Ensures missing default provider presets are present and never boots locked in click-through mode.
 pub fn normalize_loaded_settings(mut settings: AppSettings) -> AppSettings {
     for route in &mut settings.routes {
-        if route.provider == LlmProviderId::Groq && route.model.trim() == RETIRED_GROQ_MODEL {
-            route.model = DEFAULT_GROQ_MODEL.to_string();
+        if let Some(latest) = latest_default_model(route.provider, &route.model) {
+            route.model = latest.to_string();
         }
     }
     settings.stealth.click_through = false;
@@ -208,7 +284,7 @@ pub fn normalize_loaded_settings(mut settings: AppSettings) -> AppSettings {
             settings.routes.push(preset);
         }
     }
-    settings
+    migrate_gemini_only_default(settings)
 }
 
 pub fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -410,6 +486,74 @@ mod tests {
                 .iter()
                 .any(|r| r.provider == LlmProviderId::Groq && r.model == "qwen/qwen3.6-27b")
         );
+    }
+
+    #[test]
+    fn old_gemini_only_default_moves_to_groq_then_nvidia() {
+        let mut saved = AppSettings::default();
+        for route in &mut saved.routes {
+            route.enabled = route.provider == LlmProviderId::Gemini;
+        }
+        let normalized = normalize_loaded_settings(saved);
+        let enabled: Vec<LlmProviderId> = normalized
+            .routes
+            .iter()
+            .filter(|r| r.enabled)
+            .map(|r| r.provider)
+            .collect();
+        assert_eq!(enabled, vec![LlmProviderId::Groq, LlmProviderId::Nvidia]);
+    }
+
+    #[test]
+    fn deliberate_non_default_active_routes_stay_as_saved() {
+        let mut saved = AppSettings::default();
+        for route in &mut saved.routes {
+            route.enabled = matches!(
+                route.provider,
+                LlmProviderId::Gemini | LlmProviderId::Openai
+            );
+        }
+        let normalized = normalize_loaded_settings(saved);
+        let enabled: Vec<LlmProviderId> = normalized
+            .routes
+            .iter()
+            .filter(|r| r.enabled)
+            .map(|r| r.provider)
+            .collect();
+        assert_eq!(enabled, vec![LlmProviderId::Gemini, LlmProviderId::Openai]);
+    }
+
+    #[test]
+    fn saved_old_default_models_upgrade_to_the_latest_defaults() {
+        let old_models = [
+            (LlmProviderId::Gemini, "gemini-2.5-flash"),
+            (LlmProviderId::Groq, "openai/gpt-oss-120b"),
+            (LlmProviderId::Openrouter, "openrouter/auto"),
+            (LlmProviderId::Openai, "gpt-4.1-mini"),
+            (LlmProviderId::Anthropic, "claude-sonnet-4-20250514"),
+            (LlmProviderId::Deepseek, "deepseek-chat"),
+            (LlmProviderId::Xai, "grok-4"),
+            (
+                LlmProviderId::Nvidia,
+                "nvidia/nemotron-3.5-lightning-30b-a3b",
+            ),
+            (LlmProviderId::Ollama, "qwen2.5-coder:7b"),
+        ];
+        let mut saved = AppSettings::default();
+        for route in &mut saved.routes {
+            if let Some((_, old)) = old_models.iter().find(|(p, _)| *p == route.provider) {
+                route.model = (*old).to_string();
+            }
+        }
+        let normalized = normalize_loaded_settings(saved);
+        let defaults = AppSettings::default();
+        for provider in old_models.map(|(p, _)| p) {
+            assert_eq!(
+                model_of(&normalized, provider),
+                model_of(&defaults, provider),
+                "{provider:?}"
+            );
+        }
     }
 
     /// A saved settings file with a few values that differ from the defaults, changed by `edit`.

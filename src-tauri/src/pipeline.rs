@@ -1,5 +1,6 @@
 pub mod gemini_live_worker;
 
+use crate::ai::cancel::CancelToken;
 use crate::ai::providers::{ChatMessage, InferenceRequest};
 use crate::ai::router::{StreamDelta, run_with_failover};
 use crate::config::secrets;
@@ -541,6 +542,7 @@ impl PipelineRuntime {
         settings: &AppSettings,
         profile: &CandidateProfile,
         input: PromptRunInput,
+        cancel: Option<&CancelToken>,
         mut on_delta: F,
     ) -> Result<String, String>
     where
@@ -569,6 +571,7 @@ impl PipelineRuntime {
             &settings.routes,
             &input.request_id,
             &req,
+            cancel,
             |delta| {
                 if delta.kind == "chunk"
                     && let Some(t) = &delta.text
@@ -1010,7 +1013,7 @@ mod tests {
 
     #[test]
     fn history_updates_keep_the_auto_watch_baseline() {
-        let runtime = PipelineRuntime::new(std::env::temp_dir().join("opencluely-test-models"));
+        let runtime = PipelineRuntime::new(std::env::temp_dir().join("stealth-screen-test-models"));
         let seen = Some([7u8; 32]);
         *runtime.last_watch_hash.lock().unwrap() = seen;
 
@@ -1049,7 +1052,7 @@ mod tests {
     #[test]
     fn read_dropped_text_file_reads_valid_utf8_and_rejects_images() {
         let dir = std::env::temp_dir();
-        let file = dir.join("opencluely_drag_drop_test.txt");
+        let file = dir.join("stealth_screen_drag_drop_test.txt");
         std::fs::write(&file, "Senior Rust & TypeScript Engineer").expect("write test fixture");
         let loaded = read_dropped_text_file(&file).expect("read dropped text");
         assert_eq!(loaded, "Senior Rust & TypeScript Engineer");
