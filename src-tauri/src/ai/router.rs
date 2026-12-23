@@ -63,23 +63,18 @@ where
     }
 }
 
-/// Picks the routes to try, in order. Only active routes that can run are used, so a route
-/// with "Active" off never gets prompts while an active route can answer. When no active route
-/// can run, cloud routes that are not active but have a stored key are a silent backup, so a
-/// stored key never fails needlessly. Ollama and Custom routes run only when active.
+/// Picks the routes to try, in order. Active routes that can run come first. After them,
+/// any other cloud provider with a stored key is a silent backup, so a failed active route
+/// switches to any provider that can answer. Ollama and Custom routes run only when active.
 pub fn select_candidate_routes_with<F>(routes: &[ProviderRoute], has_key: F) -> Vec<ProviderRoute>
 where
     F: Fn(LlmProviderId) -> bool,
 {
-    let active: Vec<ProviderRoute> = routes
+    let mut candidates: Vec<ProviderRoute> = routes
         .iter()
         .filter(|r| r.enabled && route_is_usable(r, &has_key))
         .cloned()
         .collect();
-    if !active.is_empty() {
-        return active;
-    }
-    let mut backup: Vec<ProviderRoute> = Vec::new();
     for route in routes {
         if !route.enabled
             && !matches!(
@@ -87,12 +82,12 @@ where
                 LlmProviderId::Ollama | LlmProviderId::Custom
             )
             && has_key(route.provider)
-            && !backup.iter().any(|o| o.provider == route.provider)
+            && !candidates.iter().any(|o| o.provider == route.provider)
         {
-            backup.push(route.clone());
+            candidates.push(route.clone());
         }
     }
-    backup
+    candidates
 }
 
 fn route_has_credentials_with<F>(route: &ProviderRoute, has_key: &F) -> bool
@@ -281,6 +276,12 @@ where
                     });
                     return Err(safe_err);
                 }
+                tracing::warn!(
+                    provider = p_name,
+                    model = %route.model,
+                    error = %safe_err,
+                    "AI route failed before first token; trying next provider"
+                );
                 errors.push(format!("{p_name}: {safe_err}"));
             }
         }
@@ -313,15 +314,33 @@ mod tests {
     }
 
     #[test]
-    fn select_candidate_routes_uses_only_active_routes_that_can_run() {
+    fn select_candidate_routes_puts_active_first_then_keyed_fallbacks() {
         let routes = vec![
             route(LlmProviderId::Gemini, None, false),
             route(LlmProviderId::Groq, None, true),
+            route(LlmProviderId::Nvidia, None, true),
+            route(LlmProviderId::Openai, None, false),
         ];
-        // Both keys stored: the inactive Gemini route must not get the prompt.
-        let picked = select_candidate_routes_with(&routes, |_| true);
-        assert_eq!(picked.len(), 1);
-        assert_eq!(picked[0].provider, LlmProviderId::Groq);
+        // Active routes run first; keyed inactive backups come after them in route order.
+        let picked = select_candidate_routes_with(&routes, |p| {
+            matches!(
+                p,
+                LlmProviderId::Gemini
+                    | LlmProviderId::Groq
+                    | LlmProviderId::Nvidia
+                    | LlmProviderId::Openai
+            )
+        });
+        let providers: Vec<LlmProviderId> = picked.iter().map(|r| r.provider).collect();
+        assert_eq!(
+            providers,
+            vec![
+                LlmProviderId::Groq,
+                LlmProviderId::Nvidia,
+                LlmProviderId::Gemini,
+                LlmProviderId::Openai,
+            ]
+        );
     }
 
     #[test]

@@ -6,20 +6,21 @@ use std::time::Duration;
 use tauri::WebviewWindow;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongPtrW,
-    GetWindowRect, GetWindowThreadProcessId, HTCLIENT, HTTRANSPARENT, HWND_BOTTOM, HWND_NOTOPMOST,
-    HWND_TOPMOST, IDC_ARROW, IsWindowVisible, LWA_ALPHA, LoadCursorW, MA_NOACTIVATE,
-    SET_WINDOW_POS_FLAGS, SM_SWAPBUTTON, STYLESTRUCT, SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE,
-    SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER,
-    SWP_NOSIZE, SWP_NOZORDER, SetCursor, SetForegroundWindow, SetLayeredWindowAttributes,
-    SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow, WDA_EXCLUDEFROMCAPTURE,
-    WDA_NONE, WM_DISPLAYCHANGE, WM_DWMCOMPOSITIONCHANGED, WM_MOUSEACTIVATE, WM_NCDESTROY,
-    WM_NCHITTEST, WM_SETCURSOR, WM_SETTINGCHANGE, WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    GW_CHILD, GW_HWNDNEXT, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
+    GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HTCLIENT, HTTRANSPARENT,
+    HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible, LWA_ALPHA, MA_NOACTIVATE,
+    SET_WINDOW_POS_FLAGS, SM_SWAPBUTTON, SMTO_ABORTIFHUNG, SMTO_BLOCK, STYLESTRUCT, SW_HIDE,
+    SW_SHOW, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow,
+    SetLayeredWindowAttributes, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_DISPLAYCHANGE, WM_DWMCOMPOSITIONCHANGED,
+    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCDESTROY, WM_NCHITTEST, WM_SETCURSOR, WM_SETTINGCHANGE,
+    WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 const SUBCLASS_ID: usize = 0x0C10_E11A;
@@ -126,6 +127,88 @@ pub fn cursor_position_raw() -> Option<(i32, i32)> {
         Some((pt.x, pt.y))
     } else {
         None
+    }
+}
+
+fn window_pid(hwnd: HWND) -> u32 {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    pid
+}
+
+fn window_contains_point(hwnd: HWND, pt: POINT) -> bool {
+    let mut rect = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut rect) }.is_ok()
+        && pt.x >= rect.left
+        && pt.x < rect.right
+        && pt.y >= rect.top
+        && pt.y < rect.bottom
+}
+
+/// Finds the deepest visible child of `parent` that lies under the pointer.
+fn deepest_child_at_point(parent: HWND, pt: POINT) -> HWND {
+    let own_pid = unsafe { GetCurrentProcessId() };
+    let mut deepest = parent;
+    loop {
+        let mut next: Option<HWND> = None;
+        let mut child = unsafe { GetWindow(deepest, GW_CHILD).ok() };
+        while let Some(candidate) = child {
+            let is_own = window_pid(candidate) == own_pid;
+            if !is_own
+                && unsafe { IsWindowVisible(candidate).as_bool() }
+                && window_contains_point(candidate, pt)
+            {
+                next = Some(candidate);
+                break;
+            }
+            child = unsafe { GetWindow(candidate, GW_HWNDNEXT).ok() };
+        }
+        match next {
+            Some(child_hwnd) => deepest = child_hwnd,
+            None => return deepest,
+        }
+    }
+}
+
+/// Returns the top-most visible window of another process under the pointer, below `overlay_hwnd`.
+fn external_window_under_point(overlay_hwnd: HWND, pt: POINT) -> Option<HWND> {
+    let own_pid = unsafe { GetCurrentProcessId() };
+    let mut current = unsafe { GetWindow(overlay_hwnd, GW_HWNDNEXT).ok() };
+    while let Some(candidate) = current {
+        let ex_style = unsafe { GetWindowLongPtrW(candidate, GWL_EXSTYLE) };
+        let is_click_through = (ex_style & (WS_EX_TRANSPARENT.0 as isize)) != 0;
+        if window_pid(candidate) != own_pid
+            && !is_click_through
+            && unsafe { IsWindowVisible(candidate).as_bool() }
+            && window_contains_point(candidate, pt)
+        {
+            return Some(deepest_child_at_point(candidate, pt));
+        }
+        current = unsafe { GetWindow(candidate, GW_HWNDNEXT).ok() };
+    }
+    None
+}
+
+/// Lets the window under the overlay set the pointer shape, so the cursor stays that of the
+/// parent app and does not change while moving over the HUD.
+fn forward_parent_cursor(overlay_hwnd: HWND) {
+    let Some((cx, cy)) = cursor_position_raw() else {
+        return;
+    };
+    let Some(target) = external_window_under_point(overlay_hwnd, POINT { x: cx, y: cy }) else {
+        return;
+    };
+    let cursor_lparam = LPARAM((((WM_MOUSEMOVE as usize) << 16) | (HTCLIENT as usize)) as isize);
+    unsafe {
+        let _ = SendMessageTimeoutW(
+            target,
+            WM_SETCURSOR,
+            WPARAM(target.0 as usize),
+            cursor_lparam,
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            50,
+            None,
+        );
     }
 }
 
@@ -326,12 +409,10 @@ unsafe extern "system" fn overlay_subclass_proc(
         WM_SETCURSOR => {
             if CURSOR_LOCK.load(Ordering::Acquire) && hwnd_has_noactivate(hwnd) {
                 let hit_test = (lparam.0 & 0xFFFF) as u32;
-                if hit_test == HTCLIENT
-                    && let Ok(arrow) = unsafe { LoadCursorW(None, IDC_ARROW) }
-                {
-                    unsafe {
-                        let _ = SetCursor(Some(arrow));
-                    }
+                if hit_test == HTCLIENT {
+                    // Keep the pointer shape of the app under the overlay so hovering the HUD
+                    // does not reveal it. Swallow the message so Chromium cannot reset it.
+                    forward_parent_cursor(hwnd);
                     return LRESULT(1);
                 }
             }

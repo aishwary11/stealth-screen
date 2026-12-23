@@ -466,7 +466,7 @@
         <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-2">
             <p class="text-[11px] text-slate-400">
-              Enable ordered fallback providers. Keys save directly into {osLabels.credStore}.
+              Active models are tried first. If they fail, any other provider with a stored key is tried. Keys save directly into {osLabels.credStore}.
             </p>
             {#if keyStatus}
               <span class="text-[10px] font-medium truncate max-w-[320px] {keyStatusError ? 'text-rose-300' : 'text-emerald-300'}">{keyStatus}</span>
