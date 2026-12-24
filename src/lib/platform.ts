@@ -15,7 +15,6 @@ export interface OsLabels {
   pasteShortcut: string;
   snapKey: string;
   snipKey: string;
-  hideKey: string;
   clickThroughKey: string;
   micKey: string;
   chatKey: string;
@@ -36,7 +35,6 @@ export function getOsLabels(os?: string | null): OsLabels {
       pasteShortcut: 'Cmd+V',
       snapKey: 'Ctrl+Shift+S',
       snipKey: 'Ctrl+Shift+A',
-      hideKey: 'Ctrl+Shift+V',
       clickThroughKey: 'Ctrl+Option+A',
       micKey: 'Ctrl+Option+R',
       chatKey: 'Ctrl+Shift+C',
@@ -54,7 +52,6 @@ export function getOsLabels(os?: string | null): OsLabels {
     pasteShortcut: 'Ctrl+V',
     snapKey: 'Ctrl+Shift+S',
     snipKey: 'Ctrl+Shift+A',
-    hideKey: 'Ctrl+Shift+V',
     clickThroughKey: 'Alt+A',
     micKey: 'Alt+R',
     chatKey: 'Ctrl+Shift+C',
@@ -68,12 +65,11 @@ export function getGlobalShortcutsForOs(os?: string | null): readonly ShortcutMe
   return [
     { keys: labels.snapKey, action: 'Snap full screen & solve' },
     { keys: labels.snipKey, action: 'Snip screen area & solve' },
-    { keys: labels.hideKey, action: 'Hide / show Stealth-Screen' },
     { keys: labels.clickThroughKey, action: 'Click through overlay toggle' },
     { keys: labels.micKey, action: 'Start / stop voice listening' },
     { keys: labels.chatKey, action: 'Open Answer & Chat box' },
     { keys: labels.settingsKey, action: 'Open / close Settings' },
-    { keys: labels.panicKey, action: 'Hide everything & clear session' },
+    { keys: labels.panicKey, action: 'Clear session' },
     { keys: 'Esc', action: 'Stop auto-typing or cancel snip' },
   ];
 }

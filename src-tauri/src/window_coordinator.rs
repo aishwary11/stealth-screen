@@ -103,8 +103,9 @@ pub fn stealth_hw_changed(prev: &StealthConfig, next: &StealthConfig) -> bool {
 
 fn per_window_stealth_config(label: &str, config: &StealthConfig) -> StealthConfig {
     let mut cfg = config.clone();
-    // Interactive windows (`settings`, `onboarding`, `snipper`) must never become click-through.
-    if label != "pill" && label != "answer" {
+    // Only the answer deck becomes click-through. The toolbar, settings, onboarding and snipper
+    // must stay clickable so the user can always click the toolbar to turn click-through off.
+    if label != "answer" {
         cfg.click_through = false;
     }
     cfg
@@ -311,7 +312,7 @@ impl WindowCoordinator {
         Ok(snap)
     }
 
-    /// Restores the HUD if it was hidden via Ctrl+Shift+V or Panic Wipe when the user relaunches the app.
+    /// Restores the HUD on relaunch if the pill is not visible.
     pub fn ensure_hud_visible_on_relaunch(
         &self,
         app: &AppHandle,
@@ -336,7 +337,7 @@ impl WindowCoordinator {
     }
 
     /// Shows the HUD windows again after something outside the coordinator hid them all. The
-    /// updater plugin hides every window before it starts the installer, and the app keeps
+    /// another component hides every window, and the app keeps
     /// running when the installer does not start. A HUD that the user hid stays hidden.
     pub fn reshow_after_external_hide(
         &self,
@@ -389,7 +390,8 @@ impl WindowCoordinator {
                 .state
                 .lock()
                 .map_err(|_| "coordinator lock poisoned".to_string())?;
-            guard.hud_visible = false;
+            // Permanent stealth: panic clears every surface but never hides the toolbar.
+            guard.hud_visible = true;
             guard.answer_open = false;
             guard.settings_open = false;
             guard.snipper_open = false;
@@ -408,6 +410,9 @@ impl WindowCoordinator {
         }
 
         for label in ALL_OVERLAY_LABELS {
+            if label == "pill" {
+                continue;
+            }
             if let Some(win) = app.get_webview_window(label)
                 && let Err(err) = hide_instant(&win)
             {
@@ -1247,16 +1252,16 @@ mod tests {
     }
 
     #[test]
-    fn per_window_stealth_config_never_applies_click_through_to_settings_or_onboarding() {
+    fn per_window_stealth_config_never_applies_click_through_to_toolbar_or_dialogs() {
         let cfg = StealthConfig {
             click_through: true,
             ..Default::default()
         };
 
+        assert!(!per_window_stealth_config("pill", &cfg).click_through);
         assert!(!per_window_stealth_config("settings", &cfg).click_through);
         assert!(!per_window_stealth_config("onboarding", &cfg).click_through);
         assert!(!per_window_stealth_config("snipper", &cfg).click_through);
-        assert!(per_window_stealth_config("pill", &cfg).click_through);
         assert!(per_window_stealth_config("answer", &cfg).click_through);
     }
 

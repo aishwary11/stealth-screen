@@ -198,6 +198,20 @@ fn forward_parent_cursor(overlay_hwnd: HWND) {
     let Some(target) = external_window_under_point(overlay_hwnd, POINT { x: cx, y: cy }) else {
         return;
     };
+    // Forward mouse move first so Chromium/Electron re-evaluate the cursor shape
+    let mouse_lparam = LPARAM(((WM_MOUSEMOVE as usize) << 16) as isize);
+    unsafe {
+        let _ = SendMessageTimeoutW(
+            target,
+            WM_MOUSEMOVE,
+            WPARAM(target.0 as usize),
+            mouse_lparam,
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            50,
+            None,
+        );
+    }
+    // Then forward set cursor so the target applies its hit-test cursor
     let cursor_lparam = LPARAM((((WM_MOUSEMOVE as usize) << 16) | (HTCLIENT as usize)) as isize);
     unsafe {
         let _ = SendMessageTimeoutW(

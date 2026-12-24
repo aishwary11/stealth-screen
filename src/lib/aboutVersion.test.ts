@@ -4,9 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { version as packageVersion } from '../../package.json';
 import { defaultSettings } from '../stores/app.svelte';
 import SettingsDrawer from '../windows/SettingsDrawer.svelte';
-import type { AppUpdateState } from './types';
 
-function mountAboutTab(updateState: AppUpdateState | null) {
+function mountAboutTab() {
   const target = document.createElement('div');
   document.body.appendChild(target);
 
@@ -19,7 +18,6 @@ function mountAboutTab(updateState: AppUpdateState | null) {
       whisperModels: [],
       downloadProgress: null,
       profile: { resumeSummary: '', targetRole: '', jobDescription: '' },
-      updateState,
       onSave: vi.fn(),
       onSaveKey: vi.fn(),
       onDownloadWhisper: vi.fn(),
@@ -45,32 +43,12 @@ function mountAboutTab(updateState: AppUpdateState | null) {
   };
 }
 
-describe('About tab version fallback in SettingsDrawer', () => {
-  it('uses package.json version when updateState is null', () => {
-    const ui = mountAboutTab(null);
+describe('About tab version in SettingsDrawer', () => {
+  it('uses the package.json version', () => {
+    const ui = mountAboutTab();
 
     expect(ui.target.textContent).toContain(`v${packageVersion}`);
-    expect(ui.target.textContent).toContain(`Installed version v${packageVersion}.`);
     expect(ui.target.textContent).not.toContain('v2.0.3');
-
-    ui.done();
-  });
-
-  it('prefers updateState.currentVersion when provided', () => {
-    const ui = mountAboutTab({
-      status: 'idle',
-      currentVersion: '9.9.9',
-      availableVersion: null,
-      releaseNotes: null,
-      downloadedBytes: 0,
-      totalBytes: null,
-      percent: 0,
-      canCancel: false,
-      error: null,
-    });
-
-    expect(ui.target.textContent).toContain('v9.9.9');
-    expect(ui.target.textContent).toContain('Installed version v9.9.9.');
 
     ui.done();
   });

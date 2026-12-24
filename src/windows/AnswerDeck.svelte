@@ -18,6 +18,7 @@
     Pause,
     Play,
     Plus,
+    Search,
     Settings,
     Sparkles,
     Square,
@@ -27,6 +28,7 @@
   import { handleDragRegionMouseDown } from '../lib/drag';
   import { getOsLabels } from '../lib/platform';
   import { buildChatMarkdown } from '../lib/chatExport';
+  import { searchChats } from '../lib/chatSearch';
   import { renderAssistantMarkdown } from '../lib/markdown';
   import { errorNeedsSettingsAction } from '../lib/readiness';
   import { stripReasoningTags } from '../lib/sanitizer';
@@ -50,6 +52,7 @@
     dropFeedback?: string | null;
     onDismissFeedback?: () => void;
     onSelectSession?: (sessionId: string) => void;
+    onSelectSearchResult?: (sessionId: string, entryIndex: number) => void;
     onCreateSession?: () => void;
     onDeleteSession?: (sessionId: string) => void;
     onChangeIndex: (index: number) => void;
@@ -88,6 +91,7 @@
     dropFeedback = null,
     onDismissFeedback = () => {},
     onSelectSession,
+    onSelectSearchResult,
     onCreateSession,
     onDeleteSession,
     onChangeIndex,
@@ -116,6 +120,9 @@
   let selectedSnippetIndex = $state(0);
   let tapSnippetKey = $state<string | null>(null);
   let followUpInput = $state<HTMLInputElement | null>(null);
+  let searchInput = $state<HTMLInputElement | null>(null);
+  let chatSearchOpen = $state(false);
+  let chatSearchQuery = $state('');
   let scrollContainer = $state<HTMLDivElement | null>(null);
   let lastDictatedId = '';
   let lastSnippetCount = 0;
@@ -132,6 +139,7 @@
     return idx >= 0 ? idx : Math.max(0, effectiveSessions.length - 1);
   });
   const activeChat = $derived(effectiveSessions[activeSessionIndex] ?? effectiveSessions[0]);
+  const searchResults = $derived(searchChats(effectiveSessions, chatSearchQuery));
 
   const latestEntry = $derived(entries[activeIndex] ?? entries[entries.length - 1] ?? null);
   const renderedEntries = $derived(
@@ -213,7 +221,7 @@
   const surfaceStyle = $derived(
     settings.stealth.opaqueMode
       ? ''
-      : `background: rgba(11, 13, 18, ${Math.max(0.35, Math.min(0.98, settings.stealth.opacity)).toFixed(2)});`
+      : `--hud-opacity: ${Math.max(0.35, Math.min(0.98, settings.stealth.opacity)).toFixed(2)};`
   );
 
   // Append finalized microphone speech into the chat input box for effortless voice follow-ups.
@@ -384,6 +392,20 @@
             <ChevronRight class="w-3 h-3" />
           </button>
         </div>
+
+        <button
+          type="button"
+          aria-label="Search saved chats"
+          aria-expanded={chatSearchOpen}
+          onclick={() => {
+            chatSearchOpen = !chatSearchOpen;
+            if (chatSearchOpen) setTimeout(() => searchInput?.focus(), 0);
+          }}
+          class="rounded p-1 text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+          title="Search saved chats"
+        >
+          <Search class="w-3.5 h-3.5" />
+        </button>
 
         <span class="text-[11px] font-medium truncate text-slate-400 pointer-events-none hidden sm:inline">
           {#if latestEntry}
@@ -560,6 +582,61 @@
         </button>
       </div>
     </div>
+
+    {#if chatSearchOpen}
+      <div class="px-3 py-2 border-b border-white/10 bg-black/20 shrink-0">
+        <div class="flex items-center gap-2">
+          <Search class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <input
+            bind:this={searchInput}
+            bind:value={chatSearchQuery}
+            type="search"
+            aria-label="Search saved chat prompts and answers"
+            placeholder="Search saved chats..."
+            onkeydown={(event) => {
+              if (event.key === 'Escape') {
+                chatSearchOpen = false;
+                chatSearchQuery = '';
+              }
+            }}
+            class="min-w-0 flex-1 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 outline-none"
+          />
+          <span class="text-[10px] text-slate-500 shrink-0">
+            {chatSearchQuery.trim() ? `${searchResults.length} results` : 'Search titles, prompts, answers'}
+          </span>
+          <button
+            type="button"
+            aria-label="Close chat search"
+            onclick={() => {
+              chatSearchOpen = false;
+              chatSearchQuery = '';
+            }}
+            class="rounded p-0.5 text-slate-400 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <X class="w-3 h-3" />
+          </button>
+        </div>
+        {#if chatSearchQuery.trim()}
+          <div class="mt-2 max-h-40 overflow-y-auto space-y-1">
+            {#each searchResults as result (`${result.sessionId}:${result.entryId ?? 'empty'}`)}
+              <button
+                type="button"
+                onclick={() => {
+                  onSelectSearchResult?.(result.sessionId, result.entryIndex);
+                  chatSearchOpen = false;
+                }}
+                class="block w-full rounded-md px-2 py-1.5 text-left hover:bg-white/[0.08] cursor-pointer"
+              >
+                <span class="block truncate text-[10px] font-medium text-emerald-200">{result.sessionTitle}</span>
+                <span class="block truncate text-[11px] text-slate-300">{result.snippet}</span>
+              </button>
+            {:else}
+              <p class="px-2 py-1 text-[11px] text-slate-500">No matching saved chats.</p>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
 
     {#if fileDragActive}
       <div class="px-3 py-1.5 bg-emerald-500/15 border-b border-emerald-400/30 text-[11px] font-medium text-emerald-200 text-center shrink-0">
@@ -815,7 +892,7 @@
             </div>
           {/if}
 
-          <div class="flex-1 overflow-auto hud-scroll p-2.5 select-text">
+          <div class="flex-1 min-h-[200px] overflow-y-auto hud-scroll p-2.5 select-text">
             <div class="text-[9px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
               {activeSnippet.language} · comment-free ready
             </div>

@@ -249,12 +249,11 @@ export interface ShortcutMeta {
 export const GLOBAL_SHORTCUTS: readonly ShortcutMeta[] = [
   { keys: 'Ctrl+Shift+S', action: 'Snap full screen & solve' },
   { keys: 'Ctrl+Shift+A', action: 'Snip screen area & solve' },
-  { keys: 'Ctrl+Shift+V', action: 'Hide / show Stealth-Screen' },
   { keys: 'Alt+A', action: 'Click through overlay toggle' },
   { keys: 'Alt+R', action: 'Start / stop voice listening' },
   { keys: 'Ctrl+Shift+C', action: 'Open Answer & Chat box' },
   { keys: 'Ctrl+,', action: 'Open / close Settings' },
-  { keys: 'Ctrl+Alt+Q', action: 'Hide everything & clear session' },
+  { keys: 'Ctrl+Alt+Q', action: 'Clear session' },
   { keys: 'Esc', action: 'Stop auto-typing or cancel snip' },
 ];
 

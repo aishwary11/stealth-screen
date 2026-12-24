@@ -10,7 +10,6 @@
   import { createSingleFlight } from './lib/singleFlight';
   import type {
     AppSettings,
-    AppUpdateState,
     AudioSourceMode,
     CandidateProfile,
     CaptureRect,
@@ -88,6 +87,7 @@
     },
   ]);
   let activeChatId = $state('default-chat');
+  let pendingSearchSelection: { sessionId: string; entryIndex: number } | null = null;
   const activeSession = $derived(
     chatSessions.find((s) => s.id === activeChatId) ?? chatSessions[0] ?? null
   );
@@ -108,7 +108,6 @@
     typedChars: 0,
     totalChars: 0,
   });
-  let updateState = $state<AppUpdateState | null>(null);
   let requestedSettingsTab = $state<{ tab: 'about'; tick: number } | null>(null);
   let dropFeedbackTimer: ReturnType<typeof setTimeout> | null = null;
   let bootLoaded = $state(false);
@@ -218,7 +217,16 @@
     );
     chatSessions = synced.sessions;
     activeChatId = synced.activeChatId;
-    activeIndex = synced.activeIndex;
+    if (pendingSearchSelection?.sessionId === synced.activeChatId) {
+      const target = synced.sessions.find((session) => session.id === synced.activeChatId);
+      const requestedIndex = pendingSearchSelection.entryIndex;
+      activeIndex = requestedIndex >= 0
+        ? Math.min(requestedIndex, Math.max(0, (target?.entries.length ?? 1) - 1))
+        : Math.max(0, (target?.entries.length ?? 1) - 1);
+      pendingSearchSelection = null;
+    } else {
+      activeIndex = synced.activeIndex;
+    }
   }
 
   function applyDelta(delta: StreamDelta) {
@@ -414,9 +422,6 @@
       hud.onOnboardingReset(() => {
         onboardingResetTick += 1;
       }),
-      hud.onUpdateState((nextUpdate) => {
-        updateState = nextUpdate;
-      }),
       hud.onSettingsTab((tab) => {
         if (tab === 'about') {
           requestedSettingsTab = { tab: 'about', tick: (requestedSettingsTab?.tick ?? 0) + 1 };
@@ -524,11 +529,6 @@
             githubStats = stats;
           }).catch(() => {});
         }
-        if (surface === 'pill' || surface === 'settings') {
-          void hud.getUpdateState().then((st) => {
-            updateState = st;
-          }).catch(() => {});
-        }
       } catch {
         // Pure browser preview fallback
       }
@@ -613,7 +613,6 @@
     {fileDragActive}
     {dropFeedback}
     {collapsePopoversTick}
-    {updateState}
     onSnap={() => void handleSnapAction()}
     onSnip={() => void handleSnipAction()}
     onToggleMic={() => void toggleMicListening()}
@@ -627,8 +626,6 @@
     }}
     onToggleClickThrough={() => void hud.toggleClickThrough()}
     onOpenSettings={() => void hud.toggleSettings()}
-    onOpenUpdateSettings={() => void hud.toggleSettings(true, 'about')}
-    onHideAll={() => void hud.toggleVisibility()}
     onPopoverStateChange={(open) => void hud.setPillPopover(open)}
     onDismissFeedback={dismissFeedback}
   />
@@ -653,6 +650,21 @@
       const target = chatSessions.find((s) => s.id === sessionId);
       activeIndex = Math.max(0, (target?.entries.length ?? 1) - 1);
       void hud.selectChatSession(sessionId);
+    }}
+    onSelectSearchResult={(sessionId, entryIndex) => {
+      pendingSearchSelection = { sessionId, entryIndex };
+      activeChatId = sessionId;
+      const target = chatSessions.find((s) => s.id === sessionId);
+      activeIndex = entryIndex >= 0
+        ? entryIndex
+        : Math.max(0, (target?.entries.length ?? 1) - 1);
+      void hud
+        .selectChatSession(sessionId)
+        .then((payload) => syncChatsFromBackend(payload.sessions, payload.activeSessionId))
+        .catch((err) => {
+          pendingSearchSelection = null;
+          showDropFeedback(err instanceof Error ? err.message : String(err));
+        });
     }}
     onCreateSession={() => void hud.createChatSession()}
     onDeleteSession={(sessionId) => void hud.deleteChatSession(sessionId)}
@@ -702,7 +714,6 @@
     {downloadProgress}
     {profile}
     {githubStats}
-    {updateState}
     requestedTab={requestedSettingsTab}
     logs={appLogs}
     {fileDragActive}
@@ -711,9 +722,6 @@
       void hud.requestMacosPermission(kind).then((p) => (macosPermissions = p)).catch(() => {})}
     onRefreshMacosPermissions={() =>
       void hud.checkMacosPermissions().then((p) => (macosPermissions = p)).catch(() => {})}
-    onCheckForUpdate={() => void hud.checkForUpdate().then((st) => (updateState = st)).catch(() => {})}
-    onInstallUpdate={() => void hud.installAppUpdate().then((st) => (updateState = st)).catch(() => {})}
-    onCancelUpdate={() => void hud.cancelAppUpdate().then((st) => (updateState = st)).catch(() => {})}
     onListModels={(provider, key, baseUrl) => hud.listProviderModels(provider, key, baseUrl)}
     onSave={saveSettings}
     onSaveKey={(provider, key) =>

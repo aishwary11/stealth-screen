@@ -4,9 +4,7 @@
     AlertCircle,
     Camera,
     Crop,
-    EyeOff,
     GripVertical,
-    Info,
     MessageSquare,
     Mic,
     MicOff,
@@ -20,7 +18,7 @@
   import { handleDragRegionMouseDown } from '../lib/drag';
   import { getOsLabels } from '../lib/platform';
   import { errorNeedsSettingsAction } from '../lib/readiness';
-  import type { AppSettings, AppUpdateState, AudioSourceMode, StealthStatus } from '../lib/types';
+  import type { AppSettings, AudioSourceMode, StealthStatus } from '../lib/types';
 
   interface Props {
     platformOs?: string;
@@ -33,7 +31,6 @@
     fileDragActive?: boolean;
     dropFeedback?: string | null;
     collapsePopoversTick?: number;
-    updateState?: AppUpdateState | null;
     onSnap: () => void;
     onSnip: () => void;
     onToggleMic: () => void;
@@ -43,8 +40,6 @@
     onToggleAnswer: () => void;
     onToggleClickThrough: () => void;
     onOpenSettings: () => void;
-    onOpenUpdateSettings?: () => void;
-    onHideAll: () => void;
     onPopoverStateChange: (open: boolean) => void;
     onDismissFeedback?: () => void;
   }
@@ -60,7 +55,6 @@
     fileDragActive = false,
     dropFeedback = null,
     collapsePopoversTick = 0,
-    updateState = null,
     onSnap,
     onSnip,
     onToggleMic,
@@ -70,8 +64,6 @@
     onToggleAnswer,
     onToggleClickThrough,
     onOpenSettings,
-    onOpenUpdateSettings = onOpenSettings,
-    onHideAll,
     onPopoverStateChange,
     onDismissFeedback = () => {},
   }: Props = $props();
@@ -85,22 +77,10 @@
   const effectiveCollapseSignal = $derived(collapsePopoversTick + manualCollapseCount);
 
   const activeSkillMeta = $derived(findSkill(settings.activeSkill));
-  const hasUpdateNotice = $derived(
-    updateState?.status === 'available' ||
-      updateState?.status === 'downloading' ||
-      updateState?.status === 'installing'
-  );
-  const updateTooltip = $derived(
-    updateState?.status === 'downloading'
-      ? `Downloading update v${updateState.availableVersion ?? ''} (${updateState.percent}%). Click to open Settings`
-      : updateState?.status === 'installing'
-        ? `Installing update v${updateState.availableVersion ?? ''}...`
-        : `New version v${updateState?.availableVersion ?? ''} available. Check Settings`
-  );
   const surfaceStyle = $derived(
     settings.stealth.opaqueMode
       ? ''
-      : `background: rgba(11, 13, 18, ${Math.max(0.35, Math.min(0.98, settings.stealth.opacity)).toFixed(2)});`
+      : `--hud-opacity: ${Math.max(0.35, Math.min(0.98, settings.stealth.opacity)).toFixed(2)};`
   );
 
   function notifyPopover(open: boolean) {
@@ -320,21 +300,6 @@
         <MessageSquare class="w-3.5 h-3.5" />
       </button>
 
-      {#if hasUpdateNotice}
-        <button
-          type="button"
-          onclick={() => {
-            collapseAllMenus();
-            onOpenUpdateSettings();
-          }}
-          class="relative rounded-lg p-1.5 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-400/30 transition-colors cursor-pointer"
-          title={updateTooltip}
-        >
-          <Info class="w-3.5 h-3.5" />
-          <span class="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-emerald-400 led-pulse"></span>
-        </button>
-      {/if}
-
       <button
         type="button"
         onclick={() => {
@@ -362,21 +327,9 @@
         class="rounded-lg p-1.5 transition-colors cursor-pointer {settings.stealth.clickThrough
           ? 'bg-amber-500/20 text-amber-300'
           : 'text-slate-300 hover:bg-white/10 hover:text-white'}"
-        title={`Click through overlay: clicks pass through Toolbar & Answer Box (${osLabels.clickThroughKey})`}
+        title={`Click through overlay: clicks pass through Answer Box; Toolbar stays clickable (${osLabels.clickThroughKey})`}
       >
         <MousePointerClick class="w-3.5 h-3.5" />
-      </button>
-
-      <button
-        type="button"
-        onclick={() => {
-          collapseAllMenus();
-          onHideAll();
-        }}
-        class="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-slate-100 transition-colors cursor-pointer"
-        title={`Hide Stealth-Screen (${osLabels.hideKey} · Panic clear ${osLabels.panicKey})`}
-      >
-        <EyeOff class="w-3.5 h-3.5" />
       </button>
     </div>
   </div>

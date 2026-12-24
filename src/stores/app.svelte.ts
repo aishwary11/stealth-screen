@@ -4,7 +4,6 @@ import { getCurrentWebview, type DragDropEvent } from '@tauri-apps/api/webview';
 import type {
   AnswerInitPayload,
   AppSettings,
-  AppUpdateState,
   CandidateProfile,
   CaptureRect,
   ChatSession,
@@ -58,14 +57,14 @@ export const defaultSettings: AppSettings = {
   },
   windowGapPx: 10,
   routes: [
-    { provider: 'gemini', model: 'gemini-helium', enabled: false },
-    { provider: 'groq', model: 'qwen/qwen3.8-27b', enabled: true },
+    { provider: 'gemini', model: 'gemini-helium', enabled: true },
+    { provider: 'groq', model: 'qwen/qwen3.8-27b', enabled: false },
     { provider: 'openrouter', model: 'prime-intellect/intellect-4:free', enabled: false },
     { provider: 'openai', model: 'gpt-6.3-astra', enabled: false },
     { provider: 'anthropic', model: 'claude-opus-5-6', enabled: false },
     { provider: 'deepseek', model: 'deepseek-flash', enabled: false },
     { provider: 'xai', model: 'grok-4.7', enabled: false },
-    { provider: 'nvidia', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', enabled: true },
+    { provider: 'nvidia', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', enabled: false },
     {
       provider: 'ollama',
       model: 'qwen4:35b-a3b',
@@ -135,9 +134,6 @@ export function createHudClient() {
     },
     async toggleClickThrough(): Promise<StealthStatus> {
       return invoke<StealthStatus>('toggle_click_through');
-    },
-    async toggleVisibility(): Promise<unknown> {
-      return invoke('toggle_hud_visibility');
     },
     async panicWipe(): Promise<unknown> {
       return invoke('panic_wipe_hud');
@@ -289,21 +285,6 @@ export function createHudClient() {
     },
     async quitApp(): Promise<void> {
       return invoke('quit_app');
-    },
-    async getUpdateState(): Promise<AppUpdateState> {
-      return invoke<AppUpdateState>('get_update_state');
-    },
-    async checkForUpdate(): Promise<AppUpdateState> {
-      return invoke<AppUpdateState>('check_for_update');
-    },
-    async installAppUpdate(): Promise<AppUpdateState> {
-      return invoke<AppUpdateState>('install_app_update');
-    },
-    async cancelAppUpdate(): Promise<AppUpdateState> {
-      return invoke<AppUpdateState>('cancel_app_update');
-    },
-    onUpdateState(cb: (state: AppUpdateState) => void) {
-      return listen<AppUpdateState>('hud:update-state', (e) => cb(e.payload));
     },
     onSettingsTab(cb: (tab: string) => void) {
       return listen<string>('hud:settings-tab', (e) => cb(e.payload));

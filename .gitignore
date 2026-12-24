@@ -7,7 +7,6 @@ src-tauri/gen/schemas/
 
 # Environment & local secrets
 .env
-.env.*
 *.pem
 *.key
 

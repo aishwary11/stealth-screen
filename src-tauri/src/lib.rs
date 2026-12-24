@@ -5,7 +5,6 @@ pub mod pipeline;
 pub mod platform;
 pub mod skills;
 pub mod stt;
-pub mod updater;
 pub mod window_coordinator;
 
 use ai::cancel::CancelToken;
@@ -35,7 +34,6 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tracing::{error, info, warn};
 use tracing_subscriber::prelude::*;
-use updater::{AppUpdateState, UpdaterRuntime};
 use window_coordinator::{HudVisibilitySnapshot, WindowCoordinator, stealth_hw_changed};
 
 #[cfg(target_os = "macos")]
@@ -65,7 +63,6 @@ pub struct AppState {
     pub active_download: AtomicBool,
     pub active_requests: Mutex<HashMap<String, CancelToken>>,
     pub panic_generation: AtomicU64,
-    pub updater: UpdaterRuntime,
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     pub typer: PlatformKeyTyper,
 }
@@ -348,19 +345,6 @@ fn set_provider_api_key(
     Ok(status)
 }
 
-#[tauri::command]
-fn toggle_hud_visibility(
-    app: AppHandle,
-    state: State<AppState>,
-) -> Result<HudVisibilitySnapshot, String> {
-    let stealth = state
-        .settings
-        .lock()
-        .map(|s| s.stealth.clone())
-        .unwrap_or_default();
-    state.coordinator.toggle_all_visibility(&app, &stealth)
-}
-
 /// Panic turns Auto-Watch off, so the next tick does not capture the screen and show the deck.
 fn stop_auto_watch(app: &AppHandle, state: &AppState) {
     let updated = match state.settings.lock() {
@@ -393,8 +377,6 @@ fn execute_panic_wipe(app: &AppHandle, state: &AppState) -> Result<HudVisibility
     }
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     state.typer.cancel();
-    // Panic also stops an update: a finished install would restart the app and show it again.
-    let _ = state.updater.cancel_download(app);
     let result = state.coordinator.panic_wipe(app);
     let whisper = Arc::clone(&state.pipeline.whisper);
     tauri::async_runtime::spawn_blocking(move || whisper.unload());
@@ -1720,57 +1702,10 @@ fn quit_app(app: AppHandle, state: State<AppState>) {
     app.exit(0);
 }
 
-#[tauri::command]
-fn get_update_state(state: State<AppState>) -> AppUpdateState {
-    state.updater.snapshot()
-}
-
-#[tauri::command]
-async fn check_for_update(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<AppUpdateState, String> {
-    Ok(state.updater.check_for_update(&app, false).await)
-}
-
-#[tauri::command]
-async fn install_app_update(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<AppUpdateState, String> {
-    let pipeline = Arc::clone(&state.pipeline);
-    let install_attempted = AtomicBool::new(false);
-    let result = state
-        .updater
-        .install_update(&app, || {
-            install_attempted.store(true, Ordering::SeqCst);
-            let _ = pipeline.stop_listening();
-            let _ = app.emit("hud:listening-changed", false);
-        })
-        .await;
-    // Once the installer starts, the plugin exits the app. Back here after `before_install`
-    // means the installer did not start, but the plugin had already hidden every window.
-    if install_attempted.load(Ordering::SeqCst) {
-        let stealth = state
-            .settings
-            .lock()
-            .map(|s| s.stealth.clone())
-            .unwrap_or_default();
-        let _ = state.coordinator.reshow_after_external_hide(&app, &stealth);
-    }
-    result
-}
-
-#[tauri::command]
-fn cancel_app_update(app: AppHandle, state: State<AppState>) -> AppUpdateState {
-    state.updater.cancel_download(&app)
-}
-
 fn register_global_shortcuts(app: &AppHandle) {
     let gs = app.global_shortcut();
     #[cfg(target_os = "macos")]
     let specs: &[(&str, &str)] = &[
-        ("Control+Shift+V", "visibility"),
         ("Control+Alt+Q", "panic"),
         ("Control+Alt+A", "click_through"),
         ("Control+Shift+S", "snap"),
@@ -1781,7 +1716,6 @@ fn register_global_shortcuts(app: &AppHandle) {
     ];
     #[cfg(not(target_os = "macos"))]
     let specs: &[(&str, &str)] = &[
-        ("CommandOrControl+Shift+V", "visibility"),
         ("CommandOrControl+Alt+Q", "panic"),
         ("Alt+A", "click_through"),
         ("CommandOrControl+Shift+S", "snap"),
@@ -1799,16 +1733,6 @@ fn register_global_shortcuts(app: &AppHandle) {
             }
             let state = app_handle.state::<AppState>();
             match action_name.as_str() {
-                "visibility" => {
-                    let stealth = state
-                        .settings
-                        .lock()
-                        .map(|s| s.stealth.clone())
-                        .unwrap_or_default();
-                    let _ = state
-                        .coordinator
-                        .toggle_all_visibility(app_handle, &stealth);
-                }
                 "panic" => {
                     // Windows reports AltGr as Ctrl+Alt, and AltGr+Q types "@" on German
                     // layouts: type the character instead of wiping the session.
@@ -1907,7 +1831,6 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
@@ -1944,7 +1867,6 @@ pub fn run() {
                 active_download: AtomicBool::new(false),
                 active_requests: Mutex::new(HashMap::new()),
                 panic_generation: AtomicU64::new(0),
-                updater: UpdaterRuntime::new(env!("CARGO_PKG_VERSION")),
                 #[cfg(any(target_os = "windows", target_os = "macos"))]
                 typer: PlatformKeyTyper::default(),
             });
@@ -1956,9 +1878,6 @@ pub fn run() {
                 let current = st.settings.lock().map(|s| s.clone()).unwrap_or_default();
                 st.coordinator
                     .ensure_startup_surfaces(&startup_handle, &current);
-
-                tokio::time::sleep(std::time::Duration::from_millis(1600)).await;
-                let _ = st.updater.check_for_update(&startup_handle, true).await;
             });
             let whisper_idle = Arc::clone(&app.state::<AppState>().pipeline.whisper);
             tauri::async_runtime::spawn(async move {
@@ -1998,7 +1917,6 @@ pub fn run() {
             reset_settings_to_defaults,
             restart_onboarding,
             set_provider_api_key,
-            toggle_hud_visibility,
             panic_wipe_hud,
             toggle_click_through,
             cancel_ai_request,
@@ -2045,11 +1963,7 @@ pub fn run() {
             cancel_auto_type,
             check_macos_permissions,
             request_macos_permission,
-            quit_app,
-            get_update_state,
-            check_for_update,
-            install_app_update,
-            cancel_app_update
+            quit_app
         ])
         .build(tauri::generate_context!())
         .expect("error while building Stealth-Screen")

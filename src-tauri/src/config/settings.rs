@@ -103,6 +103,9 @@ pub struct AppSettings {
     #[serde(default)]
     pub typer_tap_enabled: bool,
     pub onboarding_completed: bool,
+    /// Schema version for settings migrations. 0 means "legacy, needs migration".
+    #[serde(default)]
+    pub schema_version: u32,
 }
 
 impl AppSettings {
@@ -140,13 +143,13 @@ impl Default for AppSettings {
                     provider: LlmProviderId::Gemini,
                     model: DEFAULT_GEMINI_MODEL.to_string(),
                     base_url: None,
-                    enabled: false,
+                    enabled: true,
                 },
                 ProviderRoute {
                     provider: LlmProviderId::Groq,
                     model: DEFAULT_GROQ_MODEL.to_string(),
                     base_url: None,
-                    enabled: true,
+                    enabled: false,
                 },
                 ProviderRoute {
                     provider: LlmProviderId::Openrouter,
@@ -182,7 +185,7 @@ impl Default for AppSettings {
                     provider: LlmProviderId::Nvidia,
                     model: DEFAULT_NVIDIA_MODEL.to_string(),
                     base_url: None,
-                    enabled: true,
+                    enabled: false,
                 },
                 ProviderRoute {
                     provider: LlmProviderId::Ollama,
@@ -202,6 +205,7 @@ impl Default for AppSettings {
             typer_delay_secs: default_typer_delay_secs(),
             typer_tap_enabled: false,
             onboarding_completed: false,
+            schema_version: 1,
         }
     }
 }
@@ -244,21 +248,21 @@ fn latest_default_model(provider: LlmProviderId, model: &str) -> Option<&'static
     }
 }
 
-/// The old default had only Gemini active. Move that saved layout to the new default:
-/// Groq first, then NVIDIA NIM, with Gemini off. A layout the user changed on purpose
+/// The previous default had Groq and NVIDIA NIM active, Gemini off. Move that saved layout to the
+/// new default: Gemini active, Groq and NVIDIA NIM off. A layout the user changed on purpose
 /// (any other active route) stays as it is.
-fn migrate_gemini_only_default(mut settings: AppSettings) -> AppSettings {
+fn migrate_old_default_to_gemini(mut settings: AppSettings) -> AppSettings {
     let enabled: Vec<LlmProviderId> = settings
         .routes
         .iter()
         .filter(|r| r.enabled)
         .map(|r| r.provider)
         .collect();
-    if enabled == [LlmProviderId::Gemini] {
+    if enabled == [LlmProviderId::Groq, LlmProviderId::Nvidia] {
         for route in &mut settings.routes {
             match route.provider {
-                LlmProviderId::Gemini => route.enabled = false,
-                LlmProviderId::Groq | LlmProviderId::Nvidia => route.enabled = true,
+                LlmProviderId::Gemini => route.enabled = true,
+                LlmProviderId::Groq | LlmProviderId::Nvidia => route.enabled = false,
                 _ => {}
             }
         }
@@ -284,7 +288,7 @@ pub fn normalize_loaded_settings(mut settings: AppSettings) -> AppSettings {
             settings.routes.push(preset);
         }
     }
-    migrate_gemini_only_default(settings)
+    migrate_old_default_to_gemini(settings)
 }
 
 pub fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -486,22 +490,6 @@ mod tests {
                 .iter()
                 .any(|r| r.provider == LlmProviderId::Groq && r.model == "qwen/qwen3.6-27b")
         );
-    }
-
-    #[test]
-    fn old_gemini_only_default_moves_to_groq_then_nvidia() {
-        let mut saved = AppSettings::default();
-        for route in &mut saved.routes {
-            route.enabled = route.provider == LlmProviderId::Gemini;
-        }
-        let normalized = normalize_loaded_settings(saved);
-        let enabled: Vec<LlmProviderId> = normalized
-            .routes
-            .iter()
-            .filter(|r| r.enabled)
-            .map(|r| r.provider)
-            .collect();
-        assert_eq!(enabled, vec![LlmProviderId::Groq, LlmProviderId::Nvidia]);
     }
 
     #[test]

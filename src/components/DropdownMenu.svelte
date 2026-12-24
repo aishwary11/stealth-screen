@@ -93,7 +93,9 @@
   <button
     type="button"
     onclick={() => setOpen(!open)}
-    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-white/10 transition-colors cursor-pointer"
+    aria-haspopup="listbox"
+    aria-expanded={open}
+    class="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.035] px-2 py-1 text-[11px] font-medium text-slate-200 hover:border-emerald-300/25 hover:bg-white/[0.08] cursor-pointer"
   >
     <span class={compact ? 'truncate max-w-[84px]' : 'truncate max-w-[200px]'}>
       {compact ? (selected?.shortLabel ?? selected?.label) : selected?.label}
@@ -104,7 +106,7 @@
   {#if open}
     <div
       role="listbox"
-      class="absolute {align === 'right' ? 'right-0' : 'left-0'} mt-1.5 z-50 min-w-[196px] {maxHeightClass} overflow-y-auto hud-scroll rounded-xl border border-white/15 bg-[#0e1118]/95 backdrop-blur-2xl p-1 shadow-2xl"
+      class="hud-menu absolute {align === 'right' ? 'right-0' : 'left-0'} mt-1.5 z-50 min-w-[196px] {maxHeightClass} overflow-y-auto hud-scroll rounded-xl p-1 backdrop-blur-2xl"
     >
       {#each options as option (option.id)}
         <button
@@ -112,8 +114,8 @@
           role="option"
           aria-selected={option.id === value}
           onclick={() => handlePick(option.id)}
-          class="w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] transition-colors cursor-pointer {option.id === value
-            ? 'bg-emerald-500/15 text-emerald-200'
+          class="hud-menu-option w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] cursor-pointer {option.id === value
+            ? 'text-emerald-100'
             : 'text-slate-200 hover:bg-white/10'}"
         >
           <span class="flex flex-col">

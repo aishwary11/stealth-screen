@@ -56,7 +56,7 @@ This edition adds:
 
 - **Stop Any Streaming Answer:** The Answer Box has a **Stop** button while an answer waits for its first token or streams text. The provider request ends at once, failover does not run, and text that already arrived stays in the chat. If nothing arrived yet, the entry shows *Stopped.*
 - **Copy Chat as Markdown:** One click copies the active chat as Markdown with its title, export time, and every entry's source, provider, model, question, cleaned answer, and errors.
-- **10 AI Providers With Auto Failover:** Gemini, Groq, OpenRouter, OpenAI, Anthropic Claude, DeepSeek, xAI Grok, NVIDIA NIM, local Ollama, and a Custom OpenAI-compatible endpoint. Defaults use the newest free-tier models where available: Gemini `gemini-helium`, Groq `qwen/qwen3.8-27b`, OpenRouter `prime-intellect/intellect-4:free`, NVIDIA NIM `nvidia/nemotron-3.5-super-vl-120b-a12b`, and Ollama `qwen4:35b-a3b`. OpenAI, Anthropic, DeepSeek, and xAI have no free API tier; they stay off by default and use their newest models when enabled. The default active route order is Groq first, then NVIDIA NIM; Google Gemini stays off by default and can be turned on in Settings.
+- **10 AI Providers With Auto Failover:** Gemini, Groq, OpenRouter, OpenAI, Anthropic Claude, DeepSeek, xAI Grok, NVIDIA NIM, local Ollama, and a Custom OpenAI-compatible endpoint. Defaults use the newest free-tier models where available: Gemini `gemini-helium`, Groq `qwen/qwen3.8-27b`, OpenRouter `prime-intellect/intellect-4:free`, NVIDIA NIM `nvidia/nemotron-3.5-super-vl-120b-a12b`, and Ollama `qwen4:35b-a3b`. OpenAI, Anthropic, DeepSeek, and xAI have no free API tier; they stay off by default and use their newest models when enabled. The default active route is Google Gemini; Groq and NVIDIA NIM stay off by default and can be turned on in Settings.
 - **38 Coding Languages:** C++, Python, Java, JavaScript, TypeScript, C, Go, Rust, C#, Kotlin, Swift, PHP, Ruby, Bash, SQL, HTML/CSS, Scala, Dart, R, Lua, Perl, Haskell, Elixir, Erlang, Clojure, F#, VB.NET, Objective-C, Assembly, PowerShell, Julia, Zig, Nim, OCaml, Groovy, MATLAB, Solidity, and Pseudo Code.
 - **51 Voice Languages + Auto-Detect:** Pick the spoken language in **Settings -> Audio & Whisper** for Offline Whisper, Groq Cloud Voice, Deepgram, Azure Speech, and Gemini Live.
 - **Faster Window Startup:** Each window loads only its own UI code. The floating pill loads a small 129 KB entry file instead of one large bundle shared by every window.
@@ -66,7 +66,7 @@ This edition adds:
 
 ## Core Highlights
 
-- **Invisible on Screen Share & Focus-Safe:** Hides from Zoom, Teams, Meet, Discord, and OBS. Buttons never steal keyboard focus so standard browsers don't fire random *"tab switched"* alerts. Even if you hide the overlay (`Ctrl+Shift+V`) and relaunch the app shortcut, single-instance relaunch brings your HUD right back cleanly.
+- **Invisible on Screen Share & Focus-Safe:** Hides from Zoom, Teams, Meet, Discord, and OBS. Buttons never steal keyboard focus so standard browsers don't fire random *"tab switched"* alerts. The HUD stays permanently visible while the app runs, and single-instance relaunch keeps it cleanly on screen.
 - **Offline Dual Audio + Smart Captions:** Listens to your mic and speaker loopback together (WASAPI on Windows, CoreAudio + ScreenCaptureKit on macOS). Local Whisper models (`Base`, `Small`, `Large v3 Turbo`) run on CPU with Pause/Resume/Cancel downloads and $0 voice bills, plus automatic trailing-sentence drain when you stop (`Alt+R` / `Ctrl+Option+R`). A **Spoken Language** selector covers 51 languages plus Auto-detect.
 - **Stop Button & Markdown Export:** Stop a streaming answer at any time without losing the text that already arrived. Copy the full active chat as Markdown from the Answer Box header.
 - **38 Coding Languages & 10 AI Providers:** Choose your preferred coding language in **Settings -> Skills & Profile**, and switch between Gemini, Groq, OpenRouter, OpenAI, Claude, DeepSeek, xAI Grok, NVIDIA NIM, Ollama, and a Custom endpoint with automatic failover.
@@ -75,7 +75,6 @@ This edition adds:
 - **Clean Code Sidebar, Auto-Type & Tap-to-Type:** Moves code blocks into a right-hand sidebar stripped of comments. Use humanized **Auto-Type** (with live countdown + `Play`, `Pause`, `End`/`Esc`), or flip on **Tap-to-Type** *(Experimental)* to type one character of the solution per key tap at your own pace. Administrator windows blocked by UIPI fall back to auto-clipboard + `Ctrl+V`.
 - **Saved Multi-Chat Sessions (`< >`):** Every Snap, Snip, Voice turn, Dropped File, and follow-up lands in your active chat. Hop between chats with `< >`, start `+ New Chat`, or wipe an active session anytime.
 - **Drag-and-Drop Solving & Profile Context:** Drop screenshots (`.png`, `.jpg`, `.webp`) or code/text files straight onto the pill or Answer Box, or drop a `.txt`/`.md` resume in Preferences to tailor behavioral answers.
-- **Update Checks (Optional):** The update UI stays in the Settings header and **Preferences -> About**, but updater endpoints are empty in this build. To enable signed in-app updates, add your own endpoint and signing key in `src-tauri/tauri.conf.json`. Public releases are not installed automatically.
 - **Guide, Logs & Honest UI:** Filterable live logs (`ALL`, `ERROR`, `WARN`, `INFO`) in **Preferences -> Guide & Logs**, plain-English `(i)` tooltips across settings, one-click **Reset Defaults**, and live repo stats in **About**.
 
 ---
@@ -116,10 +115,9 @@ Stealth-Screen is built locally from source. See [Build From Source](#build-from
 | **Snip Area** | `Ctrl + Shift + A` | Drag across any region on your cursor's monitor to solve |
 | **Toggle Voice** | `Alt + R` *(Win)* / `Ctrl + Option + R` *(Mac)* | Start / stop dual mic + speaker transcription (drains trailing speech) |
 | **Open / Focus Chat** | `Ctrl + Shift + C` | Open the Answer & Code Sidebar window and focus follow-up input |
-| **Click-Through Mode** | `Alt + A` *(Win)* / `Ctrl + Option + A` *(Mac)* | Let mouse clicks pass straight through the floating Toolbar & Answer Box |
-| **Show / Hide Overlay** | `Ctrl + Shift + V` | Instantly hide or restore all Stealth-Screen windows |
+| **Click-Through Mode** | `Alt + A` *(Win)* / `Ctrl + Option + A` *(Mac)* | Let mouse clicks pass straight through the floating Answer Box. The Toolbar stays clickable |
 | **Preferences** | `Ctrl + ,` | Open / close Preferences (`Models`, `Audio`, `Skills`, `Stealth`, `Logs`, `About`) |
-| **Panic Clear** | `Ctrl + Alt + Q` *(Win)* / `Ctrl + Option + Q` *(Mac)* | Immediately hide overlay, stop audio/typing/Auto-Watch, and wipe active session state |
+| **Panic Clear** | `Ctrl + Alt + Q` *(Win)* / `Ctrl + Option + Q` *(Mac)* | Stop audio/typing/Auto-Watch and wipe active session state. The Toolbar stays visible |
 | **Stop Action** | `Esc` | Abort Auto-Type / Tap-to-Type immediately or cancel an active region snip |
 
 ---
@@ -159,10 +157,10 @@ npm run tauri dev
 
 ### Build Local Windows NSIS Setup `.exe`
 
-Because release artifacts enable updater signing (`createUpdaterArtifacts: true`), pass an inline config override when building unsigned installers locally without `TAURI_SIGNING_PRIVATE_KEY`:
+Build the Windows NSIS setup `.exe` with this command:
 
 ```powershell
-npx tauri build --bundles nsis -c '{"bundle":{"createUpdaterArtifacts":false}}'
+npx tauri build --bundles nsis
 ```
 
 *(For portable CPU compatibility matching release CI, also set `$env:GGML_NATIVE="OFF"; $env:GGML_AVX512="OFF"` before building.)*
@@ -214,7 +212,7 @@ npm run tauri dev
 
 #### Build `.app` & `.dmg` Bundle Locally
 
-Pass the inline config override so unsigned local builds skip updater signing (`TAURI_SIGNING_PRIVATE_KEY`):
+Build the macOS bundles with these commands:
 
 ```zsh
 eval "$(/opt/homebrew/bin/brew shellenv)" 2>/dev/null || true
@@ -222,7 +220,7 @@ export LIBCLANG_PATH="$(brew --prefix llvm)/lib"
 export MACOSX_DEPLOYMENT_TARGET=13.0
 export CMAKE_OSX_DEPLOYMENT_TARGET=13.0
 export GGML_NATIVE=OFF
-npx tauri build --bundles app,dmg -c '{"bundle":{"createUpdaterArtifacts":false}}'
+npx tauri build --bundles app,dmg
 ```
 
 *(On headless/SSH macOS builds without an active Finder desktop session, prepend `CI=true` so `.dmg` creation skips Finder AppleScript styling.)*
@@ -244,7 +242,7 @@ Build outputs land at:
    - **Screen & System Audio Recording:** needed for Snap/Snip captures and system/call loopback audio (`ScreenCaptureKit`).
    - **Microphone:** needed for mic capture.
    - **Accessibility:** needed only for **Auto-Type** and **Tap-to-Type** (`CGEvent` / `CGEventTap`). Without it, snippets copy cleanly to clipboard for `Cmd + V`.
-3. **macOS Shortcuts:** Stealth-Screen uses `Ctrl + Shift + S` (Snap), `Ctrl + Shift + A` (Snip), `Ctrl + Option + R` (Voice), `Ctrl + Shift + C` (Chat), `Ctrl + Option + A` (Click-through), `Ctrl + Shift + V` (Show/Hide), `Ctrl + ,` (Preferences), `Ctrl + Option + Q` (Panic Clear), and `Esc` (Stop).
+3. **macOS Shortcuts:** Stealth-Screen uses `Ctrl + Shift + S` (Snap), `Ctrl + Shift + A` (Snip), `Ctrl + Option + R` (Voice), `Ctrl + Shift + C` (Chat), `Ctrl + Option + A` (Click-through), `Ctrl + ,` (Preferences), `Ctrl + Option + Q` (Panic Clear), and `Esc` (Stop).
 
 ---
 
