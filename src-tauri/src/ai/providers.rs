@@ -48,6 +48,7 @@ pub fn endpoint_for_provider(
         LlmProviderId::Deepseek => "https://api.deepseek.com/chat/completions".to_string(),
         LlmProviderId::Xai => "https://api.x.ai/v1/chat/completions".to_string(),
         LlmProviderId::Nvidia => "https://integrate.api.nvidia.com/v1/chat/completions".to_string(),
+        LlmProviderId::Mistral => "https://api.mistral.ai/v1/chat/completions".to_string(),
         LlmProviderId::Ollama => {
             let base = custom_base
                 .map(str::trim)
@@ -296,6 +297,7 @@ where
             | LlmProviderId::Deepseek
             | LlmProviderId::Xai
             | LlmProviderId::Nvidia
+            | LlmProviderId::Mistral
             | LlmProviderId::Ollama
             | LlmProviderId::Custom => {
                 let mut messages = vec![json!({ "role": "system", "content": req.system_prompt })];
@@ -609,6 +611,12 @@ pub async fn verify_provider_api_key(
             .send()
             .await
             .map_err(|e| format!("NVIDIA check failed: {e}"))?,
+        LlmProviderId::Mistral => client
+            .get("https://api.mistral.ai/v1/models")
+            .bearer_auth(key)
+            .send()
+            .await
+            .map_err(|e| format!("Mistral check failed: {e}"))?,
         LlmProviderId::Ollama => {
             let url = crate::ai::model_list::models_url(provider, base_url)?;
             client
@@ -1060,6 +1068,10 @@ mod tests {
                 "nvidia/nemotron-3.5-super-vl-120b-a12b"
             ),
             "https://integrate.api.nvidia.com/v1/chat/completions"
+        );
+        assert_eq!(
+            endpoint_for_provider(LlmProviderId::Mistral, None, "mistral-small-latest"),
+            "https://api.mistral.ai/v1/chat/completions"
         );
     }
 

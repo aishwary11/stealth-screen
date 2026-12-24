@@ -65,6 +65,7 @@ export const defaultSettings: AppSettings = {
     { provider: 'deepseek', model: 'deepseek-flash', enabled: false },
     { provider: 'xai', model: 'grok-4.7', enabled: false },
     { provider: 'nvidia', model: 'nvidia/nemotron-3.5-super-vl-120b-a12b', enabled: false },
+    { provider: 'mistral', model: 'mistral-small-latest', enabled: false },
     {
       provider: 'ollama',
       model: 'qwen4:35b-a3b',

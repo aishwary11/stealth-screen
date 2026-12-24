@@ -30,6 +30,7 @@ pub(crate) fn provider_name(id: LlmProviderId) -> &'static str {
         LlmProviderId::Deepseek => "deepseek",
         LlmProviderId::Xai => "xai",
         LlmProviderId::Nvidia => "nvidia",
+        LlmProviderId::Mistral => "mistral",
         LlmProviderId::Ollama => "ollama",
         LlmProviderId::Custom => "custom",
     }
@@ -45,6 +46,7 @@ fn provider_label(id: LlmProviderId) -> &'static str {
         LlmProviderId::Deepseek => "DeepSeek",
         LlmProviderId::Xai => "xAI",
         LlmProviderId::Nvidia => "NVIDIA",
+        LlmProviderId::Mistral => "Mistral",
         LlmProviderId::Ollama => "Ollama",
         LlmProviderId::Custom => "Custom",
     }

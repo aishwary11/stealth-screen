@@ -400,7 +400,7 @@
                 <div>
                   <h1 class="text-lg font-semibold text-white">Connect Your AI Engine</h1>
                   <p class="text-xs text-slate-400 mt-0.5">
-                    Pick a default provider & paste your key, or switch anytime among 10 providers in Settings (<kbd class="font-mono text-slate-200">{osLabels.settingsKey}</kbd>).
+                    Pick a default provider & paste your key, or switch anytime among 11 providers in Settings (<kbd class="font-mono text-slate-200">{osLabels.settingsKey}</kbd>).
                   </p>
                 </div>
                 <div class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-400/30">
@@ -412,6 +412,7 @@
                 {#each [
                   { id: 'gemini', title: 'Google Gemini', sub: 'Fastest multimodal · Free tier' },
                   { id: 'groq', title: 'Groq', sub: 'Ultra-low latency Llama / Whisper' },
+                  { id: 'mistral', title: 'Mistral AI', sub: 'Mistral models · API key' },
                   { id: 'openrouter', title: 'OpenRouter', sub: 'All models via single key' },
                   { id: 'ollama', title: 'Local Ollama', sub: '100% offline · No API key' },
                 ] as item (item.id)}

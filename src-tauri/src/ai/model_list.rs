@@ -33,6 +33,7 @@ pub fn models_url(provider: LlmProviderId, base_url: Option<&str>) -> Result<Str
         LlmProviderId::Deepseek => "https://api.deepseek.com/models".to_string(),
         LlmProviderId::Xai => "https://api.x.ai/v1/models".to_string(),
         LlmProviderId::Nvidia => "https://integrate.api.nvidia.com/v1/models".to_string(),
+        LlmProviderId::Mistral => "https://api.mistral.ai/v1/models".to_string(),
         LlmProviderId::Ollama => {
             let base = base
                 .unwrap_or("http://127.0.0.1:11434")
@@ -176,6 +177,19 @@ mod tests {
         assert_eq!(
             parse_model_ids(LlmProviderId::Anthropic, anthropic).unwrap(),
             vec!["claude-sonnet-4-20250514"]
+        );
+    }
+
+    #[test]
+    fn mistral_model_list_uses_its_openai_compatible_api() {
+        let body = r#"{"object":"list","data":[{"id":"mistral-large-latest"},{"id":"mistral-small-latest"}]}"#;
+        assert_eq!(
+            models_url(LlmProviderId::Mistral, None).unwrap(),
+            "https://api.mistral.ai/v1/models"
+        );
+        assert_eq!(
+            parse_model_ids(LlmProviderId::Mistral, body).unwrap(),
+            vec!["mistral-large-latest", "mistral-small-latest"]
         );
     }
 

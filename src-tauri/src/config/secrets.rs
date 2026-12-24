@@ -16,6 +16,7 @@ const DOTENV_KEY_PROVIDERS: &[(&str, &str)] = &[
     ("DEEPSEEK_API_KEY", "deepseek"),
     ("XAI_API_KEY", "xai"),
     ("NVIDIA_API_KEY", "nvidia"),
+    ("MISTRAL_API_KEY", "mistral"),
     ("CUSTOM_API_KEY", "custom"),
     ("DEEPGRAM_API_KEY", "deepgram"),
     ("AZURE_SPEECH_KEY", "azure_speech"),
@@ -290,7 +291,7 @@ mod tests {
 
     #[test]
     fn parse_dotenv_reads_quotes_comments_export_and_blank_values() {
-        let text = "# comment\n\nGEMINI_API_KEY=AIza-demo\nexport GROQ_API_KEY=\"gsk_quoted\"\nNVIDIA_API_KEY='nvapi-quoted' # trailing\nOPENAI_API_KEY=\nMALFORMED LINE\n";
+        let text = "# comment\n\nGEMINI_API_KEY=AIza-demo\nexport GROQ_API_KEY=\"gsk_quoted\"\nNVIDIA_API_KEY='nvapi-quoted' # trailing\nMISTRAL_API_KEY=mistral-demo\nOPENAI_API_KEY=\nMALFORMED LINE\n";
         let parsed = parse_dotenv(text);
         assert_eq!(
             parsed,
@@ -298,6 +299,7 @@ mod tests {
                 ("GEMINI_API_KEY".to_string(), "AIza-demo".to_string()),
                 ("GROQ_API_KEY".to_string(), "gsk_quoted".to_string()),
                 ("NVIDIA_API_KEY".to_string(), "nvapi-quoted".to_string()),
+                ("MISTRAL_API_KEY".to_string(), "mistral-demo".to_string()),
                 ("OPENAI_API_KEY".to_string(), String::new()),
             ]
         );
@@ -308,6 +310,7 @@ mod tests {
         assert_eq!(dotenv_provider_for("GEMINI_API_KEY"), Some("gemini"));
         assert_eq!(dotenv_provider_for("GROQ_API_KEY"), Some("groq"));
         assert_eq!(dotenv_provider_for("NVIDIA_API_KEY"), Some("nvidia"));
+        assert_eq!(dotenv_provider_for("MISTRAL_API_KEY"), Some("mistral"));
         assert_eq!(
             dotenv_provider_for("AZURE_SPEECH_REGION"),
             Some("azure_region")

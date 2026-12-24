@@ -26,6 +26,7 @@ pub enum LlmProviderId {
     Deepseek,
     Xai,
     Nvidia,
+    Mistral,
     Ollama,
     Custom,
 }
@@ -188,6 +189,12 @@ impl Default for AppSettings {
                     enabled: false,
                 },
                 ProviderRoute {
+                    provider: LlmProviderId::Mistral,
+                    model: DEFAULT_MISTRAL_MODEL.to_string(),
+                    base_url: None,
+                    enabled: false,
+                },
+                ProviderRoute {
                     provider: LlmProviderId::Ollama,
                     model: DEFAULT_OLLAMA_MODEL.to_string(),
                     base_url: Some("http://127.0.0.1:11434".to_string()),
@@ -218,6 +225,7 @@ const DEFAULT_ANTHROPIC_MODEL: &str = "claude-opus-5-6";
 const DEFAULT_DEEPSEEK_MODEL: &str = "deepseek-flash";
 const DEFAULT_XAI_MODEL: &str = "grok-4.7";
 const DEFAULT_NVIDIA_MODEL: &str = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+const DEFAULT_MISTRAL_MODEL: &str = "mistral-small-latest";
 const DEFAULT_OLLAMA_MODEL: &str = "qwen4:35b-a3b";
 /// Groq shut this model down on 2026-08-16, so a route that names it gets only errors.
 const RETIRED_GROQ_MODEL: &str = "llama-3.3-70b-versatile";

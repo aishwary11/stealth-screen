@@ -11,6 +11,7 @@ export type LlmProviderId =
   | 'deepseek'
   | 'xai'
   | 'nvidia'
+  | 'mistral'
   | 'ollama'
   | 'custom';
 

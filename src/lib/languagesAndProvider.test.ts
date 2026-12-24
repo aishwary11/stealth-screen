@@ -68,6 +68,18 @@ describe('Languages and provider catalog', () => {
     });
   });
 
+  it('includes Mistral AI in the model switcher presets and default routes', () => {
+    const mistral = PROVIDER_PRESETS.find((p) => p.id === 'mistral');
+    expect(mistral).toMatchObject({
+      name: 'Mistral AI',
+      defaultModel: 'mistral-small-latest',
+      requiresKey: true,
+    });
+    expect(defaultSettings.routes).toContainEqual(
+      expect.objectContaining({ provider: 'mistral', model: 'mistral-small-latest' })
+    );
+  });
+
   it('saves the spoken language chosen in Audio & Whisper', () => {
     const ui = mountDrawer();
     ui.clickTab('Audio & Whisper');

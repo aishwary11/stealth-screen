@@ -224,6 +224,13 @@ export const PROVIDER_PRESETS: readonly ProviderPresetMeta[] = [
     hint: 'Newest Nemotron model on NVIDIA NIM with free developer API access.',
   },
   {
+    id: 'mistral',
+    name: 'Mistral AI',
+    defaultModel: 'mistral-small-latest',
+    requiresKey: true,
+    hint: 'Mistral AI chat models via your Mistral API key.',
+  },
+  {
     id: 'ollama',
     name: 'Ollama (Local)',
     defaultModel: 'qwen4:35b-a3b',

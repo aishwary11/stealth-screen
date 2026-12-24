@@ -118,6 +118,7 @@ fn key_presence_map() -> HashMap<String, bool> {
         "deepseek",
         "xai",
         "nvidia",
+        "mistral",
         "custom",
         "deepgram",
         "azure_speech",
@@ -1257,6 +1258,7 @@ async fn verify_provider_key(
         LlmProviderId::Deepseek => "deepseek",
         LlmProviderId::Xai => "xai",
         LlmProviderId::Nvidia => "nvidia",
+        LlmProviderId::Mistral => "mistral",
         LlmProviderId::Ollama => "ollama",
         LlmProviderId::Custom => "custom",
     };

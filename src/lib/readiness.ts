@@ -16,6 +16,7 @@ const PROVIDER_LABELS: Record<LlmProviderId, string> = {
   deepseek: 'DeepSeek',
   xai: 'xAI',
   nvidia: 'NVIDIA',
+  mistral: 'Mistral',
   ollama: 'Ollama',
   custom: 'Custom',
 };
@@ -27,6 +28,54 @@ const READY_STATUS: FeatureReadiness = {
   needsSettings: false,
 };
 
+function needsSettings(shortReason: string, message: string): FeatureReadiness {
+  return {
+    ready: false,
+    shortReason,
+    message,
+    needsSettings: true,
+  };
+}
+
+function checkLocalWhisperReadiness(
+  settings: AppSettings,
+  whisperModels: WhisperModelSpec[]
+): FeatureReadiness {
+  if (whisperModels.length === 0) return READY_STATUS;
+  const spec = whisperModels.find((model) => model.id === settings.whisperModel);
+  return spec?.installed
+    ? READY_STATUS
+    : needsSettings(
+        'Voice model not downloaded',
+        `Voice model (${settings.whisperModel}) not downloaded. Open Settings -> Audio & Whisper to download it.`
+      );
+}
+
+function checkApiKeyReadiness(
+  apiKeysConfigured: Record<string, boolean>,
+  provider: string,
+  shortReason: string,
+  message: string
+): FeatureReadiness {
+  return apiKeysConfigured[provider] ? READY_STATUS : needsSettings(shortReason, message);
+}
+
+function checkAzureSpeechReadiness(apiKeysConfigured: Record<string, boolean>): FeatureReadiness {
+  const keyReadiness = checkApiKeyReadiness(
+    apiKeysConfigured,
+    'azure_speech',
+    'Azure Speech key not set',
+    'Azure Speech key not set. Add it in Settings -> Audio & Whisper.'
+  );
+  if (!keyReadiness.ready) return keyReadiness;
+  return checkApiKeyReadiness(
+    apiKeysConfigured,
+    'azure_region',
+    'Azure Region not set',
+    'Azure Speech region not set (e.g. eastus). Add it in Settings -> Audio & Whisper.'
+  );
+}
+
 /** Checks whether the active speech-to-text engine has its local model or API key ready. */
 export function checkVoiceReadiness(
   settings: AppSettings,
@@ -34,69 +83,31 @@ export function checkVoiceReadiness(
   whisperModels: WhisperModelSpec[]
 ): FeatureReadiness {
   switch (settings.sttEngine) {
-    case 'local_whisper': {
-      if (whisperModels.length > 0) {
-        const spec = whisperModels.find((m) => m.id === settings.whisperModel);
-        if (!spec?.installed) {
-          return {
-            ready: false,
-            shortReason: 'Voice model not downloaded',
-            message: `Voice model (${settings.whisperModel}) not downloaded. Open Settings -> Audio & Whisper to download it.`,
-            needsSettings: true,
-          };
-        }
-      }
-      return READY_STATUS;
-    }
+    case 'local_whisper':
+      return checkLocalWhisperReadiness(settings, whisperModels);
     case 'groq_whisper':
-      if (!apiKeysConfigured.groq) {
-        return {
-          ready: false,
-          shortReason: 'Groq API key not set',
-          message: 'Groq API key not set for Voice. Add it in Settings -> AI Models or switch to Offline Voice.',
-          needsSettings: true,
-        };
-      }
-      return READY_STATUS;
+      return checkApiKeyReadiness(
+        apiKeysConfigured,
+        'groq',
+        'Groq API key not set',
+        'Groq API key not set for Voice. Add it in Settings -> AI Models or switch to Offline Voice.'
+      );
     case 'deepgram':
-      if (!apiKeysConfigured.deepgram) {
-        return {
-          ready: false,
-          shortReason: 'Deepgram API key not set',
-          message: 'Deepgram API key not set. Add it in Settings -> Audio & Whisper.',
-          needsSettings: true,
-        };
-      }
-      return READY_STATUS;
+      return checkApiKeyReadiness(
+        apiKeysConfigured,
+        'deepgram',
+        'Deepgram API key not set',
+        'Deepgram API key not set. Add it in Settings -> Audio & Whisper.'
+      );
     case 'azure_rest':
-      if (!apiKeysConfigured.azure_speech) {
-        return {
-          ready: false,
-          shortReason: 'Azure Speech key not set',
-          message: 'Azure Speech key not set. Add it in Settings -> Audio & Whisper.',
-          needsSettings: true,
-        };
-      }
-      if (!apiKeysConfigured.azure_region) {
-        return {
-          ready: false,
-          shortReason: 'Azure Region not set',
-          message: 'Azure Speech region not set (e.g. eastus). Add it in Settings -> Audio & Whisper.',
-          needsSettings: true,
-        };
-      }
-      return READY_STATUS;
+      return checkAzureSpeechReadiness(apiKeysConfigured);
     case 'gemini_live':
-      if (!apiKeysConfigured.gemini) {
-        return {
-          ready: false,
-          shortReason: 'Gemini API key not set',
-          message:
-            'Gemini Live uses your Gemini API key. Add it in Settings -> AI Models or switch to Offline Voice.',
-          needsSettings: true,
-        };
-      }
-      return READY_STATUS;
+      return checkApiKeyReadiness(
+        apiKeysConfigured,
+        'gemini',
+        'Gemini API key not set',
+        'Gemini Live uses your Gemini API key. Add it in Settings -> AI Models or switch to Offline Voice.'
+      );
   }
 }
 
@@ -109,6 +120,7 @@ const AI_KEY_PROVIDERS: LlmProviderId[] = [
   'deepseek',
   'xai',
   'nvidia',
+  'mistral',
 ];
 
 /** Checks whether ANY AI provider key is configured or Ollama/custom endpoint is active. */
