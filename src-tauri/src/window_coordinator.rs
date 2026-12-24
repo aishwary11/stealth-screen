@@ -104,7 +104,7 @@ pub fn stealth_hw_changed(prev: &StealthConfig, next: &StealthConfig) -> bool {
 fn per_window_stealth_config(label: &str, config: &StealthConfig) -> StealthConfig {
     let mut cfg = config.clone();
     // Only the answer deck becomes click-through. The toolbar, settings, onboarding and snipper
-    // must stay clickable so the user can always click the toolbar to turn click-through off.
+    // stay clickable so the user can always click the toolbar to turn click-through off.
     if label != "answer" {
         cfg.click_through = false;
     }
@@ -115,6 +115,7 @@ fn per_window_stealth_config(label: &str, config: &StealthConfig) -> StealthConf
 #[derive(Default)]
 pub struct WindowCoordinator {
     state: Mutex<CoordinatorState>,
+    sidebar_interactive: AtomicBool,
 }
 
 impl WindowCoordinator {
@@ -233,6 +234,7 @@ impl WindowCoordinator {
         app: &AppHandle,
         config: &StealthConfig,
     ) -> Result<StealthStatus, String> {
+        self.sidebar_interactive.store(false, Ordering::Release);
         if let Ok(mut guard) = self.state.lock() {
             guard.stealth_config = config.clone();
         }
@@ -254,6 +256,37 @@ impl WindowCoordinator {
         let latest = pill_status.unwrap_or_else(platform::current_stealth_status);
         let _ = app.emit("hud:stealth-changed", &latest);
         Ok(latest)
+    }
+
+    pub fn set_answer_sidebar_interactive(
+        &self,
+        app: &AppHandle,
+        interactive: bool,
+    ) -> Result<(), String> {
+        let (mut config, allow_focus) = {
+            let guard = self
+                .state
+                .lock()
+                .map_err(|_| "window coordinator lock poisoned".to_string())?;
+            (guard.stealth_config.clone(), guard.focus_unlocked)
+        };
+        if !config.click_through || allow_focus {
+            self.sidebar_interactive.store(false, Ordering::Release);
+            return Ok(());
+        }
+        if self.sidebar_interactive.load(Ordering::Acquire) == interactive {
+            return Ok(());
+        }
+
+        let window = app
+            .get_webview_window("answer")
+            .ok_or_else(|| "window `answer` not found".to_string())?;
+        config.click_through = !interactive;
+        let per_window = per_window_stealth_config("answer", &config);
+        apply_window_stealth_state(&window, &per_window, allow_focus)?;
+        self.sidebar_interactive
+            .store(interactive, Ordering::Release);
+        Ok(())
     }
 
     pub fn toggle_all_visibility(
@@ -782,6 +815,9 @@ impl WindowCoordinator {
         focus: bool,
         stealth: &StealthConfig,
     ) -> Result<(), String> {
+        if label == "answer" {
+            self.sidebar_interactive.store(false, Ordering::Release);
+        }
         let win = app
             .get_webview_window(label)
             .ok_or_else(|| format!("window `{label}` not found"))?;
@@ -845,6 +881,9 @@ impl WindowCoordinator {
         settings: &AppSettings,
         unlocked: bool,
     ) -> Result<StealthStatus, String> {
+        if label == "answer" {
+            self.sidebar_interactive.store(false, Ordering::Release);
+        }
         set_focus_unlock_flag(unlocked);
         if let Ok(mut guard) = self.state.lock() {
             guard.focus_unlocked = unlocked;
