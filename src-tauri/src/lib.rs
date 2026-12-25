@@ -426,49 +426,6 @@ fn toggle_click_through(app: AppHandle, state: State<AppState>) -> Result<Stealt
 }
 
 #[tauri::command]
-fn update_answer_sidebar_pointer(
-    app: AppHandle,
-    state: State<AppState>,
-    x: i32,
-    y: i32,
-    width: u32,
-    height: u32,
-) -> Result<(), String> {
-    let click_through = state
-        .settings
-        .lock()
-        .map_err(|_| "settings lock poisoned".to_string())?
-        .stealth
-        .click_through;
-    if !click_through {
-        return state
-            .coordinator
-            .set_answer_sidebar_interactive(&app, false);
-    }
-
-    #[cfg(target_os = "windows")]
-    let pointer = platform::windows::stealth::cursor_position_raw();
-    #[cfg(target_os = "macos")]
-    let pointer = platform::macos::stealth::cursor_position_macos();
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    let pointer: Option<(i32, i32)> = None;
-
-    let interactive = pointer.is_some_and(|(cursor_x, cursor_y)| {
-        let left = i64::from(x);
-        let top = i64::from(y);
-        let right = left + i64::from(width);
-        let bottom = top + i64::from(height);
-        i64::from(cursor_x) >= left
-            && i64::from(cursor_x) < right
-            && i64::from(cursor_y) >= top
-            && i64::from(cursor_y) < bottom
-    });
-    state
-        .coordinator
-        .set_answer_sidebar_interactive(&app, interactive)
-}
-
-#[tauri::command]
 fn set_pill_popover(app: AppHandle, state: State<AppState>, expanded: bool) -> Result<(), String> {
     state.coordinator.set_pill_popover(&app, expanded)
 }
@@ -1964,7 +1921,6 @@ pub fn run() {
             set_provider_api_key,
             panic_wipe_hud,
             toggle_click_through,
-            update_answer_sidebar_pointer,
             cancel_ai_request,
             set_pill_popover,
             set_pill_banner,
