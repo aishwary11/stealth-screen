@@ -213,4 +213,5 @@ export interface AppSettings {
   typerDelaySecs: number;
   typerTapEnabled: boolean;
   onboardingCompleted: boolean;
+  schemaVersion: number;
 }

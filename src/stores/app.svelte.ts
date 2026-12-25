@@ -84,6 +84,7 @@ export const defaultSettings: AppSettings = {
   typerDelaySecs: 5,
   typerTapEnabled: false,
   onboardingCompleted: false,
+  schemaVersion: 1,
 };
 
 export function createHudClient() {

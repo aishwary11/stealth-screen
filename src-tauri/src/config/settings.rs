@@ -212,10 +212,13 @@ impl Default for AppSettings {
             typer_delay_secs: default_typer_delay_secs(),
             typer_tap_enabled: false,
             onboarding_completed: false,
-            schema_version: 1,
+            schema_version: SETTINGS_SCHEMA_VERSION,
         }
     }
 }
+
+/// Current settings schema version. Bump this when a new migration step is added.
+pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
 
 const DEFAULT_GEMINI_MODEL: &str = "gemini-helium";
 const DEFAULT_GROQ_MODEL: &str = "qwen/qwen3.8-27b";
@@ -278,6 +281,16 @@ fn migrate_old_default_to_gemini(mut settings: AppSettings) -> AppSettings {
     settings
 }
 
+/// Applies each settings migration in order until the schema version is current.
+fn migrate_settings(mut settings: AppSettings) -> AppSettings {
+    // v0 -> v1: the previous default had Groq and NVIDIA NIM active with Gemini off.
+    if settings.schema_version < 1 {
+        settings = migrate_old_default_to_gemini(settings);
+    }
+    settings.schema_version = SETTINGS_SCHEMA_VERSION;
+    settings
+}
+
 /// Ensures missing default provider presets are present and never boots locked in click-through mode.
 pub fn normalize_loaded_settings(mut settings: AppSettings) -> AppSettings {
     for route in &mut settings.routes {
@@ -296,7 +309,7 @@ pub fn normalize_loaded_settings(mut settings: AppSettings) -> AppSettings {
             settings.routes.push(preset);
         }
     }
-    migrate_old_default_to_gemini(settings)
+    migrate_settings(settings)
 }
 
 pub fn settings_file_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -335,6 +348,10 @@ pub fn parse_saved_settings(raw: &str) -> AppSettings {
         warn!("the settings file is not a JSON object; using the default settings");
         return AppSettings::default();
     };
+    // A file saved before schema versioning has no version field; mark it as version 0.
+    if !saved.contains_key("schemaVersion") {
+        merged.insert("schemaVersion".to_owned(), Value::from(0));
+    }
     for (key, value) in saved {
         keep_readable_value(&mut merged, &key, value);
     }
@@ -671,5 +688,80 @@ mod tests {
         assert_eq!(loaded.stt_engine, SttEngineMode::GeminiLive);
         assert_eq!(loaded.gemini_live_model, DEFAULT_GEMINI_LIVE_MODEL);
         assert_saved_values_kept(&loaded);
+    }
+
+    fn enabled_providers(settings: &AppSettings) -> Vec<LlmProviderId> {
+        settings
+            .routes
+            .iter()
+            .filter(|r| r.enabled)
+            .map(|r| r.provider)
+            .collect()
+    }
+
+    #[test]
+    fn legacy_old_default_layout_migrates_to_gemini() {
+        let mut saved = AppSettings {
+            schema_version: 0,
+            ..Default::default()
+        };
+        for route in &mut saved.routes {
+            route.enabled = matches!(route.provider, LlmProviderId::Groq | LlmProviderId::Nvidia);
+        }
+        let normalized = normalize_loaded_settings(saved);
+        assert_eq!(normalized.schema_version, SETTINGS_SCHEMA_VERSION);
+        assert_eq!(enabled_providers(&normalized), vec![LlmProviderId::Gemini]);
+    }
+
+    #[test]
+    fn legacy_custom_active_routes_are_not_rewritten_by_the_migration() {
+        let mut saved = AppSettings {
+            schema_version: 0,
+            ..Default::default()
+        };
+        for route in &mut saved.routes {
+            route.enabled = route.provider == LlmProviderId::Openai;
+        }
+        let normalized = normalize_loaded_settings(saved);
+        assert_eq!(enabled_providers(&normalized), vec![LlmProviderId::Openai]);
+        assert_eq!(normalized.schema_version, SETTINGS_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_current_version_groq_nvidia_selection_is_kept() {
+        let mut saved = AppSettings::default();
+        for route in &mut saved.routes {
+            route.enabled = matches!(route.provider, LlmProviderId::Groq | LlmProviderId::Nvidia);
+        }
+        let normalized = normalize_loaded_settings(saved);
+        assert_eq!(
+            enabled_providers(&normalized),
+            vec![LlmProviderId::Groq, LlmProviderId::Nvidia]
+        );
+    }
+
+    #[test]
+    fn a_settings_file_without_schema_version_is_treated_as_legacy() {
+        let raw = saved_settings_json(|json| {
+            json.as_object_mut()
+                .expect("settings object")
+                .remove("schemaVersion");
+        });
+        let loaded = normalize_loaded_settings(parse_saved_settings(&raw));
+        assert_eq!(loaded.schema_version, SETTINGS_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn an_old_default_file_without_schema_version_switches_to_gemini() {
+        let mut saved = AppSettings::default();
+        for route in &mut saved.routes {
+            route.enabled = matches!(route.provider, LlmProviderId::Groq | LlmProviderId::Nvidia);
+        }
+        let mut json = serde_json::to_value(saved).expect("serialize settings");
+        json.as_object_mut()
+            .expect("settings object")
+            .remove("schemaVersion");
+        let loaded = normalize_loaded_settings(parse_saved_settings(&json.to_string()));
+        assert_eq!(enabled_providers(&loaded), vec![LlmProviderId::Gemini]);
     }
 }

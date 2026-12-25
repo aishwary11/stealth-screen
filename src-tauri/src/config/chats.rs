@@ -4,6 +4,9 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
+/// Current chat storage schema version. Bump this when a new migration step is added.
+pub const CHAT_SCHEMA_VERSION: u32 = 1;
+
 const MAX_HISTORY_MESSAGES: usize = 30;
 const MAX_TITLE_CHARS: usize = 42;
 /// Longest user text kept for history replay. A screen OCR or a problem statement fits; a big
@@ -56,6 +59,9 @@ pub struct ChatSession {
 pub struct ChatStore {
     pub sessions: Vec<ChatSession>,
     pub active_session_id: String,
+    /// Schema version for chat storage migrations. 0 means "legacy, needs migration".
+    #[serde(default)]
+    pub schema_version: u32,
 }
 
 impl Default for ChatStore {
@@ -65,6 +71,7 @@ impl Default for ChatStore {
         Self {
             sessions: vec![initial],
             active_session_id: id,
+            schema_version: CHAT_SCHEMA_VERSION,
         }
     }
 }
@@ -321,12 +328,22 @@ pub fn load_chats(app: &AppHandle) -> ChatStore {
     let Ok(raw) = fs::read_to_string(path) else {
         return ChatStore::default();
     };
-    let mut store: ChatStore = serde_json::from_str(&raw).unwrap_or_default();
+    let store: ChatStore = serde_json::from_str(&raw).unwrap_or_default();
+    migrate_chat_store(store)
+}
+
+/// Applies each chat migration in order until the schema version is current, and makes sure
+/// the active session exists.
+fn migrate_chat_store(mut store: ChatStore) -> ChatStore {
+    // An answer can be left streaming when the app closes mid-stream; it is not streaming now.
+    // This holds for every schema version, not only for a migration.
     for session in &mut store.sessions {
         for entry in &mut session.entries {
             entry.streaming = false;
         }
     }
+    // v0 -> v1: mark a legacy file with the current schema version.
+    store.schema_version = CHAT_SCHEMA_VERSION;
     store.ensure_valid();
     store
 }
@@ -509,5 +526,27 @@ mod tests {
         // An empty model_prompt is not written back, so the file format stays the same.
         let saved = serde_json::to_string(&store).unwrap();
         assert!(!saved.contains("modelPrompt"));
+    }
+
+    #[test]
+    fn old_chat_file_migrates_to_the_current_schema_version() {
+        let raw = r#"{"sessions":[{"id":"chat-1-1","title":"Chat 1","createdAt":1,"updatedAt":1,"entries":[{"id":"r1","prompt":"Two Sum","source":"screen","skillId":"dsa","content":"partial","streaming":true,"createdAt":1}]}],"activeSessionId":"chat-1-1"}"#;
+        let store: ChatStore = serde_json::from_str(raw).expect("old file");
+        assert_eq!(store.schema_version, 0);
+        let migrated = migrate_chat_store(store);
+        assert_eq!(migrated.schema_version, CHAT_SCHEMA_VERSION);
+        assert!(!migrated.sessions[0].entries[0].streaming);
+    }
+
+    #[test]
+    fn a_current_version_file_resets_streaming_on_load() {
+        let mut store = ChatStore::default();
+        let id = store.active_session_id.clone();
+        let mut entry = answered("r1", "Two Sum", "", "partial");
+        entry.streaming = true;
+        store.upsert_entry_init(&id, entry);
+        let migrated = migrate_chat_store(store);
+        assert_eq!(migrated.schema_version, CHAT_SCHEMA_VERSION);
+        assert!(!migrated.sessions[0].entries[0].streaming);
     }
 }
