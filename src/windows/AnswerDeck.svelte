@@ -217,6 +217,7 @@
 
     const answerWindow = getCurrentWindow();
     let requestPending = false;
+    let pointerRegionErrorReported = false;
     let timer: ReturnType<typeof setInterval>;
 
     const updateSidebarPointerRegion = async () => {
@@ -224,8 +225,10 @@
       requestPending = true;
       try {
         const bounds = codeSidebar?.getBoundingClientRect();
-        const scaleFactor = await answerWindow.scaleFactor();
-        const outerPosition = await answerWindow.outerPosition();
+        const [scaleFactor, outerPosition] = await Promise.all([
+          answerWindow.scaleFactor(),
+          answerWindow.outerPosition(),
+        ]);
         const origin =
           platformOs === 'macos' ? outerPosition.toLogical(scaleFactor) : outerPosition;
         const scale = platformOs === 'macos' ? 1 : scaleFactor;
@@ -236,15 +239,18 @@
           width: Math.round((bounds?.width ?? 0) * scale),
           height: Math.round((bounds?.height ?? 0) * scale),
         });
+        pointerRegionErrorReported = false;
       } catch (error) {
-        clearInterval(timer);
-        console.error('Failed to update Code Sidebar input region:', error);
+        if (!pointerRegionErrorReported) {
+          console.error('Failed to update Code Sidebar input region:', error);
+          pointerRegionErrorReported = true;
+        }
       } finally {
         requestPending = false;
       }
     };
 
-    timer = setInterval(() => void updateSidebarPointerRegion(), 50);
+    timer = setInterval(() => void updateSidebarPointerRegion(), 16);
     void updateSidebarPointerRegion();
     return () => clearInterval(timer);
   });
@@ -938,7 +944,7 @@
             </div>
           {/if}
 
-          <div class="flex-1 min-h-[200px] overflow-y-auto hud-scroll p-2.5 select-text">
+          <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain hud-scroll p-2.5 select-text">
             <div class="text-[9px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
               {activeSnippet.language} · comment-free ready
             </div>
