@@ -9,6 +9,8 @@ describe('OS-aware labels & shortcuts', () => {
     expect(win.credStore).toBe('Windows Credential Manager');
     expect(win.micKey).toBe('Alt+R');
     expect(win.clickThroughKey).toBe('Alt+A');
+    expect(win.sidebarScrollUpKey).toBe('Alt+PageUp');
+    expect(win.sidebarScrollDownKey).toBe('Alt+PageDown');
   });
 
   it('maps macOS labels, Keychain, Vision OCR, and conflict-free shortcuts', () => {
@@ -20,6 +22,8 @@ describe('OS-aware labels & shortcuts', () => {
     expect(mac.pasteShortcut).toBe('Cmd+V');
     expect(mac.micKey).toBe('Ctrl+Option+R');
     expect(mac.clickThroughKey).toBe('Ctrl+Option+A');
+    expect(mac.sidebarScrollUpKey).toBe('Ctrl+Option+PageUp');
+    expect(mac.sidebarScrollDownKey).toBe('Ctrl+Option+PageDown');
 
     const shortcuts = getGlobalShortcutsForOs('macos');
     const keys = shortcuts.map((s) => s.keys);

@@ -709,8 +709,6 @@ impl WindowsStealth {
             CURSOR_LOCK.store(cfg.lock_cursor, Ordering::Release);
             AFFINITY_LOCK.store(cfg.exclude_from_capture, Ordering::Release);
             ensure_subclass_installed(hwnd);
-            win.set_ignore_cursor_events(cfg.click_through)
-                .map_err(|e| format!("failed setting cursor event handling: {e}"))?;
 
             let affinity = if cfg.exclude_from_capture {
                 WDA_EXCLUDEFROMCAPTURE

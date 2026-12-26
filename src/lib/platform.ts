@@ -3,7 +3,7 @@ import type { ShortcutMeta } from './catalog';
 export interface MacosPermissionsStatus {
   screenRecording: boolean;
   accessibility: boolean;
-  microphone: 'granted' | 'denied' | 'not_determined' | string;
+  microphone: 'granted' | 'denied' | 'not_determined';
 }
 
 export interface OsLabels {
@@ -16,6 +16,8 @@ export interface OsLabels {
   snapKey: string;
   snipKey: string;
   clickThroughKey: string;
+  sidebarScrollUpKey: string;
+  sidebarScrollDownKey: string;
   micKey: string;
   chatKey: string;
   settingsKey: string;
@@ -36,6 +38,8 @@ export function getOsLabels(os?: string | null): OsLabels {
       snapKey: 'Ctrl+Shift+S',
       snipKey: 'Ctrl+Shift+A',
       clickThroughKey: 'Ctrl+Option+A',
+      sidebarScrollUpKey: 'Ctrl+Option+PageUp',
+      sidebarScrollDownKey: 'Ctrl+Option+PageDown',
       micKey: 'Ctrl+Option+R',
       chatKey: 'Ctrl+Shift+C',
       settingsKey: 'Ctrl+,',
@@ -53,6 +57,8 @@ export function getOsLabels(os?: string | null): OsLabels {
     snapKey: 'Ctrl+Shift+S',
     snipKey: 'Ctrl+Shift+A',
     clickThroughKey: 'Alt+A',
+    sidebarScrollUpKey: 'Alt+PageUp',
+    sidebarScrollDownKey: 'Alt+PageDown',
     micKey: 'Alt+R',
     chatKey: 'Ctrl+Shift+C',
     settingsKey: 'Ctrl+,',
@@ -66,6 +72,10 @@ export function getGlobalShortcutsForOs(os?: string | null): readonly ShortcutMe
     { keys: labels.snapKey, action: 'Snap full screen & solve' },
     { keys: labels.snipKey, action: 'Snip screen area & solve' },
     { keys: labels.clickThroughKey, action: 'Click through overlay toggle' },
+    {
+      keys: `${labels.sidebarScrollUpKey} / ${labels.sidebarScrollDownKey}`,
+      action: 'Scroll Code Sidebar up / down',
+    },
     { keys: labels.micKey, action: 'Start / stop voice listening' },
     { keys: labels.chatKey, action: 'Open Answer & Chat box' },
     { keys: labels.settingsKey, action: 'Open / close Settings' },

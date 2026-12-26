@@ -1,7 +1,8 @@
 <script lang="ts">
   import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import {
     AlertCircle,
     ChevronLeft,
@@ -126,6 +127,7 @@
   let chatSearchOpen = $state(false);
   let chatSearchQuery = $state('');
   let scrollContainer = $state<HTMLDivElement | null>(null);
+  let codeSidebarScrollContainer = $state<HTMLDivElement | null>(null);
   let codeSidebar = $state<HTMLElement | null>(null);
   let lastDictatedId = '';
   let lastSnippetCount = 0;
@@ -143,6 +145,29 @@
   });
   const activeChat = $derived(effectiveSessions[activeSessionIndex] ?? effectiveSessions[0]);
   const searchResults = $derived(searchChats(effectiveSessions, chatSearchQuery));
+
+  onMount(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    void listen<'up' | 'down'>('hud:shortcut-sidebar-scroll', (event) => {
+      if (!codeSidebarScrollContainer) return;
+      const direction = event.payload === 'up' ? -1 : 1;
+      codeSidebarScrollContainer.scrollBy({
+        top: direction * codeSidebarScrollContainer.clientHeight * 0.8,
+        behavior: 'smooth',
+      });
+    })
+      .then((stopListening) => {
+        if (disposed) stopListening();
+        else unlisten = stopListening;
+      })
+      .catch((error) => console.error('Failed to register Code Sidebar scroll shortcut:', error));
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  });
 
   const latestEntry = $derived(entries[activeIndex] ?? entries[entries.length - 1] ?? null);
   const renderedEntries = $derived(
@@ -944,7 +969,10 @@
             </div>
           {/if}
 
-          <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain hud-scroll p-2.5 select-text">
+          <div
+            bind:this={codeSidebarScrollContainer}
+            class="flex-1 min-h-0 overflow-y-auto overscroll-contain hud-scroll p-2.5 select-text"
+          >
             <div class="text-[9px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
               {activeSnippet.language} · comment-free ready
             </div>

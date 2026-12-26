@@ -1753,6 +1753,8 @@ fn register_global_shortcuts(app: &AppHandle) {
     let specs: &[(&str, &str)] = &[
         ("Control+Alt+Q", "panic"),
         ("Control+Alt+A", "click_through"),
+        ("Control+Alt+PageUp", "sidebar_scroll_up"),
+        ("Control+Alt+PageDown", "sidebar_scroll_down"),
         ("Control+Shift+S", "snap"),
         ("Control+Shift+A", "snip"),
         ("Control+Alt+R", "mic_toggle"),
@@ -1763,6 +1765,8 @@ fn register_global_shortcuts(app: &AppHandle) {
     let specs: &[(&str, &str)] = &[
         ("CommandOrControl+Alt+Q", "panic"),
         ("Alt+A", "click_through"),
+        ("Alt+PageUp", "sidebar_scroll_up"),
+        ("Alt+PageDown", "sidebar_scroll_down"),
         ("CommandOrControl+Shift+S", "snap"),
         ("CommandOrControl+Shift+A", "snip"),
         ("Alt+R", "mic_toggle"),
@@ -1797,6 +1801,27 @@ fn register_global_shortcuts(app: &AppHandle) {
                             .coordinator
                             .apply_stealth_to_all(app_handle, &clone.stealth);
                         let _ = app_handle.emit("hud:settings-updated", &clone);
+                    }
+                }
+                "sidebar_scroll_up" | "sidebar_scroll_down" => {
+                    let click_through = match state.settings.lock() {
+                        Ok(settings) => settings.stealth.click_through,
+                        Err(err) => {
+                            warn!(error = %err, "failed reading settings for sidebar scroll shortcut");
+                            false
+                        }
+                    };
+                    if click_through {
+                        let direction = if action_name == "sidebar_scroll_up" {
+                            "up"
+                        } else {
+                            "down"
+                        };
+                        let _ = app_handle.emit_to(
+                            "answer",
+                            "hud:shortcut-sidebar-scroll",
+                            direction,
+                        );
                     }
                 }
                 "snap" => {
