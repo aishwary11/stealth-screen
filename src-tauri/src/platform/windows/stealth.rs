@@ -10,17 +10,17 @@ use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId}
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GW_CHILD, GW_HWNDNEXT, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetSystemMetrics,
-    GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, HTCLIENT, HTTRANSPARENT,
-    HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible, LWA_ALPHA, MA_NOACTIVATE,
-    SET_WINDOW_POS_FLAGS, SM_SWAPBUTTON, SMTO_ABORTIFHUNG, SMTO_BLOCK, STYLESTRUCT, SW_HIDE,
-    SW_SHOW, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow,
-    SetLayeredWindowAttributes, SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_DISPLAYCHANGE, WM_DWMCOMPOSITIONCHANGED,
-    WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCDESTROY, WM_NCHITTEST, WM_SETCURSOR, WM_SETTINGCHANGE,
-    WM_STYLECHANGING, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    GA_ROOT, GW_CHILD, GW_HWNDNEXT, GWL_EXSTYLE, GetAncestor, GetCursorPos, GetForegroundWindow,
+    GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
+    HTCLIENT, HTTRANSPARENT, HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible, LWA_ALPHA,
+    MA_NOACTIVATE, SET_WINDOW_POS_FLAGS, SM_SWAPBUTTON, SMTO_ABORTIFHUNG, SMTO_BLOCK, STYLESTRUCT,
+    SW_HIDE, SW_SHOW, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW,
+    SetForegroundWindow, SetLayeredWindowAttributes, SetWindowDisplayAffinity, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WM_CREATE, WM_DISPLAYCHANGE,
+    WM_DWMCOMPOSITIONCHANGED, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCDESTROY, WM_NCHITTEST,
+    WM_PARENTNOTIFY, WM_SETCURSOR, WM_SETTINGCHANGE, WM_STYLECHANGING, WS_EX_APPWINDOW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
 };
 
 const SUBCLASS_ID: usize = 0x0C10_E11A;
@@ -45,7 +45,8 @@ pub fn set_runtime_focus_unlock(unlocked: bool) {
 }
 
 fn hwnd_has_noactivate(hwnd: HWND) -> bool {
-    let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) };
+    let root = unsafe { GetAncestor(hwnd, GA_ROOT) };
+    let ex = unsafe { GetWindowLongPtrW(root, GWL_EXSTYLE) };
     (ex & (WS_EX_NOACTIVATE.0 as isize)) != 0
 }
 
@@ -192,6 +193,7 @@ fn external_window_under_point(overlay_hwnd: HWND, pt: POINT) -> Option<HWND> {
 /// Lets the window under the overlay set the pointer shape, so the cursor stays that of the
 /// parent app and does not change while moving over the HUD.
 fn forward_parent_cursor(overlay_hwnd: HWND) {
+    let overlay_hwnd = unsafe { GetAncestor(overlay_hwnd, GA_ROOT) };
     let Some((cx, cy)) = cursor_position_raw() else {
         return;
     };
@@ -410,9 +412,17 @@ unsafe extern "system" fn overlay_subclass_proc(
             }
         }
         WM_STYLECHANGING => {
-            if wparam.0 == (GWL_EXSTYLE.0 as usize) && lparam.0 != 0 {
+            if unsafe { GetAncestor(hwnd, GA_ROOT) } == hwnd
+                && wparam.0 == (GWL_EXSTYLE.0 as usize)
+                && lparam.0 != 0
+            {
                 let styles = unsafe { &mut *(lparam.0 as *mut STYLESTRUCT) };
                 styles.styleNew = (styles.styleNew | WS_EX_TOOLWINDOW.0) & !WS_EX_APPWINDOW.0;
+            }
+        }
+        WM_PARENTNOTIFY => {
+            if (wparam.0 & 0xFFFF) == WM_CREATE as usize && lparam.0 != 0 {
+                ensure_subclass_installed(HWND(lparam.0 as *mut _));
             }
         }
         WM_MOUSEACTIVATE => {
@@ -463,15 +473,27 @@ fn to_win32_hwnd(window: &WebviewWindow) -> Result<HWND, String> {
 
 fn ensure_subclass_installed(hwnd: HWND) {
     let key = hwnd.0 as usize;
-    let Ok(mut set) = subclass_registry().lock() else {
-        return;
+    let should_install = match subclass_registry().lock() {
+        Ok(mut set) if !set.contains(&key) => {
+            set.insert(key);
+            true
+        }
+        _ => false,
     };
-    if set.contains(&key) {
-        return;
+    if should_install {
+        let ok = unsafe { SetWindowSubclass(hwnd, Some(overlay_subclass_proc), SUBCLASS_ID, 0) };
+        if !ok.as_bool() {
+            if let Ok(mut set) = subclass_registry().lock() {
+                set.remove(&key);
+            }
+        }
     }
-    let ok = unsafe { SetWindowSubclass(hwnd, Some(overlay_subclass_proc), SUBCLASS_ID, 0) };
-    if ok.as_bool() {
-        set.insert(key);
+
+    let mut child = unsafe { GetWindow(hwnd, GW_CHILD).ok() };
+    while let Some(child_hwnd) = child {
+        let next = unsafe { GetWindow(child_hwnd, GW_HWNDNEXT).ok() };
+        ensure_subclass_installed(child_hwnd);
+        child = next;
     }
 }
 
@@ -687,6 +709,8 @@ impl WindowsStealth {
             CURSOR_LOCK.store(cfg.lock_cursor, Ordering::Release);
             AFFINITY_LOCK.store(cfg.exclude_from_capture, Ordering::Release);
             ensure_subclass_installed(hwnd);
+            win.set_ignore_cursor_events(cfg.click_through)
+                .map_err(|e| format!("failed setting cursor event handling: {e}"))?;
 
             let affinity = if cfg.exclude_from_capture {
                 WDA_EXCLUDEFROMCAPTURE

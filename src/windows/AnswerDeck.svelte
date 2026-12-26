@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { invoke } from '@tauri-apps/api/core';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { untrack } from 'svelte';
   import {
     AlertCircle,
@@ -124,6 +126,7 @@
   let chatSearchOpen = $state(false);
   let chatSearchQuery = $state('');
   let scrollContainer = $state<HTMLDivElement | null>(null);
+  let codeSidebar = $state<HTMLElement | null>(null);
   let lastDictatedId = '';
   let lastSnippetCount = 0;
   let lastFocusTick = 0;
@@ -207,6 +210,43 @@
       lastFocusTick = focusFollowupTick;
       followUpInput?.focus();
     }
+  });
+
+  $effect(() => {
+    if (!settings.stealth.clickThrough) return;
+
+    const answerWindow = getCurrentWindow();
+    let requestPending = false;
+    let timer: ReturnType<typeof setInterval>;
+
+    const updateSidebarPointerRegion = async () => {
+      if (requestPending) return;
+      requestPending = true;
+      try {
+        const bounds = codeSidebar?.getBoundingClientRect();
+        const scaleFactor = await answerWindow.scaleFactor();
+        const outerPosition = await answerWindow.outerPosition();
+        const origin =
+          platformOs === 'macos' ? outerPosition.toLogical(scaleFactor) : outerPosition;
+        const scale = platformOs === 'macos' ? 1 : scaleFactor;
+
+        await invoke('update_answer_sidebar_pointer', {
+          x: Math.round(origin.x + (bounds?.left ?? 0) * scale),
+          y: Math.round(origin.y + (bounds?.top ?? 0) * scale),
+          width: Math.round((bounds?.width ?? 0) * scale),
+          height: Math.round((bounds?.height ?? 0) * scale),
+        });
+      } catch (error) {
+        clearInterval(timer);
+        console.error('Failed to update Code Sidebar input region:', error);
+      } finally {
+        requestPending = false;
+      }
+    };
+
+    timer = setInterval(() => void updateSidebarPointerRegion(), 50);
+    void updateSidebarPointerRegion();
+    return () => clearInterval(timer);
   });
 
   $effect(() => {
@@ -818,7 +858,13 @@
       </div>
 
       {#if showCodeSidebar && allCodeSnippets.length > 0 && activeSnippet}
-        <aside class="w-1/2 shrink-0 border-l border-white/10 bg-black/30 flex flex-col min-h-0">
+        <aside
+          bind:this={codeSidebar}
+          class="w-1/2 shrink-0 border-l border-white/10 bg-black/30 flex flex-col min-h-0 {settings.stealth.clickThrough &&
+          settings.stealth.lockCursor
+            ? 'lock-parent-cursor'
+            : ''}"
+        >
           <div class="px-2.5 py-2 border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0">
             <div class="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
               <Code2 class="w-3.5 h-3.5" />

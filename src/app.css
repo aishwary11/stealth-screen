@@ -121,6 +121,11 @@ select:focus-visible,
   background: rgba(255, 255, 255, 0.28);
 }
 
+.lock-parent-cursor,
+.lock-parent-cursor * {
+  cursor: default !important;
+}
+
 @keyframes hud-pulse {
   0%, 100% {
     opacity: 1;
