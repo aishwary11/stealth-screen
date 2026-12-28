@@ -482,10 +482,10 @@ fn ensure_subclass_installed(hwnd: HWND) {
     };
     if should_install {
         let ok = unsafe { SetWindowSubclass(hwnd, Some(overlay_subclass_proc), SUBCLASS_ID, 0) };
-        if !ok.as_bool() {
-            if let Ok(mut set) = subclass_registry().lock() {
-                set.remove(&key);
-            }
+        if !ok.as_bool()
+            && let Ok(mut set) = subclass_registry().lock()
+        {
+            set.remove(&key);
         }
     }
 
